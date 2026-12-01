@@ -1,0 +1,40 @@
+name: Dúvida de regra
+description: "Uma RN está ambígua, incompleta ou em conflito. O autor decide; ninguém inventa regra."
+title: "[RN-xxx] "
+labels: ["duvida-rn"]
+body:
+  - type: input
+    id: regras
+    attributes:
+      label: Regras envolvidas
+      placeholder: "RN-510, RN-305"
+    validations:
+      required: true
+  - type: textarea
+    id: trecho
+    attributes:
+      label: O que a especificação diz
+      description: "Cite o trecho exato de docs/regras-de-negocio.md (e do CLAUDE.md, se for o caso)."
+    validations:
+      required: true
+  - type: textarea
+    id: problema
+    attributes:
+      label: Onde está a dúvida
+      description: "Ambiguidade, lacuna ou conflito. Dê um caso concreto em que duas leituras levam a resultados diferentes."
+    validations:
+      required: true
+  - type: textarea
+    id: opcoes
+    attributes:
+      label: Opções
+      description: "Leituras possíveis e a consequência de cada uma. Marque a que parece mais segura, se houver."
+    validations:
+      required: true
+  - type: textarea
+    id: bloqueia
+    attributes:
+      label: O que fica bloqueado
+      description: "Tarefas do plano (ex.: 05.2) e PRs que esperam a resposta."
+    validations:
+      required: true

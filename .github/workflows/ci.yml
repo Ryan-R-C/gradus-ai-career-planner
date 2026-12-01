@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Dependências
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check .
+      - name: Formatação
+        run: uv run ruff format --check .
+      - name: Tipos
+        run: uv run mypy src
+      - name: Contratos de arquitetura
+        run: uv run lint-imports
+      - name: Testes
+        run: uv run pytest -q
+      - name: Matrizes (RN-404)
+        if: hashFiles('backend/src/gradus/adaptadores/matrizes/__main__.py') != ''
+        run: uv run python -m gradus.adaptadores.matrizes
+
+  rastreabilidade:
+    name: Rastreabilidade
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toda RN está em alguma etapa do plano
+        if: hashFiles('docs/plano/README.md') != ''
+        run: python3 scripts/rastreabilidade_rn.py
+      - name: RN com teste e implementação (informativo)
+        run: python3 scripts/rastreabilidade_rn.py --codigo >> "$GITHUB_STEP_SUMMARY"
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Existe frontend?
+        id: existe
+        run: echo "sim=$([ -f frontend/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        if: steps.existe.outputs.sim == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Lint, tipos, testes e build
+        if: steps.existe.outputs.sim == 'true'
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint --if-present
+          npm run typecheck --if-present
+          npm test --if-present
+          npm run build --if-present

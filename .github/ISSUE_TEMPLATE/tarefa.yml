@@ -1,0 +1,30 @@
+name: Tarefa
+description: Trabalho fora do plano ou detalhamento de uma tarefa do plano. Escreva @claude no texto para o Claude pegar a tarefa.
+title: "[etapa-NN] "
+labels: ["tarefa"]
+body:
+  - type: input
+    id: etapa
+    attributes:
+      label: Etapa e tarefa do plano
+      placeholder: "Etapa 01, tarefa 01.3 (ou: fora do plano)"
+    validations:
+      required: true
+  - type: input
+    id: regras
+    attributes:
+      label: Regras envolvidas
+      placeholder: RN-304, RN-303
+  - type: textarea
+    id: objetivo
+    attributes:
+      label: O que fazer
+    validations:
+      required: true
+  - type: textarea
+    id: pronto
+    attributes:
+      label: Pronto quando
+      description: Critério verificável (teste que passa, comando, métrica).
+    validations:
+      required: true

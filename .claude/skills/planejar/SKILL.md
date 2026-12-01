@@ -1,0 +1,67 @@
+---
+name: planejar
+description: Cria ou refaz o plano de desenvolvimento do Gradus em docs/plano/, com subagentes planejador-etapa trabalhando em paralelo numa worktree, e abre um PR com o plano. Use quando docs/plano/README.md não existir, quando o autor pedir replanejamento ou depois de uma mudança grande nas regras.
+argument-hint: "[etapas a (re)planejar, ex.: 7-9; vazio = todas as pendentes]"
+---
+
+# /planejar
+
+Planeje as etapas pedidas em `$ARGUMENTS` (vazio: todas as etapas ainda não concluídas da
+"Ordem de implementação" do CLAUDE.md). O plano é executado depois por `/proxima-tarefa`,
+sem você por perto, então ele precisa ser concreto.
+
+## 1. Preparar a worktree
+
+```bash
+git fetch origin
+DATA=$(date +%Y-%m-%d)
+git worktree add .worktrees/plano-$DATA -b plano/$DATA origin/main
+```
+
+Todo arquivo do plano é gravado em `.worktrees/plano-$DATA/docs/plano/`. A worktree isola o
+planejamento do que estiver em andamento no checkout principal.
+
+## 2. Ler o contexto
+
+Leia `CLAUDE.md`, `docs/regras-de-negocio.md`, `docs/plano/_modelo.md`, o plano atual (se
+houver), `docs/adr/` e as issues abertas com `gh issue list --label duvida-rn` (respostas do
+autor nos comentários valem como decisão; não as contradiga).
+
+## 3. Dividir e despachar em paralelo
+
+Agrupe as etapas em 3 a 5 lotes de tamanho parecido, mantendo juntas as que dependem muito
+uma da outra. Para as 14 etapas, um bom ponto de partida é: 1–2, 3–6, 7–9, 10–14.
+
+Dispare **um subagente `planejador-etapa` por lote, todos na mesma mensagem**, para rodarem
+em paralelo. Cada pedido diz: o caminho absoluto da worktree, as etapas do lote, o que já
+existe no código e as decisões já tomadas em issues `duvida-rn`.
+
+## 4. Consolidar
+
+Quando todos voltarem:
+
+1. Leia cada `etapa-NN-*.md` e corrija inconsistências entre lotes (dependências, nomes de
+   arquivos, tarefas duplicadas ou órfãs).
+2. Escreva `docs/plano/README.md` com: como o plano é executado (fluxo de `/proxima-tarefa`),
+   tabela das etapas (número, título, status, dependências, arquivo), caminho crítico, e a
+   lista consolidada de questões abertas.
+3. Rode na worktree `python3 scripts/rastreabilidade_rn.py`. Toda RN precisa aparecer em
+   alguma etapa; corrija até sair com código 0.
+
+## 5. Publicar
+
+```bash
+cd .worktrees/plano-$DATA
+git add docs/plano && git commit -m "docs(plano): plano de desenvolvimento ($DATA)"
+git push -u origin plano/$DATA
+gh pr create --title "Plano de desenvolvimento ($DATA)" --body-file <resumo>
+```
+
+Para cada questão aberta que ainda não tem issue, crie uma com o template "Dúvida de regra"
+(`gh issue create --label duvida-rn ...`) e cite o número no README do plano.
+Depois: `git worktree remove .worktrees/plano-$DATA`.
+
+## 6. Relatar
+
+Resposta curta: link do PR, número de etapas e tarefas, as questões abertas que bloqueiam o
+início (as da etapa 1 primeiro) e o próximo passo.

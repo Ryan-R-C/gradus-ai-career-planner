@@ -1,0 +1,32 @@
+# Cria (ou atualiza) os rótulos que o fluxo autônomo usa. Roda quando este arquivo muda na main.
+name: Rótulos
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/rotulos.yml"]
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  rotulos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Criar rótulos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          criar() { gh label create "$1" --color "$2" --description "$3" --force; }
+          criar duvida-rn   d93f0b "Regra ambígua, incompleta ou em conflito; o autor decide"
+          criar bloqueado   b60205 "Parado à espera de decisão ou de outra tarefa"
+          criar tarefa      0e8a16 "Tarefa do plano de desenvolvimento"
+          criar plano       5319e7 "Mudança no plano de desenvolvimento"
+          criar matriz      fbca04 "Matriz curada; exige fonte e revisão humana"
+          criar privacidade 1d76db "Dado pessoal, anonimização, logs ou retenção"
+          for n in $(seq -w 1 14); do
+            criar "etapa-$n" c5def5 "Etapa $n da ordem de implementação"
+          done

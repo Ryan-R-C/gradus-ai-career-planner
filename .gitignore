@@ -1,0 +1,41 @@
+# Segredos (CLAUDE.md, "Convenções")
+.env
+.env.local
+.env.*.local
+
+# Claude Code: preferências locais e worktrees de trabalho
+.claude/settings.local.json
+.worktrees/
+
+# Currículos nunca entram no git (RN-208, RN-901), exceto os sintéticos do conjunto de teste
+*.pdf
+*.docx
+!backend/avaliacao/dados/**/*.pdf
+!backend/avaliacao/dados/**/*.docx
+!backend/tests/**/fixtures/**/*.pdf
+!backend/tests/**/fixtures/**/*.docx
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.import_linter_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Sistema e editores
+.DS_Store
+.idea/
+.vscode/
+*.swp

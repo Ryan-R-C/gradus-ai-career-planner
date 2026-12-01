@@ -1,0 +1,101 @@
+[project]
+name = "gradus"
+version = "0.0.0"
+description = "Gradus: plano de carreira com IA, com toda competência sustentada por evidência."
+requires-python = ">=3.12,<3.13"
+# Dependências de execução entram com `uv add` na etapa que precisar delas
+# (FastAPI, SQLAlchemy, Presidio etc.), nunca antes. Ver docs/adr/0001.
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "hypothesis>=6",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "import-linter>=2.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gradus"]
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-ra --strict-markers --strict-config"
+xfail_strict = true
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "avaliacao", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "PT", "C4", "PIE", "RET", "DTZ", "T20"]
+# RUF001-003: o projeto é escrito em português; acentos em strings e comentários são esperados.
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/**" = ["T20"]
+"avaliacao/**" = ["T20"]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+packages = ["gradus"]
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+check_untyped_defs = true
+no_implicit_optional = true
+
+# Domínio e portas: rigor máximo (equivalente a --strict por módulo).
+[[tool.mypy.overrides]]
+module = ["gradus.dominio", "gradus.dominio.*", "gradus.portas", "gradus.portas.*"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_calls = true
+disallow_untyped_decorators = true
+disallow_any_generics = true
+disallow_subclassing_any = true
+warn_return_any = true
+strict_equality = true
+extra_checks = true
+
+# ---------------------------------------------------------------- import-linter
+# As dependências apontam sempre para dentro (CLAUDE.md, "Arquitetura").
+# A regra "domínio só importa a biblioteca padrão" é conferida em
+# tests/arquitetura/test_dominio_puro.py, porque o import-linter não lista a stdlib.
+[tool.importlinter]
+root_package = "gradus"
+
+[[tool.importlinter.contracts]]
+name = "Domínio não importa nenhuma outra camada"
+type = "forbidden"
+source_modules = ["gradus.dominio"]
+forbidden_modules = ["gradus.portas", "gradus.casos_de_uso", "gradus.adaptadores", "gradus.api", "gradus.config"]
+
+[[tool.importlinter.contracts]]
+name = "Portas só importam o domínio"
+type = "forbidden"
+source_modules = ["gradus.portas"]
+forbidden_modules = ["gradus.casos_de_uso", "gradus.adaptadores", "gradus.api"]
+
+[[tool.importlinter.contracts]]
+name = "Casos de uso só importam domínio e portas"
+type = "forbidden"
+source_modules = ["gradus.casos_de_uso"]
+forbidden_modules = ["gradus.adaptadores", "gradus.api"]
+
+[[tool.importlinter.contracts]]
+name = "Adaptadores só importam domínio e portas"
+type = "forbidden"
+source_modules = ["gradus.adaptadores"]
+forbidden_modules = ["gradus.casos_de_uso", "gradus.api"]

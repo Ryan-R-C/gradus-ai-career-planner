@@ -1,0 +1,20 @@
+# Só para desenvolvimento local. Credenciais de exemplo, sem uso fora da sua máquina.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: gradus
+      POSTGRES_PASSWORD: gradus
+      POSTGRES_DB: gradus
+    ports:
+      - "5432:5432"
+    volumes:
+      - gradus-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gradus"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  gradus-db:
