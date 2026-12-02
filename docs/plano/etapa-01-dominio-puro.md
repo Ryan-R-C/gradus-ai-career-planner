@@ -107,7 +107,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Pronto quando: `uv run pytest tests/test_config.py -q` passa e `lint-imports` confirma que o
     domínio não importa `gradus.config`.
 
-- [ ] **01.3 Entidades de evidência e competência** · Seção 4, RN-301, RN-305 · Tamanho M · Depende de: 01.1
+- [x] **01.3 Entidades de evidência e competência** · Seção 4, RN-301, RN-305 · Tamanho M · Depende de: 01.1
   - Teste primeiro: `test_rn301_competencia_observada_com_nivel_e_sem_evidencia_e_rejeitada`;
     `test_rn301_avaliacao_com_nivel_e_sem_evidencia_e_rejeitada`;
     `test_rn301_nivel_0_sem_evidencia_e_aceito`; `test_rn305_evidencia_de_curriculo_nao_tem_exemplo`;
