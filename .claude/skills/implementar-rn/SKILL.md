@@ -9,7 +9,8 @@ argument-hint: "RN-xxx [RN-yyy ...]"
 1. Leia em `docs/regras-de-negocio.md` o texto completo de cada regra pedida, as regras que ela
    cita e os parâmetros da seção 13 que ela usa. Ache a tarefa correspondente em `docs/plano/`.
 2. Se a regra estiver ambígua, incompleta ou em conflito com outra ou com o código, pare:
-   abra uma issue `duvida-rn` com o template "Dúvida de regra" e responda com o link.
+   abra uma issue `duvida-rn` com as seções do template "Dúvida de regra" (via `gh api`, como
+   em `/proxima-tarefa`) e responda com o link.
 3. Crie o branch `etapa-NN/rn-xxx-<slug>` a partir de `origin/main`, se ainda não estiver num.
 4. Escreva os testes primeiro, um por passo ou condição da regra, no formato
    `test_rnXXX_<passo>_<comportamento>`, incluindo as bordas (igual, zero, máximo, vazio).

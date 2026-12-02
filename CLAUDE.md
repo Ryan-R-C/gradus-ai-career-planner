@@ -198,6 +198,7 @@ O trabalho segue o plano em `docs/plano/` e anda sem supervisão. Detalhes em `d
 - **Dúvida de regra:** não invente e não espere parado. Abra uma issue com o template "Dúvida de regra" (rótulo `duvida-rn`), marque a tarefa como `(bloqueada por #N)` no plano e siga com outra tarefa independente. Resposta do autor numa issue `duvida-rn` vale como decisão até a RN ser atualizada.
 - **Commits:** `tipo(escopo): resumo (RN-xxx)`, por exemplo `feat(dominio): nível aceito pelo menor teto (RN-304)`.
 - **Conflito com a `main`:** prefira `git merge origin/main` no seu branch; `--force-with-lease` só no seu próprio branch.
+- **GitHub só por REST.** Nas sessões na nuvem o GraphQL do GitHub não está disponível: `gh pr create`, `gh pr list`, `gh issue create` e `gh issue list` falham. Use `gh api` (exemplos no topo de `.claude/skills/proxima-tarefa/SKILL.md`).
 - **Hooks** (`.claude/settings.json`): no início da sessão, instala dependências na nuvem e mostra o estado e as dúvidas abertas; antes de cada gravação, bloqueia segredos, edição manual de `dados/referencias/` (RN-405) e caso de avaliação sem `sintetico: true` (RN-901); depois de editar `.py` do backend, roda o ruff; ao encerrar, roda as checagens do backend e devolve os erros se algo falhar. Editar `docs/regras-de-negocio.md` sempre pede aprovação.
 
 ## Estado atual

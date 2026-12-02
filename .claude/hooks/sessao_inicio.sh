@@ -31,8 +31,9 @@ else
 fi
 
 if command -v gh >/dev/null 2>&1; then
-  duvidas=$(timeout 10 gh issue list --label duvida-rn --state open --limit 20 \
-    --json number,title --jq '.[] | "  #\(.number) \(.title)"' 2>/dev/null)
+  # REST, não GraphQL: o GraphQL do GitHub não está disponível nas sessões na nuvem.
+  duvidas=$(timeout 10 gh api 'repos/{owner}/{repo}/issues?labels=duvida-rn&state=open&per_page=20' \
+    --jq '.[] | "  #\(.number) \(.title)"' 2>/dev/null)
   if [ -n "${duvidas:-}" ]; then
     echo "- Dúvidas de regra em aberto (não implemente o que depende delas):"
     echo "$duvidas"

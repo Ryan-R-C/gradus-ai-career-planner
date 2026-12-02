@@ -41,7 +41,8 @@ O que pode dar errado e como a etapa reduz o risco.
 
 ## Questões abertas sobre as regras
 
-Ambiguidades, lacunas ou conflitos encontrados nas RN. **Não resolva aqui**: cada item vira
-uma issue com o rótulo `duvida-rn` e bloqueia só as tarefas listadas.
+Ambiguidades, lacunas ou conflitos encontrados nas RN. **Não resolva aqui**: as questões da
+etapa vão juntas, em checklist, para uma issue `duvida-rn` da etapa, e cada uma bloqueia só as
+tarefas listadas.
 
 - **Q-NN-1** (RN-xxx): pergunta objetiva. Opções possíveis. Tarefas bloqueadas: NN.k.
