@@ -126,7 +126,7 @@ def test_rn305_todo_contexto_tem_decisao_no_teste() -> None:
 # ---------------------------------------------------------------- RN-510 e seção 4
 
 
-def test_rn510_tipos_de_lacuna_com_os_nomes_da_especificacao() -> None:
+def test_secao22_tipos_de_lacuna_com_os_nomes_da_especificacao() -> None:
     assert [tipo.value for tipo in TipoLacuna] == [
         "INFORMACAO",
         "EVIDENCIA",

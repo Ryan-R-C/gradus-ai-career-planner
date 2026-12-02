@@ -71,7 +71,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `test_rn404_codigo_esco_ou_cbo_ausente_da_copia_local_e_erro`;
     `test_rn404_referencia_esco_de_competencia_ausente_da_copia_local_e_erro`;
     `test_rn404_todos_os_erros_sao_listados_de_uma_vez`;
-    `test_rn403_config_min_maior_que_max_falha_ao_carregar`.
+    `test_secao13_config_min_maior_que_max_falha_ao_carregar`.
   - Implementação: `dominio/matriz.py` com `validar_matriz(matriz, *, min_competencias,
     max_competencias, referencia_existe) -> tuple[ErroMatriz, ...]`. `referencia_existe` é uma
     função `(SistemaReferencia, identificador) -> bool` recebida do chamador, para o domínio
