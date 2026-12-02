@@ -6,6 +6,23 @@ argument-hint: "[id da tarefa, ex.: 01.3; vazio = a próxima livre]"
 
 # /proxima-tarefa
 
+> **GitHub só por REST.** Nas sessões do Claude Code na nuvem o GraphQL do GitHub não está
+> disponível, e `gh pr create`, `gh pr list`, `gh issue create` e `gh issue list` dependem dele.
+> Use `gh api` com os comandos abaixo (funcionam também no GitHub Actions):
+>
+> ```bash
+> # PRs abertos de um branch
+> gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --jq '.[] | "#\(.number) \(.head.ref) \(.title)"'
+> # Issues abertas de dúvida de regra
+> gh api 'repos/{owner}/{repo}/issues?labels=duvida-rn&state=open' --jq '.[] | "#\(.number) \(.title)"'
+> # Abrir issue de dúvida (corpo com as seções do template .github/ISSUE_TEMPLATE/duvida-rn.yml)
+> gh api repos/{owner}/{repo}/issues -f title='[RN-xxx] ...' -F body=@/tmp/duvida.md -f 'labels[]=duvida-rn'
+> # Abrir PR (corpo seguindo .github/pull_request_template.md)
+> gh api repos/{owner}/{repo}/pulls -f title='...' -f head="$(git branch --show-current)" -f base=main -F body=@/tmp/pr.md
+> # Situação do CI do último commit do branch
+> gh api "repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/check-runs" --jq '.check_runs[] | "\(.name): \(.status) \(.conclusion)"'
+> ```
+
 ## 1. Escolher
 
 Se `$ARGUMENTS` traz um id, use essa tarefa. Senão, em `docs/plano/README.md` e nos arquivos
@@ -14,7 +31,7 @@ Se `$ARGUMENTS` traz um id, use essa tarefa. Senão, em `docs/plano/README.md` e
 - pertence à etapa em andamento (ou à próxima, se a atual acabou);
 - tem as dependências concluídas (`- [x]`);
 - não está bloqueada por issue `duvida-rn` aberta;
-- não tem PR aberto (`gh pr list --search "<id>"`).
+- não tem PR aberto (procure o id no branch ou no título dos PRs abertos, com o comando acima).
 
 Se nenhuma estiver livre, pare e diga quais issues `duvida-rn` estão travando o trabalho.
 
@@ -36,7 +53,7 @@ que ela toca.
 4. Refatore com os testes verdes.
 
 Se, no meio, a RN se mostrar ambígua ou em conflito: **não invente**. Abra uma issue com o
-template "Dúvida de regra" (`gh issue create --label duvida-rn`), marque a tarefa no plano com
+template "Dúvida de regra" (comando de issue acima), marque a tarefa no plano com
 `(bloqueada por #N)`, faça commit do que for independente e volte ao passo 1.
 
 ## 4. Verificar e revisar
@@ -52,6 +69,7 @@ template "Dúvida de regra" (`gh issue create --label duvida-rn`), marque a tare
    dela e atualize "Estado atual" no `CLAUDE.md`.
 2. Commit no padrão `tipo(escopo): resumo (RN-xxx)`, por exemplo
    `feat(dominio): nível aceito pelo menor teto (RN-304)`.
-3. `git push -u origin HEAD` e `gh pr create` com o template do repositório preenchido.
-   Nunca faça merge: o autor revisa e faz o merge.
-4. Responda em poucas linhas: tarefa, PR, o que ficou de fora e a próxima tarefa livre.
+3. `git push -u origin HEAD` e abra o PR com o comando acima, corpo seguindo o template do
+   repositório. Nunca faça merge: o autor revisa e faz o merge.
+4. Acompanhe o CI (comando de check-runs acima) e corrija o que falhar no mesmo branch.
+5. Responda em poucas linhas: tarefa, PR, o que ficou de fora e a próxima tarefa livre.
