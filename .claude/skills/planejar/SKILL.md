@@ -66,11 +66,14 @@ gh api repos/{owner}/{repo}/pulls -f title="Plano de desenvolvimento ($DATA)" \
   -f head=plano/$DATA -f base=main -F body=@/tmp/resumo-plano.md
 ```
 
-Para cada questão aberta que ainda não tem issue, crie uma com as seções do template
-"Dúvida de regra" e cite o número no README do plano:
+Crie **uma issue `duvida-rn` por etapa** que tenha questões novas, com rótulos `duvida-rn` e
+`etapa-NN`, o texto completo das questões em checklist (`- [ ] **Q-NN-k** ...`) e instruções
+para o autor responder citando o ID. Cite o número da issue no topo da seção "Questões abertas"
+de cada etapa e na tabela do README do plano. Questões que já têm issue não se repetem.
 
 ```bash
-gh api repos/{owner}/{repo}/issues -f title='[RN-xxx] ...' -F body=@/tmp/duvida.md -f 'labels[]=duvida-rn'
+gh api repos/{owner}/{repo}/issues -f title='[etapa-NN] Dúvidas de regra: <título> (K questões)' \
+  -F body=@/tmp/duvidas-etapa-NN.md -f 'labels[]=duvida-rn' -f 'labels[]=etapa-NN'
 ```
 Depois: `git worktree remove .worktrees/plano-$DATA`.
 
