@@ -1,15 +1,18 @@
-"""Evidência: normalização, conferência e localização do trecho na fonte (RN-302).
+"""Evidência: normalização, conferência e localização do trecho na fonte (RN-302) e teto do
+trecho curto (RN-303).
 
 Quem confere a evidência é o código, nunca o LLM. Este módulo traz a normalização (tarefa
-01.5) e a conferência e a localização do trecho na fonte (tarefa 01.6); as outras regras de
-evidência entram nas próximas tarefas da etapa 01. Só biblioteca padrão.
+01.5), a conferência e a localização do trecho na fonte (tarefa 01.6) e o teto do trecho curto
+(RN-303, tarefa 01.7); as outras regras de evidência entram nas próximas tarefas da etapa 01.
+Só biblioteca padrão.
 
 O que depende da Q-01-2 (issue #2), com a opção 1 como leitura provisória, fica em três
 pontos: `UNIFICACAO_ASPAS_E_TRAVESSOES`, `ESPACOS` e a decisão de manter os invisíveis.
 """
 
+import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from itertools import chain
 from types import MappingProxyType
 from typing import Final
@@ -235,3 +238,68 @@ def trecho_literal(texto_fonte: str, inicio: int, fim: int) -> str:
         msg = f"RN-302: posições [{inicio}, {fim}) inválidas para um texto de {len(texto_fonte)}"
         raise ValueError(msg)
     return texto_fonte[inicio:fim]
+
+
+MARCADORES_DO_ANONIMIZADOR: Final = re.compile(
+    r"\[(?:nome|email|telefone|endereco|documento|nascimento|link_[0-9]+)\]"
+)
+"""Marcadores que o anonimizador põe no texto (tabela da seção 5), já normalizados.
+
+`[NOME]`, `[EMAIL]`, `[TELEFONE]`, `[ENDERECO]`, `[DOCUMENTO]`, `[NASCIMENTO]` e `[LINK_n]`,
+em minúsculas porque a contagem de palavras da RN-303 trabalha no texto normalizado. O número
+do link só tem dígitos ASCII, como o anonimizador gera.
+"""
+
+NIVEL_MAXIMO: Final = 4
+"""Maior nível da escala (seção 2.1): é o "teto" de quem não tem trecho curto."""
+
+TETO_DO_TRECHO_CURTO: Final = 1
+"""RN-303: nível máximo que uma evidência curta sustenta."""
+
+
+def contar_palavras(trecho: str) -> int:
+    """RN-303, provisório (opção a1 da Q-01-3): número de palavras do trecho.
+
+    Palavra é uma sequência sem espaço, no texto normalizado (`normalizar_texto`), com ao
+    menos uma letra (L*) ou dígito (Nd). Pontuação solta ("–", "•") não conta; pontuação
+    dentro da palavra não separa ("full-stack", "Node.js" e "C#" são uma palavra cada).
+    Marcadores do anonimizador (`MARCADORES_DO_ANONIMIZADOR`) não contam: o texto foi posto
+    pelo anonimizador, não escrito pela pessoa. Um marcador colado entre letras some sem
+    separar a palavra ("dev[NOME]bot" é uma palavra).
+
+    Pedaço de marcador também não conta (provisório e estrito, Q-01-12): a conferência da
+    RN-302 aceita um trecho que corta um marcador da fonte na ponta, como "Docker [LINK_1"
+    ou "ME] Python". Por isso a primeira palavra com "]" sem "[" e a última com "[" sem "]"
+    ficam de fora. No meio do trecho, um marcador está sempre inteiro.
+    """
+    texto = MARCADORES_DO_ANONIMIZADOR.sub("", normalizar_texto(trecho))
+    palavras = [palavra for palavra in texto.split(" ") if palavra]
+    if palavras and "]" in palavras[0] and "[" not in palavras[0]:
+        palavras = palavras[1:]
+    if palavras and "[" in palavras[-1] and "]" not in palavras[-1]:
+        palavras = palavras[:-1]
+    return sum(1 for palavra in palavras if _tem_letra_ou_digito(palavra))
+
+
+def teto_trecho_curto(trechos: Iterable[str], *, min_palavras_evidencia_nivel: int) -> int:
+    """RN-303: teto de nível dado pelas evidências válidas de uma competência.
+
+    Evidência com menos de `MIN_PALAVRAS_EVIDENCIA_NIVEL` palavras sustenta no máximo nível 1.
+    Com várias evidências, vale a melhor (provisório, opção b1 da Q-01-3): basta uma com
+    palavras suficientes para não haver teto (`NIVEL_MAXIMO`). O parâmetro vem de quem chama,
+    lido de `config.py`. Sem nenhuma evidência não há teto a calcular, porque sem evidência
+    válida o nível é 0; a chamada levanta `ValueError`.
+    """
+    if min_palavras_evidencia_nivel < 1:
+        msg = (
+            "RN-303: MIN_PALAVRAS_EVIDENCIA_NIVEL precisa ser ao menos 1, "
+            f"não {min_palavras_evidencia_nivel}"
+        )
+        raise ValueError(msg)
+    contagens = [contar_palavras(trecho) for trecho in trechos]
+    if not contagens:
+        msg = "RN-303: teto do trecho curto pedido sem nenhuma evidência"
+        raise ValueError(msg)
+    if max(contagens) >= min_palavras_evidencia_nivel:
+        return NIVEL_MAXIMO
+    return TETO_DO_TRECHO_CURTO
