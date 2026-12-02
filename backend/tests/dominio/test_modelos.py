@@ -78,8 +78,8 @@ def test_rn304_gen_n_vale_n(indicador_id: str, nivel: int) -> None:
         "GEN1",
         " GEN_1",
         "GEN_1 ",
-        "GEN_٣",  # dígito árabe-índico 3: int() aceitaria, a regra não
-        "GEN_３",  # dígito 3 de largura total
+        "GEN_\N{ARABIC-INDIC DIGIT THREE}",  # int() aceitaria, a regra não
+        "GEN_\N{FULLWIDTH DIGIT THREE}",
         "",
         "SINT_COMP_A_2",
     ],

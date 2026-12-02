@@ -13,7 +13,7 @@ from typing import Final, assert_never
 # ---------------------------------------------------------------- escala de nível (seção 2.1)
 
 NIVEL_MIN: Final = 0
-"""Seção 2.1: nível 0, "Sem evidência" (RN-301: sem evidência válida, o nível é 0)."""
+"""Seção 2.1: nível 0, "Sem evidência" (nenhuma evidência válida)."""
 
 NIVEL_MAX: Final = 4
 """Seção 2.1: nível 4, "Define a direção"."""
@@ -23,7 +23,7 @@ NIVEL_MAX: Final = 4
 
 
 class Area(StrEnum):
-    """Seção 4 (`CargoAtual.area`, `Matriz.area`); RN-104 e RN-102."""
+    """Seção 4 (`CargoAtual.area`, `Matriz.area`)."""
 
     TECNOLOGIA = "TECNOLOGIA"
     ENFERMAGEM = "ENFERMAGEM"
@@ -47,7 +47,7 @@ class Prioridade(StrEnum):
 
 
 class TipoLacuna(StrEnum):
-    """Seção 2.2; o código decide o tipo pela RN-510."""
+    """Seção 2.2 (tipos de lacuna) e seção 4 (`Lacuna.tipo`)."""
 
     INFORMACAO = "INFORMACAO"
     EVIDENCIA = "EVIDENCIA"
@@ -60,7 +60,7 @@ class OrigemEvidencia(StrEnum):
     """Seção 2.4 e seção 4 (`Evidencia.origem`).
 
     Prova pública não é valor de `Evidencia.origem` (seção 4): só reforça e não sustenta
-    nível (seção 2.4, RN-307).
+    nível (seção 2.4).
     """
 
     CURRICULO = "CURRICULO"
@@ -79,7 +79,7 @@ class ContextoExemplo(StrEnum):
 
 
 class DeclaraSaber(StrEnum):
-    """Seção 4 (`RespostaEstruturada.declara_saber`); usado nos passos 4 e 5 da RN-510."""
+    """Seção 4 (`RespostaEstruturada.declara_saber`)."""
 
     SIM = "SIM"
     NAO = "NAO"
@@ -87,7 +87,7 @@ class DeclaraSaber(StrEnum):
 
 
 class Autopercepcao(StrEnum):
-    """RN-308. Nível evidenciado abaixo do declarado nunca é chamado de superestimação."""
+    """Seção 4 (`Perfil.autopercepcao`). Não existe valor de "superestimação"."""
 
     ALINHADA = "ALINHADA"
     SUBESTIMACAO = "SUBESTIMACAO"
@@ -95,7 +95,7 @@ class Autopercepcao(StrEnum):
 
 
 class TipoTransicao(StrEnum):
-    """RN-104. O tipo só muda textos e métricas; nenhuma regra de cálculo depende dele."""
+    """Seção 4 (`Objetivo.tipo_transicao`); só muda textos e métricas, nunca um cálculo."""
 
     SUBIR_NIVEL = "SUBIR_NIVEL"
     MUDANCA_FUNCAO = "MUDANCA_FUNCAO"
@@ -114,14 +114,14 @@ class EtapaSessao(StrEnum):
 
 
 class FonteMatriz(StrEnum):
-    """Glossário e seção 4 (`Matriz.fonte`); RN-403 (curada) e RN-406 (rascunho)."""
+    """Glossário e seção 4 (`Matriz.fonte`)."""
 
     CURADA = "CURADA"
     RASCUNHO = "RASCUNHO"
 
 
 class SistemaReferencia(StrEnum):
-    """Seção 4 (`Matriz.referencias`); códigos ESCO e CBO conferidos pela RN-404."""
+    """Seção 4 (`Matriz.referencias`)."""
 
     ESCO = "ESCO"
     CBO = "CBO"
@@ -130,7 +130,7 @@ class SistemaReferencia(StrEnum):
 
 
 class TipoRequisito(StrEnum):
-    """Seção 4 (`RequisitoFormal.tipo`); requisitos formais seguem a RN-408."""
+    """Seção 4 (`RequisitoFormal.tipo`)."""
 
     FORMACAO = "FORMACAO"
     REGISTRO_PROFISSIONAL = "REGISTRO_PROFISSIONAL"
@@ -138,7 +138,7 @@ class TipoRequisito(StrEnum):
 
 
 class TipoItemPlano(StrEnum):
-    """Seção 4 (`ItemPlano.tipo`); RN-604 (ajuste), RN-605 (prova) e RN-606 (estudo)."""
+    """Seção 4 (`ItemPlano.tipo`): ajuste no currículo, prova a construir e estudo."""
 
     AJUSTE_CURRICULO = "AJUSTE_CURRICULO"
     PROVA = "PROVA"
