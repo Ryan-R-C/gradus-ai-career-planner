@@ -113,7 +113,7 @@ def test_rn302_normaliza_nfc_minusculas_e_espacos(texto: str, esperado: str) -> 
     ],
 )
 def test_rn302_espacos_unicode_viram_um_espaco_provisorio(texto: str, esperado: str) -> None:
-    """Q-01-2, opção 1: todo espaço Unicode vira um espaço; as pontas não são aparadas."""
+    """Q-01-2: todo espaço Unicode vira um espaço (opção 1); as pontas não são aparadas (d)."""
     assert normalizar_texto(texto) == esperado
 
 
@@ -233,6 +233,7 @@ def test_rn302_propriedade_mapa_aponta_para_o_texto_original(texto: str) -> None
 @given(textos)
 @example(f"{HANGUL_L}{HANGUL_V}{HANGUL_T} x")
 @example(f"a  {ACENTO_AGUDO} b")
+@example(f"a\N{NO-BREAK SPACE}\N{NO-BREAK SPACE}{ACENTO_AGUDO} b")  # espaço não ASCII
 def test_rn302_propriedade_cada_pedaco_do_mapa_normaliza_para_o_mesmo_trecho(texto: str) -> None:
     """Entre dois limites do mapa, o pedaço do original normaliza para o mesmo pedaço.
 
@@ -250,6 +251,7 @@ def test_rn302_propriedade_cada_pedaco_do_mapa_normaliza_para_o_mesmo_trecho(tex
 
 @given(textos)
 @example(f"J{CARON}")
+@example("c\N{TIBETAN VOWEL SIGN II}\N{COMBINING CEDILLA}")  # NFD começa por acento
 def test_rn302_propriedade_resultado_esta_em_nfc(texto: str) -> None:
     assert unicodedata.is_normalized("NFC", normalizar_texto(texto))
 
@@ -271,6 +273,7 @@ def _normalizar_inteiro(texto: str) -> str:
 @given(textos.filter(lambda texto: SIGMA not in texto))
 @example(HANGUL_L + HANGUL_V + HANGUL_T)
 @example(f"J{CARON} e{ACENTO_AGUDO} {I_COM_PONTO}")
+@example("c\N{TIBETAN VOWEL SIGN II}\N{COMBINING CEDILLA}")
 def test_rn302_propriedade_igual_a_normalizar_o_texto_inteiro(texto: str) -> None:
     """Normalizar por pedaços dá o mesmo que normalizar o texto inteiro de uma vez.
 

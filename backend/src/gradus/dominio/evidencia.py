@@ -142,8 +142,11 @@ def limites_de_pedaco(mapa: tuple[int, ...]) -> tuple[int, ...]:
 
     São o início, o fim e toda posição `k` em que o mapa muda (`mapa[k] != mapa[k - 1]`).
     Entre dois limites `a < b`, `normalizar_texto(original[mapa[a]:mapa[b]])` é igual ao
-    pedaço `[a, b)` do texto normalizado. Fora deles, o corte cai no meio de um caractere
-    composto ou de uma minúscula de dois caracteres e não corresponde a nada no original.
+    pedaço `[a, b)` do texto normalizado. Cada pedaço que a NFC normaliza junto é tratado como
+    indivisível: fora dos limites, o corte cai dentro de um desses pedaços (um caractere
+    composto ou uma minúscula de dois caracteres) e nem sempre tem um correspondente no
+    original. A exclusão é conservadora: às vezes recusa um corte que teria correspondente,
+    como "q" em "q" + acento combinante, mas nunca aceita um que não tenha.
     """
     fim = len(mapa) - 1
     return tuple(k for k in range(fim + 1) if k in (0, fim) or mapa[k] != mapa[k - 1])

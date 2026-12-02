@@ -398,6 +398,18 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
 
 ## Decisões técnicas
 
+- **Normalização estrita (RN-302, tarefa 01.5).** Três escolhas que só apertam a conferência e
+  ficam provisórias até a resposta da Q-01-2 (issue #2):
+  - as pontas do trecho não são aparadas: "Python" não confere com o pedaço "Python\n";
+  - a minúscula é feita por pedaço, sem o contexto da palavra, então Σ vira sempre σ, também
+    no fim da palavra (onde `str.lower()` do texto inteiro daria ς): "οδος" não confere com
+    "ΟΔΟΣ";
+  - cada pedaço que a NFC normaliza junto é indivisível: corte no meio dele é recusado, mesmo
+    quando teria correspondente no original.
+- **Custo da normalização.** O pior caso de `normalizar_com_mapa` é quadrático numa sequência
+  longa de acentos combinantes (cerca de 0,3 s para 30 mil). O currículo tem no máximo
+  `MAX_CARACTERES_CURRICULO` (30 mil) caracteres, e prosa desse tamanho leva cerca de 50 ms.
+  Rever se mensagens da conversa sem limite de tamanho passarem por aqui.
 - **Parâmetros no domínio.** O contrato do import-linter proíbe `gradus.dominio` de importar
   `gradus.config`. Por isso cada função do domínio recebe os parâmetros de que precisa como
   argumentos nomeados, sem valor padrão (nenhum número da seção 13 fica no domínio). `config.py`
