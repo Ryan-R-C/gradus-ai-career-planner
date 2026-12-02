@@ -17,9 +17,12 @@ from hypothesis import strategies as st
 from gradus.dominio.evidencia import (
     ESPACOS,
     UNIFICACAO_ASPAS_E_TRAVESSOES,
+    conferir_trecho,
     limites_de_pedaco,
+    localizar_trecho,
     normalizar_com_mapa,
     normalizar_texto,
+    trecho_literal,
 )
 
 I_COM_PONTO = "\N{LATIN CAPITAL LETTER I WITH DOT ABOVE}"  # minúscula tem dois caracteres
@@ -273,3 +276,332 @@ def test_rn302_propriedade_igual_a_normalizar_o_texto_inteiro(texto: str) -> Non
     pedaço justamente para não depender do contexto.
     """
     assert normalizar_texto(texto) == _normalizar_inteiro(texto)
+
+
+# --------------------------------------------------------------------------------------------
+# Conferência e localização do trecho na fonte (RN-302; tarefa 01.6).
+#
+# `conferir_trecho` é estrita: o trecho normalizado precisa ser igual ao pedaço [inicio, fim)
+# da fonte normalizado, e as posições precisam cair em limites de caractere do original.
+# `localizar_trecho` acha as ocorrências. As duas servem a qualquer resposta da Q-01-1.
+# A trava "sem letra nem dígito é inválido" é a leitura provisória da Q-01-2 (opção 1).
+# --------------------------------------------------------------------------------------------
+
+FONTE = (
+    "Em 2023, migrei o sistema de cobrança para filas \N{EM DASH} e reduzi o tempo de "
+    "\N{LEFT DOUBLE QUOTATION MARK}fechamento\N{RIGHT DOUBLE QUOTATION MARK} em 30%."
+)
+TRECHO = "migrei o sistema de cobrança para filas"
+PONTO_ACIMA = "\N{COMBINING DOT ABOVE}"
+
+
+def _posicoes(fonte: str, pedaco: str) -> tuple[int, int]:
+    inicio = fonte.index(pedaco)
+    return inicio, inicio + len(pedaco)
+
+
+def _tem_letra_ou_digito(texto: str) -> bool:
+    """Oráculo dos testes, independente da implementação: categoria L* ou Nd."""
+    return any(unicodedata.category(c)[0] == "L" or unicodedata.category(c) == "Nd" for c in texto)
+
+
+def _cortes_no_original(texto: str) -> list[int]:
+    """Posições do original em que um corte não separa um caractere (pelo mapa da 01.5)."""
+    _, mapa = normalizar_com_mapa(texto)
+    return sorted({mapa[k] for k in limites_de_pedaco(mapa)})
+
+
+def test_rn302_trecho_nas_posicoes_certas_e_valido() -> None:
+    inicio, fim = _posicoes(FONTE, TRECHO)
+    assert conferir_trecho(FONTE, TRECHO, inicio, fim)
+
+
+@pytest.mark.parametrize(
+    ("trecho", "pedaco_da_fonte"),
+    [
+        ("MIGREI O SISTEMA DE COBRANÇA", "migrei o sistema de cobrança"),
+        ("migrei  o\nsistema\N{NO-BREAK SPACE}de", "migrei o sistema de"),
+        ("cobranc\N{COMBINING CEDILLA}a para filas", "cobrança para filas"),
+        ("filas \N{EN DASH} e reduzi", "filas \N{EM DASH} e reduzi"),
+        ("filas - e reduzi", "filas \N{EM DASH} e reduzi"),
+        (
+            'de "fechamento" em 30%',
+            "de \N{LEFT DOUBLE QUOTATION MARK}fechamento\N{RIGHT DOUBLE QUOTATION MARK} em 30%",
+        ),
+    ],
+)
+def test_rn302_diferenca_so_de_caixa_espacos_aspas_ou_travessao_continua_valida(
+    trecho: str, pedaco_da_fonte: str
+) -> None:
+    inicio, fim = _posicoes(FONTE, pedaco_da_fonte)
+    assert conferir_trecho(FONTE, trecho, inicio, fim)
+
+
+@pytest.mark.parametrize(
+    "trecho",
+    [
+        "migrei o sistema de pagamentos para filas",
+        "migrei o sistema de cobranca para filas",  # sem cedilha: é outra palavra
+        "migrei o sistema de cobrança para as filas",
+        "migrei o sistema de cobrança para filas.",  # ponto que não está na fonte
+    ],
+)
+def test_rn302_trecho_fora_da_fonte_e_invalido(trecho: str) -> None:
+    inicio, fim = _posicoes(FONTE, TRECHO)
+    assert not conferir_trecho(FONTE, trecho, inicio, fim)
+    assert localizar_trecho(FONTE, trecho) == ()
+
+
+@pytest.mark.parametrize("deslocamento", [(-2, -2), (2, 2), (0, -1), (0, 1), (1, 0)])
+def test_rn302_posicoes_que_nao_conferem_invalidam(deslocamento: tuple[int, int]) -> None:
+    inicio, fim = _posicoes(FONTE, TRECHO)
+    assert not conferir_trecho(FONTE, TRECHO, inicio + deslocamento[0], fim + deslocamento[1])
+
+
+@pytest.mark.parametrize(
+    ("trecho", "inicio", "fim"),
+    [
+        ("30%.", -4, len(FONTE)),  # FONTE[-4:] é "30%.": índice negativo não vale
+        ("em 30%.", -7, len(FONTE)),
+        ("Em 2023", 0, len(FONTE) + 1),  # fim além do texto
+        ("Em 2023", 7, 0),  # início depois do fim
+        ("Em 2023", 7, 7),  # pedaço vazio
+        ("30%.", len(FONTE), len(FONTE) + 4),
+    ],
+)
+def test_rn302_posicoes_fora_do_texto_invalidam(trecho: str, inicio: int, fim: int) -> None:
+    assert _tem_letra_ou_digito(trecho)  # o caso falha pelas posições, não pela trava
+    assert not conferir_trecho(FONTE, trecho, inicio, fim)
+    with pytest.raises(ValueError, match="RN-302"):
+        trecho_literal(FONTE, inicio, fim)
+
+
+@pytest.mark.parametrize(
+    "trecho",
+    [
+        "\N{EM DASH}",
+        " ",
+        "%.",
+        '"',
+        "\N{SOFT HYPHEN}",
+        "\N{CIRCLED DIGIT ONE}",  # número (No), não dígito: marcador de lista
+        "\N{VULGAR FRACTION ONE HALF}",
+        "\N{SUPERSCRIPT TWO}",
+        "\N{ROMAN NUMERAL FOUR}",  # número (Nl)
+    ],
+)
+def test_rn302_trecho_sem_letra_nem_digito_e_invalido_provisorio(trecho: str) -> None:
+    fonte = f"Python {trecho} SQL"
+    inicio, fim = _posicoes(fonte, trecho)
+    assert not conferir_trecho(fonte, trecho, inicio, fim)
+    assert localizar_trecho(fonte, trecho) == ()
+
+
+def test_rn302_trecho_vazio_e_invalido_provisorio() -> None:
+    assert not conferir_trecho(FONTE, "", 3, 3)
+    assert localizar_trecho(FONTE, "") == ()
+
+
+def test_rn302_corte_no_meio_de_um_caractere_composto_invalida_pelo_fim() -> None:
+    fonte = "Ganhei o prêmio de cafe" + ACENTO_AGUDO + " do ano"  # "café" decomposto (NFD)
+    inicio = fonte.index("cafe")
+    assert not conferir_trecho(fonte, "cafe", inicio, inicio + 4)
+    assert conferir_trecho(fonte, "café", inicio, inicio + 5)
+    with pytest.raises(ValueError, match="RN-302"):
+        trecho_literal(fonte, inicio, inicio + 4)
+
+
+@pytest.mark.parametrize(
+    ("fonte", "trecho", "inicio", "fim"),
+    [
+        ("e" + ACENTO_AGUDO + "x", ACENTO_AGUDO + "x", 1, 3),  # a fonte diz "éx"
+        (HANGUL_L + HANGUL_V + " ok", HANGUL_V + " ok", 1, 5),  # jamos que compõem "가"
+    ],
+)
+def test_rn302_corte_no_meio_de_um_caractere_composto_invalida_pelo_inicio(
+    fonte: str, trecho: str, inicio: int, fim: int
+) -> None:
+    assert normalizar_texto(trecho) not in normalizar_texto(fonte)
+    assert not conferir_trecho(fonte, trecho, inicio, fim)
+    with pytest.raises(ValueError, match="RN-302"):
+        trecho_literal(fonte, inicio, fim)
+
+
+@pytest.mark.parametrize(
+    ("fonte", "trecho"),
+    [
+        (I_COM_PONTO + "stanbul", "i"),  # "İ" vira "i" + ponto: o "i" sozinho não é a fonte
+        ("x" + I_COM_PONTO + "y", "xi"),
+        ("x" + I_COM_PONTO + "y", PONTO_ACIMA + "y"),
+        (
+            "\N{LATIN SMALL LETTER E WITH DOT BELOW}" + ACENTO_AGUDO + " ok",
+            "\N{LATIN SMALL LETTER E WITH DOT BELOW}",
+        ),
+    ],
+)
+def test_rn302_nao_localiza_dentro_de_um_caractere_composto(fonte: str, trecho: str) -> None:
+    assert normalizar_texto(trecho) in normalizar_texto(fonte)  # casa no texto normalizado...
+    assert localizar_trecho(fonte, trecho) == ()  # ...mas não é pedaço da fonte
+
+
+def test_rn302_localiza_todas_as_ocorrencias_em_ordem() -> None:
+    fonte = "Liderei o time de vendas. Depois, liderei o  TIME de dados."
+    primeira = fonte.index("Liderei o time")
+    segunda = fonte.index("liderei o  TIME")
+    assert localizar_trecho(fonte, "liderei o time") == (
+        (primeira, primeira + len("Liderei o time")),
+        (segunda, segunda + len("liderei o  TIME")),
+    )
+
+
+def test_rn302_localiza_ocorrencias_sobrepostas() -> None:
+    assert localizar_trecho("banana", "ana") == ((1, 4), (3, 6))
+
+
+def test_rn302_localiza_com_diferenca_de_aspas_e_travessao() -> None:
+    trecho = 'filas - e reduzi o tempo de "fechamento"'
+    pedaco = (
+        "filas \N{EM DASH} e reduzi o tempo de "
+        "\N{LEFT DOUBLE QUOTATION MARK}fechamento\N{RIGHT DOUBLE QUOTATION MARK}"
+    )
+    assert localizar_trecho(FONTE, trecho) == (_posicoes(FONTE, pedaco),)
+
+
+def test_rn302_localizar_cobre_a_sequencia_de_espacos_inteira() -> None:
+    fonte = "a   migrei\n\n o sistema  "
+    assert localizar_trecho(fonte, " migrei") == ((1, 10),)
+    assert localizar_trecho(fonte, "migrei o sistema ") == ((4, 24),)
+    # A conferência também aceita cortes no meio da sequência, que são pedaços literais.
+    assert all(conferir_trecho(fonte, " migrei", i, 10) for i in (1, 2, 3))
+    assert conferir_trecho(fonte, "migrei o sistema ", 4, 23)
+
+
+def test_rn302_trecho_guardado_e_o_literal_da_fonte() -> None:
+    trecho_do_llm = 'De "FECHAMENTO" em 30%'
+    [(inicio, fim)] = localizar_trecho(FONTE, trecho_do_llm)
+    guardado = trecho_literal(FONTE, inicio, fim)
+    assert guardado == FONTE[inicio:fim]
+    assert guardado == (
+        "de \N{LEFT DOUBLE QUOTATION MARK}fechamento\N{RIGHT DOUBLE QUOTATION MARK} em 30%"
+    )
+    assert conferir_trecho(FONTE, guardado, inicio, fim)
+
+
+def _variacao(pedaco: str, escolha: int) -> str:
+    """Variações que a normalização deve absorver (ou não), para sortear trechos."""
+    variacoes = [
+        pedaco,
+        pedaco.upper(),
+        unicodedata.normalize("NFD", pedaco),
+        pedaco.replace(" ", "\n\N{NO-BREAK SPACE}"),
+        pedaco.replace("\N{EM DASH}", "-").replace("\N{LEFT DOUBLE QUOTATION MARK}", '"'),
+        " " + pedaco + " ",
+    ]
+    return variacoes[escolha % len(variacoes)]
+
+
+@given(textos, st.data())
+@example("Liderei o time", None)
+@example("a" + ACENTO_AGUDO + "b  c" + SIGMA + "d", None)
+def test_rn302_propriedade_todo_pedaco_da_fonte_com_letra_e_valido_nas_suas_posicoes(
+    texto: str, data: st.DataObject | None
+) -> None:
+    cortes = _cortes_no_original(texto)
+    pares = [(i, f) for i in cortes for f in cortes if i < f]
+    if data is not None and pares:
+        pares = [data.draw(st.sampled_from(pares))]
+    for inicio, fim in pares:
+        pedaco = texto[inicio:fim]
+        if _tem_letra_ou_digito(normalizar_texto(pedaco)):
+            assert conferir_trecho(texto, pedaco, inicio, fim)
+            assert trecho_literal(texto, inicio, fim) == pedaco
+
+
+@given(textos, st.data())
+@example("banana", None)
+@example("x  y" + I_COM_PONTO + "z", None)
+def test_rn302_propriedade_pedaco_da_fonte_e_sempre_localizado(
+    texto: str, data: st.DataObject | None
+) -> None:
+    cortes = _cortes_no_original(texto)
+    pares = [(i, f) for i in cortes for f in cortes if i < f]
+    if data is not None and pares:
+        pares = [data.draw(st.sampled_from(pares))]
+    for inicio, fim in pares:
+        trecho = texto[inicio:fim]
+        if _tem_letra_ou_digito(normalizar_texto(trecho)):
+            assert (inicio, fim) in localizar_trecho(texto, trecho)
+
+
+@given(textos, st.data())
+@example("x" + I_COM_PONTO + "y", None)
+def test_rn302_propriedade_posicoes_localizadas_sempre_conferem(
+    texto: str, data: st.DataObject | None
+) -> None:
+    cortes = _cortes_no_original(texto)
+    pares = [(i, f) for i in cortes for f in cortes if i < f] or [(0, 0)]
+    if data is None:
+        trechos = ["i", "xi", PONTO_ACIMA + "y", "x" + I_COM_PONTO]
+    else:
+        inicio, fim = data.draw(st.sampled_from(pares))
+        trechos = [
+            _variacao(texto[inicio:fim], data.draw(st.integers(0, 5))),
+            data.draw(textos),
+        ]
+    for trecho in trechos:
+        ocorrencias = localizar_trecho(texto, trecho)
+        assert list(ocorrencias) == sorted(set(ocorrencias))
+        for i, f in ocorrencias:
+            assert conferir_trecho(texto, trecho, i, f)
+            assert normalizar_texto(texto[i:f]) == normalizar_texto(trecho)
+
+
+@given(textos, st.data())
+@example("e" + ACENTO_AGUDO + "x", None)
+@example(HANGUL_L + HANGUL_V + " ok", None)
+def test_rn302_propriedade_trecho_aceito_esta_na_fonte_normalizada(
+    texto: str, data: st.DataObject | None
+) -> None:
+    """Regra de ouro 1: conferência verdadeira implica trecho dentro da fonte normalizada."""
+    n = len(texto)
+    if data is None:
+        trechos = [texto[i:] for i in range(n)]
+        pares = [(i, f) for i in range(-2, n + 3) for f in range(-2, n + 3)]
+    else:
+        cortes = _cortes_no_original(texto)
+        base = data.draw(
+            st.sampled_from([(i, f) for i in cortes for f in cortes if i < f] or [(0, 0)])
+        )
+        trechos = [
+            _variacao(texto[base[0] : base[1]], data.draw(st.integers(0, 5))),
+            data.draw(textos),
+        ]
+        pares = data.draw(
+            st.lists(st.tuples(st.integers(-2, n + 2), st.integers(-2, n + 2)), max_size=25)
+        )
+    fonte_normalizada = normalizar_texto(texto)
+    for trecho in trechos:
+        for inicio, fim in pares:
+            if conferir_trecho(texto, trecho, inicio, fim):
+                assert normalizar_texto(trecho) in fonte_normalizada
+                assert normalizar_texto(texto[inicio:fim]) == normalizar_texto(trecho)
+
+
+letras_ou_digitos = st.characters(categories=["Lu", "Ll", "Nd"])
+
+
+@given(textos, textos, letras_ou_digitos, st.data())
+def test_rn302_propriedade_trecho_com_caractere_ausente_da_fonte_nunca_e_valido(
+    fonte: str, prefixo: str, ausente: str, data: st.DataObject
+) -> None:
+    normal = normalizar_texto(ausente)
+    if not normal or normal in normalizar_texto(fonte):
+        return
+    trecho = prefixo + ausente
+    if normal not in normalizar_texto(trecho):
+        return  # o caractere compôs com o prefixo; o caso não testa o que queremos
+    cortes = _cortes_no_original(fonte)
+    pares = [(i, f) for i in cortes for f in cortes if i < f]
+    for inicio, fim in data.draw(st.lists(st.sampled_from(pares), max_size=10)) if pares else []:
+        assert not conferir_trecho(fonte, trecho, inicio, fim)
+    assert localizar_trecho(fonte, trecho) == ()

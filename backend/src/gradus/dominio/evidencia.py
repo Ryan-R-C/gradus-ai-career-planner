@@ -1,8 +1,8 @@
-"""Evidência: normalização de texto para conferir o trecho na fonte (RN-302).
+"""Evidência: normalização, conferência e localização do trecho na fonte (RN-302).
 
-Quem confere a evidência é o código, nunca o LLM. Este módulo começa pela normalização usada
-nessa conferência; as outras regras de evidência entram nas próximas tarefas da etapa 01.
-Só biblioteca padrão.
+Quem confere a evidência é o código, nunca o LLM. Este módulo traz a normalização (tarefa
+01.5) e a conferência e a localização do trecho na fonte (tarefa 01.6); as outras regras de
+evidência entram nas próximas tarefas da etapa 01. Só biblioteca padrão.
 
 O que depende da Q-01-2 (issue #2), com a opção 1 como leitura provisória, fica em três
 pontos: `UNIFICACAO_ASPAS_E_TRAVESSOES`, `ESPACOS` e a decisão de manter os invisíveis.
@@ -147,3 +147,91 @@ def limites_de_pedaco(mapa: tuple[int, ...]) -> tuple[int, ...]:
 def normalizar_texto(texto: str) -> str:
     """RN-302: normalização usada para comparar trecho e fonte (ver `normalizar_com_mapa`)."""
     return normalizar_com_mapa(texto)[0]
+
+
+def _tem_letra_ou_digito(texto: str) -> bool:
+    """RN-302, provisório (opção 1 da Q-01-2): trecho sem letra nem dígito não é evidência.
+
+    Sem esta trava, um trecho vazio, só de espaços ou só de pontuação ("—") seria "pedaço
+    contínuo" de quase qualquer fonte e, pelo teto do trecho curto, sustentaria nível 1.
+    Letra é a categoria Unicode L*; dígito é Nd. Diferente de `str.isalnum()`, que aceita
+    também números como "①", "½", "²" e "Ⅳ", comuns como marcadores de lista em PDF.
+    """
+    return any(
+        unicodedata.category(caractere)[0] == "L" or unicodedata.category(caractere) == "Nd"
+        for caractere in texto
+    )
+
+
+def _cortes(texto: str) -> frozenset[int]:
+    """Posições do original em que um corte não separa um caractere composto.
+
+    São os inícios dos pedaços que a NFC normaliza de forma independente, mais o fim do texto.
+    Cortar em outra posição separaria, por exemplo, "e" do acento combinante que o acompanha.
+    """
+    return frozenset(inicio for inicio, _ in _segmentos(texto)) | {len(texto)}
+
+
+def _posicoes_validas(texto_fonte: str, inicio: int, fim: int) -> bool:
+    if not 0 <= inicio < fim <= len(texto_fonte):
+        return False
+    cortes = _cortes(texto_fonte)
+    return inicio in cortes and fim in cortes
+
+
+def conferir_trecho(texto_fonte: str, trecho: str, inicio: int, fim: int) -> bool:
+    """RN-302: diz se o trecho é um pedaço contínuo da fonte nas posições `[inicio, fim)`.
+
+    A conferência é estrita: o trecho normalizado (`normalizar_texto`) precisa ser igual ao
+    pedaço `texto_fonte[inicio:fim]` normalizado. As posições contam caracteres do texto da
+    fonte (o texto anonimizado), precisam estar dentro dele, com `inicio < fim`, e não podem
+    cortar um caractere composto ao meio. Trecho sem letra nem dígito é inválido (provisório,
+    Q-01-2). Posição inválida devolve `False`, nunca levanta exceção.
+    """
+    if not _tem_letra_ou_digito(normalizar_texto(trecho)):
+        return False
+    if not _posicoes_validas(texto_fonte, inicio, fim):
+        return False
+    return normalizar_texto(texto_fonte[inicio:fim]) == normalizar_texto(trecho)
+
+
+def localizar_trecho(texto_fonte: str, trecho: str) -> tuple[tuple[int, int], ...]:
+    """RN-302: uma posição `(inicio, fim)` por ocorrência do trecho na fonte, em ordem.
+
+    A busca compara os textos normalizados e devolve posições do original, inclusive de
+    ocorrências sobrepostas. Só valem ocorrências que começam e terminam em limite de pedaço
+    (`limites_de_pedaco`); uma ocorrência dentro de um caractere composto ou da minúscula de
+    dois caracteres ("İ") não conta. Cada posição devolvida passa em `conferir_trecho`.
+
+    Uma ocorrência no texto normalizado dá uma única posição no original. Quando o trecho
+    começa ou termina num espaço colapsado, a posição cobre a sequência de espaços inteira,
+    embora `conferir_trecho` aceite também cortes no meio dela. Trecho sem letra nem dígito
+    não é localizado (provisório, Q-01-2). Qual ocorrência vira a evidência é decisão de quem
+    chama (Q-01-1).
+    """
+    alvo = normalizar_texto(trecho)
+    if not _tem_letra_ou_digito(alvo):
+        return ()
+    normalizado, mapa = normalizar_com_mapa(texto_fonte)
+    limites = frozenset(limites_de_pedaco(mapa))
+    ocorrencias: list[tuple[int, int]] = []
+    inicio = normalizado.find(alvo)
+    while inicio != -1:
+        fim = inicio + len(alvo)
+        if inicio in limites and fim in limites:
+            ocorrencias.append((mapa[inicio], mapa[fim]))
+        inicio = normalizado.find(alvo, inicio + 1)
+    return tuple(ocorrencias)
+
+
+def trecho_literal(texto_fonte: str, inicio: int, fim: int) -> str:
+    """RN-302: o trecho que fica guardado é o pedaço literal da fonte, não o texto do LLM.
+
+    Depois da conferência, "o trecho guardado é a própria evidência". Guardar o pedaço da
+    fonte, e não o que o LLM escreveu, preserva caixa, aspas e acentos do original.
+    Levanta `ValueError` se as posições estiverem fora do texto ou cortarem um caractere.
+    """
+    if not _posicoes_validas(texto_fonte, inicio, fim):
+        msg = f"RN-302: posições [{inicio}, {fim}) inválidas para um texto de {len(texto_fonte)}"
+        raise ValueError(msg)
+    return texto_fonte[inicio:fim]
