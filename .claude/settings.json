@@ -61,6 +61,12 @@
       "Bash(git push origin main)",
       "Bash(git push origin HEAD:main)",
       "Bash(gh pr merge *)",
+      "Bash(gh api -X DELETE *)",
+      "Bash(gh api --method DELETE *)",
+      "Bash(gh api * -X DELETE *)",
+      "Bash(gh api * --method DELETE *)",
+      "Bash(gh api *pulls/*/merge*)",
+      "Bash(gh api *auto_merge*)",
       "Bash(gh repo delete *)",
       "Bash(gh repo edit *)"
     ]

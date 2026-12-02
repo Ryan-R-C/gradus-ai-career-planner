@@ -24,8 +24,16 @@ planejamento do que estiver em andamento no checkout principal.
 ## 2. Ler o contexto
 
 Leia `CLAUDE.md`, `docs/regras-de-negocio.md`, `docs/plano/_modelo.md`, o plano atual (se
-houver), `docs/adr/` e as issues abertas com `gh issue list --label duvida-rn` (respostas do
-autor nos comentários valem como decisão; não as contradiga).
+houver), `docs/adr/` e as issues `duvida-rn` (abertas e fechadas: respostas do autor nos
+comentários valem como decisão; não as contradiga):
+
+```bash
+gh api 'repos/{owner}/{repo}/issues?labels=duvida-rn&state=all&per_page=100' --jq '.[] | "#\(.number) [\(.state)] \(.title)"'
+gh api repos/{owner}/{repo}/issues/N/comments --jq '.[].body'
+```
+
+Use sempre `gh api` (REST): o GraphQL do GitHub não está disponível nas sessões na nuvem, então
+`gh issue ...` e `gh pr ...` falham lá.
 
 ## 3. Dividir e despachar em paralelo
 
@@ -54,11 +62,19 @@ Quando todos voltarem:
 cd .worktrees/plano-$DATA
 git add docs/plano && git commit -m "docs(plano): plano de desenvolvimento ($DATA)"
 git push -u origin plano/$DATA
-gh pr create --title "Plano de desenvolvimento ($DATA)" --body-file <resumo>
+gh api repos/{owner}/{repo}/pulls -f title="Plano de desenvolvimento ($DATA)" \
+  -f head=plano/$DATA -f base=main -F body=@/tmp/resumo-plano.md
 ```
 
-Para cada questão aberta que ainda não tem issue, crie uma com o template "Dúvida de regra"
-(`gh issue create --label duvida-rn ...`) e cite o número no README do plano.
+Crie **uma issue `duvida-rn` por etapa** que tenha questões novas, com rótulos `duvida-rn` e
+`etapa-NN`, o texto completo das questões em checklist (`- [ ] **Q-NN-k** ...`) e instruções
+para o autor responder citando o ID. Cite o número da issue no topo da seção "Questões abertas"
+de cada etapa e na tabela do README do plano. Questões que já têm issue não se repetem.
+
+```bash
+gh api repos/{owner}/{repo}/issues -f title='[etapa-NN] Dúvidas de regra: <título> (K questões)' \
+  -F body=@/tmp/duvidas-etapa-NN.md -f 'labels[]=duvida-rn' -f 'labels[]=etapa-NN'
+```
 Depois: `git worktree remove .worktrees/plano-$DATA`.
 
 ## 6. Relatar
