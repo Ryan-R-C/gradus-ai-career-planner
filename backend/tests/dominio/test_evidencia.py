@@ -18,10 +18,12 @@ from gradus.dominio.evidencia import (
     ESPACOS,
     UNIFICACAO_ASPAS_E_TRAVESSOES,
     conferir_trecho,
+    contar_palavras,
     limites_de_pedaco,
     localizar_trecho,
     normalizar_com_mapa,
     normalizar_texto,
+    teto_trecho_curto,
     trecho_literal,
 )
 
@@ -605,3 +607,130 @@ def test_rn302_propriedade_trecho_com_caractere_ausente_da_fonte_nunca_e_valido(
     for inicio, fim in data.draw(st.lists(st.sampled_from(pares), max_size=10)) if pares else []:
         assert not conferir_trecho(fonte, trecho, inicio, fim)
     assert localizar_trecho(fonte, trecho) == ()
+
+
+# --------------------------------------------------------------------------------------------
+# Teto do trecho curto (RN-303; tarefa 01.7).
+#
+# Leitura provisória da Q-01-3 (issue #2): palavra é uma sequência sem espaço, no texto
+# normalizado, com ao menos uma letra ou dígito; marcadores do anonimizador não contam (a1);
+# com várias evidências, vale a melhor (b1).
+# --------------------------------------------------------------------------------------------
+
+MIN_PALAVRAS = 6  # valor inicial de MIN_PALAVRAS_EVIDENCIA_NIVEL (seção 13)
+
+
+@pytest.mark.parametrize(
+    "trecho",
+    ["Python", "SQL, Docker", "desenvolvi a API em Python"],  # 1, 2 e 5 palavras
+)
+def test_rn303_menos_de_min_palavras_limita_a_1(trecho: str) -> None:
+    assert contar_palavras(trecho) < MIN_PALAVRAS
+    assert teto_trecho_curto([trecho], min_palavras_evidencia_nivel=MIN_PALAVRAS) == 1
+
+
+def test_rn303_exatamente_min_palavras_nao_limita() -> None:
+    trecho = "desenvolvi a API de pagamentos sozinho"
+    assert contar_palavras(trecho) == MIN_PALAVRAS
+    assert teto_trecho_curto([trecho], min_palavras_evidencia_nivel=MIN_PALAVRAS) == 4
+
+
+def test_rn303_usa_o_parametro_recebido() -> None:
+    trecho = "desenvolvi a API em Python"  # 5 palavras
+    assert teto_trecho_curto([trecho], min_palavras_evidencia_nivel=5) == 4
+    assert teto_trecho_curto([trecho], min_palavras_evidencia_nivel=6) == 1
+
+
+@pytest.mark.parametrize(
+    ("trecho", "palavras"),
+    [
+        ("desenvolvi  a\nAPI", 3),  # espaços de qualquer tipo separam
+        ("full-stack Node.js C#", 3),  # pontuação dentro da palavra não separa
+        ("Python \N{EN DASH} Django \N{BULLET} Flask", 3),  # pontuação solta não conta
+        ("de 2019 a 2023", 4),  # dígitos contam
+        ("apresentei a [NOME] o projeto [LINK_1]", 4),  # marcadores não contam
+        ("[NOME], [EMAIL] e [TELEFONE]", 1),  # sobra só o "e"
+        ("e-mail:[EMAIL]", 1),
+        ("", 0),
+        ("  \N{EM DASH}  ", 0),
+        ("[CARGO] não é marcador da RN-204", 6),  # só os marcadores da RN-204 saem
+        ("dev[NOME]bot", 1),  # marcador colado entre letras não separa a palavra
+        ("[ENDERECO] [DOCUMENTO] [NASCIMENTO] [LINK_12]", 0),
+        ("[LINK_\N{ARABIC-INDIC DIGIT THREE}]", 1),  # o anonimizador só gera dígitos ASCII
+        ("a\x1cb", 1),  # separador de informação não é espaço
+        ("a\N{ZERO WIDTH SPACE}b", 1),  # nem o espaço de largura zero
+    ],
+)
+def test_rn303_conta_palavras_do_texto_normalizado_provisorio(trecho: str, palavras: int) -> None:
+    assert contar_palavras(trecho) == palavras
+
+
+def test_rn303_varias_evidencias_vale_a_melhor_provisorio() -> None:
+    trechos = ["Python", "desenvolvi a API de pagamentos em Python com testes automatizados"]
+    assert teto_trecho_curto(trechos, min_palavras_evidencia_nivel=MIN_PALAVRAS) == 4
+    assert teto_trecho_curto(trechos[:1], min_palavras_evidencia_nivel=MIN_PALAVRAS) == 1
+
+
+def test_rn303_sem_evidencia_e_erro() -> None:
+    with pytest.raises(ValueError, match="RN-303"):
+        teto_trecho_curto([], min_palavras_evidencia_nivel=MIN_PALAVRAS)
+
+
+@given(st.lists(textos, min_size=1, max_size=4), st.integers(1, 12))
+def test_rn303_propriedade_teto_e_1_ou_4(trechos: list[str], minimo: int) -> None:
+    teto = teto_trecho_curto(trechos, min_palavras_evidencia_nivel=minimo)
+    assert teto in (1, 4)
+    assert (teto == 4) == (max(contar_palavras(t) for t in trechos) >= minimo)
+
+
+@given(textos)
+def test_rn303_propriedade_contagem_nao_muda_com_a_normalizacao(trecho: str) -> None:
+    assert contar_palavras(trecho) == contar_palavras(normalizar_texto(trecho))
+
+
+LISTA_COM_LINK = "Habilidades: Python, Django, SQL, Docker [LINK_1]"
+
+
+@pytest.mark.parametrize(
+    ("trecho", "palavras"),
+    [
+        ("Python, Django, SQL, Docker [LINK_1]", 4),
+        ("Python, Django, SQL, Docker [LINK_1", 4),  # corta o "]"
+        ("Python, Django, SQL, Docker [L", 4),
+        ("Habilidades: Python, Django, SQL, Docker [LINK_", 5),
+        ("NK_1]", 0),
+    ],
+)
+def test_rn303_pedaco_de_marcador_na_ponta_nao_conta_provisorio(trecho: str, palavras: int) -> None:
+    """Q-01-12: a conferência aceita cortar um marcador na ponta; o pedaço não vira palavra."""
+    inicio, fim = _posicoes(LISTA_COM_LINK, trecho)
+    assert conferir_trecho(LISTA_COM_LINK, trecho, inicio, fim)
+    assert contar_palavras(trecho) == palavras
+    assert teto_trecho_curto([trecho], min_palavras_evidencia_nivel=5) == (
+        4 if palavras >= 5 else 1
+    )
+
+
+def test_rn303_pedaco_de_marcador_no_inicio_nao_conta_provisorio() -> None:
+    fonte = "[NOME] [EMAIL] Python Django SQL Docker AWS"
+    trecho = "ME] [EMAIL] Python Django SQL Docker AWS"
+    inicio, fim = _posicoes(fonte, trecho)
+    assert conferir_trecho(fonte, trecho, inicio, fim)
+    assert contar_palavras(trecho) == 5
+
+
+def test_rn303_trecho_so_de_marcador_limita_a_1_provisorio() -> None:
+    """Q-01-12: se um trecho que é só marcador vale como evidência, ele sustenta no máximo 1."""
+    assert contar_palavras("[NOME]") == 0
+    assert teto_trecho_curto(["[NOME]"], min_palavras_evidencia_nivel=MIN_PALAVRAS) == 1
+
+
+def test_rn303_vale_a_melhor_evidencia_e_nao_a_soma_provisorio() -> None:
+    trechos = ["Python, Django, SQL", "Docker, Kubernetes, AWS"]  # 3 + 3 palavras
+    assert teto_trecho_curto(trechos, min_palavras_evidencia_nivel=MIN_PALAVRAS) == 1
+
+
+@pytest.mark.parametrize("minimo", [0, -1])
+def test_rn303_minimo_de_palavras_menor_que_1_e_erro(minimo: int) -> None:
+    with pytest.raises(ValueError, match="RN-303"):
+        teto_trecho_curto(["[NOME]"], min_palavras_evidencia_nivel=minimo)
