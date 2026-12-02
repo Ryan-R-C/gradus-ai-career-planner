@@ -72,7 +72,7 @@ Cada tarefa vira um branch `etapa-01/<id>-<slug>` e um PR. Ordem de execução d
 Em todas, "Pronto quando" inclui `/verificar` passando (pytest, ruff, mypy, lint-imports,
 rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em `backend/`.
 
-- [ ] **01.1 Escalas, enums e base dos testes do domínio** · Seção 2, RN-304, RN-305, RN-504 · Tamanho P · Depende de: —
+- [x] **01.1 Escalas, enums e base dos testes do domínio** · Seção 2, RN-304, RN-305, RN-504 · Tamanho P · Depende de: —
   - Teste primeiro: `test_rn504_prioridade_pela_importancia` (ESSENCIAL → ALTA, IMPORTANTE → MEDIA,
     DESEJAVEL → BAIXA); `test_rn304_gen_n_vale_n` (`GEN_1` a `GEN_4` valem 1 a 4; `GEN_0`, `GEN_5`
     e `gen_1` não são indicadores genéricos); `test_rn305_contextos_que_sustentam_nivel`
@@ -88,7 +88,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Pronto quando: `uv run pytest tests/dominio -q` passa e os testes de `tests/arquitetura`
     passam a cobrir `modelos.py`.
 
-- [ ] **01.2 Parâmetros desta etapa em `config.py`** · Seção 13, RN-303, RN-401, RN-508, RN-511, RN-603, RN-610 · Tamanho P · Depende de: 01.1
+- [x] **01.2 Parâmetros desta etapa em `config.py`** · Seção 13, RN-303, RN-401, RN-508, RN-511, RN-603, RN-610 · Tamanho P · Depende de: 01.1
   - Teste primeiro: `test_rn303_config_valor_inicial_min_palavras_6`;
     `test_rn610_config_valores_iniciais_de_peso_minimo_e_simultaneos` (PESO_IMPORTANCIA 3, 2 e 1;
     MIN_HORAS_ITEM 4; MAX_ITENS_SIMULTANEOS 2); `test_rn508_config_sobrescrita_por_variavel_de_ambiente`
