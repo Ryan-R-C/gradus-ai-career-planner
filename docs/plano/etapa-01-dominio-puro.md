@@ -132,7 +132,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `fabricas.py` ganha uma matriz sintética pequena, com IDs e textos visivelmente fictícios.
   - Pronto quando: `uv run pytest tests/dominio/test_modelos.py -q` passa.
 
-- [ ] **01.5 Normalização de texto com mapa de posições** · RN-302 · Tamanho P · Depende de: —
+- [x] **01.5 Normalização de texto com mapa de posições** · RN-302 · Tamanho P · Depende de: —
   - Teste primeiro: `test_rn302_normaliza_nfc_minusculas_e_espacos`;
     `test_rn302_unifica_aspas_e_travessoes` (tabela provisória de Q-01-2);
     `test_rn302_propriedade_normalizar_e_idempotente`;

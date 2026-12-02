@@ -104,7 +104,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   - Pronto quando: `uv sync --locked` funciona com o `uv.lock` atualizado e
     `uv run pytest tests/adaptadores/matrizes -q` passa.
 
-- [ ] **02.3 Fontes oficiais da ESCO e da CBO (pesquisa e ADR)** · RN-405, RN-404 · Tamanho P · Depende de: —
+- [x] **02.3 Fontes oficiais da ESCO e da CBO (pesquisa e ADR)** · RN-405, RN-404 · Tamanho P · Depende de: —
   - Teste primeiro: não se aplica (tarefa de pesquisa). O formato registrado aqui vira as fixtures
     e os testes de 02.4.
   - Implementação: pesquisar nos sites oficiais (ESCO, da Comissão Europeia; CBO, do Ministério do
