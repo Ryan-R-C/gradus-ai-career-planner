@@ -286,8 +286,8 @@ def teto_trecho_curto(trechos: Iterable[str], *, min_palavras_evidencia_nivel: i
     Evidência com menos de `MIN_PALAVRAS_EVIDENCIA_NIVEL` palavras sustenta no máximo nível 1.
     Com várias evidências, vale a melhor (provisório, opção b1 da Q-01-3): basta uma com
     palavras suficientes para não haver teto (`NIVEL_MAX`, o topo da escala). O parâmetro vem
-    de quem chama, lido de `config.py`. Sem nenhuma evidência não há teto a calcular, porque sem evidência
-    válida o nível é 0; a chamada levanta `ValueError`.
+    de quem chama, lido de `config.py`. Sem nenhuma evidência não há teto a calcular, porque
+    sem evidência válida o nível é 0; a chamada levanta `ValueError`.
     """
     if min_palavras_evidencia_nivel < 1:
         msg = (
