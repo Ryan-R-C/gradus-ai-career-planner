@@ -17,6 +17,8 @@ from itertools import chain
 from types import MappingProxyType
 from typing import Final
 
+from gradus.dominio.modelos import NIVEL_MAX
+
 UNIFICACAO_ASPAS_E_TRAVESSOES: Final[Mapping[str, str]] = MappingProxyType(
     {
         "\N{LEFT DOUBLE QUOTATION MARK}": '"',
@@ -250,9 +252,6 @@ em minúsculas porque a contagem de palavras da RN-303 trabalha no texto normali
 do link só tem dígitos ASCII, como o anonimizador gera.
 """
 
-NIVEL_MAXIMO: Final = 4
-"""Maior nível da escala (seção 2.1): é o "teto" de quem não tem trecho curto."""
-
 TETO_DO_TRECHO_CURTO: Final = 1
 """RN-303: nível máximo que uma evidência curta sustenta."""
 
@@ -286,8 +285,8 @@ def teto_trecho_curto(trechos: Iterable[str], *, min_palavras_evidencia_nivel: i
 
     Evidência com menos de `MIN_PALAVRAS_EVIDENCIA_NIVEL` palavras sustenta no máximo nível 1.
     Com várias evidências, vale a melhor (provisório, opção b1 da Q-01-3): basta uma com
-    palavras suficientes para não haver teto (`NIVEL_MAXIMO`). O parâmetro vem de quem chama,
-    lido de `config.py`. Sem nenhuma evidência não há teto a calcular, porque sem evidência
+    palavras suficientes para não haver teto (`NIVEL_MAX`, o topo da escala). O parâmetro vem
+    de quem chama, lido de `config.py`. Sem nenhuma evidência não há teto a calcular, porque sem evidência
     válida o nível é 0; a chamada levanta `ValueError`.
     """
     if min_palavras_evidencia_nivel < 1:
@@ -301,5 +300,5 @@ def teto_trecho_curto(trechos: Iterable[str], *, min_palavras_evidencia_nivel: i
         msg = "RN-303: teto do trecho curto pedido sem nenhuma evidência"
         raise ValueError(msg)
     if max(contagens) >= min_palavras_evidencia_nivel:
-        return NIVEL_MAXIMO
+        return NIVEL_MAX
     return TETO_DO_TRECHO_CURTO

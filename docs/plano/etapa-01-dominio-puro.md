@@ -145,7 +145,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     fica numa constante única. Comprimento muda com NFC e com minúsculas, por isso o mapa.
   - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -k rn302 -q` passa.
 
-- [ ] **01.6 Conferência e localização do trecho na fonte** · RN-302 · Tamanho M · Depende de: 01.5
+- [x] **01.6 Conferência e localização do trecho na fonte** · RN-302 · Tamanho M · Depende de: 01.5
   - Teste primeiro: `test_rn302_trecho_nas_posicoes_certas_e_valido`;
     `test_rn302_diferenca_so_de_caixa_espacos_aspas_ou_travessao_continua_valida`;
     `test_rn302_trecho_fora_da_fonte_e_invalido`; `test_rn302_posicoes_que_nao_conferem_invalidam`;
@@ -164,7 +164,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -q` passa e
     `python3 ../scripts/rastreabilidade_rn.py --codigo` mostra RN-302 com teste e implementação.
 
-- [ ] **01.7 Teto do trecho curto** · RN-303 · Tamanho P · Depende de: 01.5
+- [x] **01.7 Teto do trecho curto** · RN-303 · Tamanho P · Depende de: 01.5
   - Teste primeiro: `test_rn303_menos_de_min_palavras_limita_a_1`;
     `test_rn303_exatamente_min_palavras_nao_limita` (6 palavras com o valor inicial 6);
     `test_rn303_conta_palavras_do_texto_normalizado` (provisório, Q-01-3: marcadores do
