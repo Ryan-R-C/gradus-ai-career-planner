@@ -1,0 +1,4 @@
+COL_URI,COL_ROTULO,COL_ALTERNATIVOS,COL_DEFINICAO,COL_EXTRA
+http://exemplo.invalid/esco/habilidade/ficticia-c,habilidade fictícia C,,Definição C.,x
+http://exemplo.invalid/esco/habilidade/ficticia-b,habilidade fictícia B,,Definição B.,extra
+http://exemplo.invalid/esco/habilidade/ficticia-a,habilidade fictícia A,hab. A,Definição A.,extra

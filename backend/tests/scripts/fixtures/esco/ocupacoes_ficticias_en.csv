@@ -1,0 +1,4 @@
+COL_TIPO_CONCEITO,COL_URI,COL_ISCO,COL_ROTULO,COL_ALTERNATIVOS,COL_DEFINICAO,COL_EXTRA
+Ocupacao,http://exemplo.invalid/esco/ocupacao/ficticia-3,9993,fictitious occupation three,,Definição três.,x
+Ocupacao,http://exemplo.invalid/esco/ocupacao/ficticia-1,9991,fictitious occupation one,,Fictitious definition one.,não deve ir para a cópia
+Ocupacao,http://exemplo.invalid/esco/ocupacao/ficticia-2,9992,fictitious occupation two,fictitious 2,Fictitious definition two.,não deve ir para a cópia

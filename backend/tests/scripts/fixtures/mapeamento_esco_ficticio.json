@@ -1,0 +1,30 @@
+{
+  "_aviso": "Mapeamento FICTÍCIO, só para testes. As colunas reais da ESCO não foram confirmadas (ADR 0003).",
+  "separador": ",",
+  "codificacao": "utf-8",
+  "arquivos": {
+    "ocupacoes": "ocupacoes_ficticias_{idioma}.csv",
+    "habilidades": "habilidades_ficticias_{idioma}.csv",
+    "ocupacao_habilidade": "relacoes_ficticias_{idioma}.csv"
+  },
+  "colunas": {
+    "ocupacoes": {
+      "uri": "COL_URI",
+      "codigo_isco": "COL_ISCO",
+      "rotulo": "COL_ROTULO",
+      "rotulos_alternativos": "COL_ALTERNATIVOS",
+      "definicao": "COL_DEFINICAO"
+    },
+    "habilidades": {
+      "uri": "COL_URI",
+      "rotulo": "COL_ROTULO",
+      "rotulos_alternativos": "COL_ALTERNATIVOS",
+      "definicao": "COL_DEFINICAO"
+    },
+    "ocupacao_habilidade": {
+      "uri_ocupacao": "COL_OCUPACAO",
+      "uri_habilidade": "COL_HABILIDADE",
+      "tipo_relacao": "COL_TIPO"
+    }
+  }
+}
