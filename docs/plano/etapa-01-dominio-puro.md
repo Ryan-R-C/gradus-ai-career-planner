@@ -205,7 +205,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -q` passa e a rastreabilidade
     mostra RN-301 e RN-304 com teste e implementação.
 
-- [ ] **01.10 Autopercepção** · RN-308 · Tamanho P · Depende de: 01.3
+- [x] **01.10 Autopercepção** · RN-308 · Tamanho P · Depende de: 01.3
   - Teste primeiro: `test_rn308_evidenciado_maior_que_autodeclarado_e_subestimacao`;
     `test_rn308_evidenciado_igual_e_alinhada`;
     `test_rn308_evidenciado_menor_e_sem_evidencia_do_nivel_declarado`;
