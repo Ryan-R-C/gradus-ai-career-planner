@@ -77,7 +77,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     DESEJAVEL → BAIXA); `test_rn304_gen_n_vale_n` (`GEN_1` a `GEN_4` valem 1 a 4; `GEN_0`, `GEN_5`
     e `gen_1` não são indicadores genéricos); `test_rn305_contextos_que_sustentam_nivel`
     (TRABALHO, ESTAGIO, VOLUNTARIADO e PROJETO_PROPRIO sim; CURSO e OUTRO não);
-    `test_rn510_tipos_de_lacuna_com_os_nomes_da_especificacao`.
+    `test_secao22_tipos_de_lacuna_com_os_nomes_da_especificacao`.
   - Implementação: `dominio/modelos.py` com `StrEnum`s nos nomes exatos da seção 4: `Area`,
     `Importancia`, `Prioridade`, `TipoLacuna`, `OrigemEvidencia`, `ContextoExemplo`,
     `DeclaraSaber`, `Autopercepcao`, `TipoTransicao`, `EtapaSessao`, `FonteMatriz`,
@@ -89,10 +89,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     passam a cobrir `modelos.py`.
 
 - [x] **01.2 Parâmetros desta etapa em `config.py`** · Seção 13, RN-303, RN-401, RN-508, RN-511, RN-603, RN-610 · Tamanho P · Depende de: 01.1
-  - Teste primeiro: `test_rn303_config_valor_inicial_min_palavras_6`;
-    `test_rn610_config_valores_iniciais_de_peso_minimo_e_simultaneos` (PESO_IMPORTANCIA 3, 2 e 1;
-    MIN_HORAS_ITEM 4; MAX_ITENS_SIMULTANEOS 2); `test_rn508_config_sobrescrita_por_variavel_de_ambiente`
-    (`TETO_PERGUNTAS=20` no ambiente vira 20); `test_rn401_config_valor_invalido_falha_com_o_nome_do_parametro`
+  - Teste primeiro: `test_secao13_config_valor_inicial_min_palavras_6`;
+    `test_secao13_config_valores_iniciais_de_peso_minimo_e_simultaneos` (PESO_IMPORTANCIA 3, 2 e 1;
+    MIN_HORAS_ITEM 4; MAX_ITENS_SIMULTANEOS 2); `test_secao13_config_sobrescrita_por_variavel_de_ambiente`
+    (`TETO_PERGUNTAS=20` no ambiente vira 20); `test_secao13_config_valor_invalido_falha_com_o_nome_do_parametro`
     (texto não numérico, zero ou negativo; MAX_APROFUNDAMENTOS aceita 0);
     `test_secao13_valores_iniciais_iguais_a_tabela_do_documento` (lê a tabela da seção 13 de
     `docs/regras-de-negocio.md` e compara com os valores iniciais de cada parâmetro presente em

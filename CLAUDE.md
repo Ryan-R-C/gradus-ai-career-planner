@@ -154,7 +154,7 @@ python3 scripts/rastreabilidade_rn.py --codigo  # quais RN já têm teste e impl
 - **Nomes iguais aos das RN.** Enums como `INFORMACAO`, `EVIDENCIA`, `COMPETENCIA`, `PENDENTE`, `NAO_CLASSIFICADA`, `ALTA`, `MEDIA`, `BAIXA`, `CURADA` e `RASCUNHO` usam exatamente os nomes da especificação.
 - **Domínio puro.** Sem I/O, sem relógio do sistema (use a porta `Relogio`) e sem aleatoriedade.
 - **Saída de LLM sempre por schema.** Saída inválida tem uma nova tentativa; se falhar de novo, segue o caminho seguro da RN (nada é atribuído). Cada prompt tem versão, e a versão fica registrada no resultado (RN-501, RN-908).
-- **Rastreabilidade.** A função que implementa uma regra cita o ID na docstring (`"""RN-510, passo 3."""`), e o teste também, no nome: `test_rn510_3_exemplo_abaixo_do_esperado_vira_competencia`.
+- **Rastreabilidade.** A função que implementa uma regra cita o ID na docstring (`"""RN-510, passo 3."""`), e o teste também, no nome: `test_rn510_3_exemplo_abaixo_do_esperado_vira_competencia`. Teste que só confere um valor de parâmetro ou o nome de um enum usa a seção no nome (`test_secao13_...`, `test_secao22_...`), não o ID da regra: `scripts/rastreabilidade_rn.py --codigo` conta `test_rnXXX_` como regra testada.
 - **Parâmetros** (RN seção 13) vêm de `config.py` e de variáveis de ambiente, nunca fixos no código.
 - **Textos fixos** (avisos, rótulos, RN-807) ficam nos arquivos de tradução, nunca no código dos componentes.
 - **Matrizes** mudam em PR próprio, com a fonte de cada mudança.

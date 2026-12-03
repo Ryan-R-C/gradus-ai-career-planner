@@ -12,11 +12,11 @@ from gradus.dominio.modelos import Importancia
 ESPECIFICACAO = Path(__file__).resolve().parents[2] / "docs" / "regras-de-negocio.md"
 
 
-def test_rn303_config_valor_inicial_min_palavras_6() -> None:
+def test_secao13_config_valor_inicial_min_palavras_6() -> None:
     assert carregar_parametros({}).min_palavras_evidencia_nivel == 6
 
 
-def test_rn610_config_valores_iniciais_de_peso_minimo_e_simultaneos() -> None:
+def test_secao13_config_valores_iniciais_de_peso_minimo_e_simultaneos() -> None:
     parametros = carregar_parametros({})
     assert dict(parametros.peso_importancia) == {
         Importancia.ESSENCIAL: 3,
@@ -27,11 +27,11 @@ def test_rn610_config_valores_iniciais_de_peso_minimo_e_simultaneos() -> None:
     assert parametros.max_itens_simultaneos == 2
 
 
-def test_rn508_config_sobrescrita_por_variavel_de_ambiente() -> None:
+def test_secao13_config_sobrescrita_por_variavel_de_ambiente() -> None:
     assert carregar_parametros({"TETO_PERGUNTAS": "20"}).teto_perguntas == 20
 
 
-def test_rn610_config_peso_importancia_pelo_ambiente() -> None:
+def test_secao13_config_peso_importancia_pelo_ambiente() -> None:
     parametros = carregar_parametros({"PESO_IMPORTANCIA": "ESSENCIAL=5, IMPORTANTE=3,DESEJAVEL=1"})
     assert dict(parametros.peso_importancia) == {
         Importancia.ESSENCIAL: 5,
@@ -61,16 +61,16 @@ def test_config_variaveis_que_nao_sao_parametros_sao_ignoradas() -> None:
         ("MAX_APROFUNDAMENTOS", "-1"),
     ],
 )
-def test_rn401_config_valor_invalido_falha_com_o_nome_do_parametro(nome: str, valor: str) -> None:
+def test_secao13_config_valor_invalido_falha_com_o_nome_do_parametro(nome: str, valor: str) -> None:
     with pytest.raises(ParametroInvalido, match=nome):
         carregar_parametros({nome: valor})
 
 
-def test_rn511_config_max_aprofundamentos_aceita_0() -> None:
+def test_secao13_config_max_aprofundamentos_aceita_0() -> None:
     assert carregar_parametros({"MAX_APROFUNDAMENTOS": "0"}).max_aprofundamentos == 0
 
 
-def test_rn401_config_aceita_o_minimo_1_e_espacos_em_volta() -> None:
+def test_secao13_config_aceita_o_minimo_1_e_espacos_em_volta() -> None:
     parametros = carregar_parametros({"MAX_PRAZO_MESES": "1", "MAX_HORAS_SEMANA": " 12\n"})
     assert (parametros.max_prazo_meses, parametros.max_horas_semana) == (1, 12)
 
@@ -83,7 +83,7 @@ def test_rn401_config_aceita_o_minimo_1_e_espacos_em_volta() -> None:
         "+12",
     ],
 )
-def test_rn401_config_formatos_recusados_dizem_o_nome(valor: str) -> None:
+def test_secao13_config_formatos_recusados_dizem_o_nome(valor: str) -> None:
     with pytest.raises(ParametroInvalido, match="MAX_HORAS_SEMANA"):
         carregar_parametros({"MAX_HORAS_SEMANA": valor})
 
@@ -93,7 +93,7 @@ def test_rn401_config_formatos_recusados_dizem_o_nome(valor: str) -> None:
     [
         "ESSENCIAL=3,IMPORTANTE=2",  # falta uma importância
         "ESSENCIAL=3,IMPORTANTE=2,DESEJAVEL=1,OUTRA=1",  # importância que não existe
-        "ESSENCIAL=3,ESSENCIAL=2,DESEJAVEL=1",  # repetida
+        "ESSENCIAL=3,IMPORTANTE=2,DESEJAVEL=1,ESSENCIAL=5",  # completa, mas repetida
         "ESSENCIAL=3,IMPORTANTE=dois,DESEJAVEL=1",
         "ESSENCIAL=3,IMPORTANTE=0,DESEJAVEL=1",
         "essencial=3,importante=2,desejavel=1",
@@ -101,7 +101,7 @@ def test_rn401_config_formatos_recusados_dizem_o_nome(valor: str) -> None:
         "",
     ],
 )
-def test_rn610_config_peso_importancia_invalido_falha_com_o_nome(valor: str) -> None:
+def test_secao13_config_peso_importancia_invalido_falha_com_o_nome(valor: str) -> None:
     with pytest.raises(ParametroInvalido, match="PESO_IMPORTANCIA"):
         carregar_parametros({"PESO_IMPORTANCIA": valor})
 
@@ -123,7 +123,7 @@ def test_config_parametros_construidos_no_codigo_tambem_sao_validados() -> None:
         Parametros(peso_importancia=None)  # type: ignore[arg-type]
 
 
-def test_rn610_config_pesos_construidos_com_texto_viram_importancia() -> None:
+def test_secao13_config_pesos_construidos_com_texto_viram_importancia() -> None:
     parametros = Parametros(peso_importancia={"ESSENCIAL": 3, "IMPORTANTE": 2, "DESEJAVEL": 1})  # type: ignore[dict-item]
     assert all(type(chave) is Importancia for chave in parametros.peso_importancia)
 
