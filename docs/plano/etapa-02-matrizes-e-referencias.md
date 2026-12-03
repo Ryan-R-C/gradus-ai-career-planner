@@ -119,7 +119,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   - Pronto quando: o ADR existe com todos os itens acima e o autor aceitou o PR (a escolha da
     fonte é dele).
 
-- [ ] **02.4 Script `baixar_referencias.py` (leitura, recorte e gravação)** · RN-405 · Tamanho M · Depende de: 02.3
+- [x] **02.4 Script `baixar_referencias.py` (leitura, recorte e gravação)** · RN-405 · Tamanho M · Depende de: 02.3
   - Teste primeiro: `test_rn405_recorta_so_os_campos_previstos`;
     `test_rn405_saida_ordenada_e_deterministica`;
     `test_rn405_metadados_registram_fonte_versao_data_de_coleta_e_checksum`;
