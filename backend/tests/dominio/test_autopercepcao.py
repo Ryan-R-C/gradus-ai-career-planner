@@ -2,23 +2,33 @@
 
 import ast
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from gradus.dominio import autopercepcao as modulo
+from gradus.dominio import modelos
 from gradus.dominio.autopercepcao import ResultadoAutopercepcao, avaliar_autopercepcao
 from gradus.dominio.modelos import Autopercepcao, CompetenciaObservada
 
 
-def _observada(rotulo: str, nivel: int) -> CompetenciaObservada:
-    """Competência observada sintética; nível ≥ 1 leva evidência e o GEN_n do próprio nível."""
+def _observada(
+    rotulo: str, nivel: int, *, indicador: int | None = None, editada: bool = False
+) -> CompetenciaObservada:
+    """Competência observada sintética.
+
+    `nivel` é o nível aceito; `indicador` é o n do `GEN_n` citado (por padrão, o próprio nível).
+    Os dois diferem quando a aceitação baixa o nível, como no trecho curto (RN-303).
+    """
+    n = nivel if indicador is None else indicador
     return CompetenciaObservada(
         rotulo=rotulo,
         nivel=nivel,
-        evidencia_ids=(f"ev-{rotulo}",) if nivel else (),
-        indicador_id=f"GEN_{nivel}" if nivel else None,
+        evidencia_ids=(f"ev-{rotulo}",) if n else (),
+        indicador_id=f"GEN_{n}" if n else None,
+        editada_pela_pessoa=editada,
     )
 
 
@@ -74,10 +84,79 @@ def test_rn308_aceita_qualquer_iteravel_uma_vez_so() -> None:
     assert len(resultado.competencias_de_maior_nivel) == 1
 
 
-def test_rn308_nenhum_identificador_fala_em_superestimacao() -> None:
-    """A RN-308 proíbe chamar de superestimação; nem o código usa essa palavra como nome."""
-    arvore = ast.parse(Path(modulo.__file__).read_text(encoding="utf-8"))
-    nomes = {no.id for no in ast.walk(arvore) if isinstance(no, ast.Name)}
+def test_rn308_usa_o_nivel_aceito_e_nao_o_do_indicador() -> None:
+    """Trecho curto citando GEN_3 tem teto 1 (RN-303): conta 1, não 3 (regra de ouro 1)."""
+    curta = _observada("curta", 1, indicador=3)
+    resultado = avaliar_autopercepcao(2, [curta, _observada("sem-nivel", 0, indicador=4)])
+    assert resultado.nivel_evidenciado == 1
+    assert resultado.autopercepcao is Autopercepcao.SEM_EVIDENCIA_DO_NIVEL_DECLARADO
+    assert resultado.competencias_de_maior_nivel == (curta,)
+    longa = _observada("longa", 1, indicador=1)
+    assert avaliar_autopercepcao(1, [curta, longa]).competencias_de_maior_nivel == (curta, longa)
+
+
+def test_rn308_competencia_editada_pela_pessoa_entra_no_calculo() -> None:
+    """RN-309: a pessoa sobe nível com exemplo ou baixa livremente; vale o nível editado."""
+    subiu = _observada("com-exemplo-novo", 3, editada=True)
+    baixou = _observada("baixada", 1, indicador=4, editada=True)
+    resultado = avaliar_autopercepcao(2, [baixou, subiu])
+    assert resultado.nivel_evidenciado == 3
+    assert resultado.autopercepcao is Autopercepcao.SUBESTIMACAO
+    assert resultado.competencias_de_maior_nivel == (subiu,)
+    so_baixada = avaliar_autopercepcao(1, [baixou])
+    assert (so_baixada.nivel_evidenciado, so_baixada.autopercepcao) == (1, Autopercepcao.ALINHADA)
+
+
+@pytest.mark.parametrize(
+    "competencias",
+    [
+        [_observada("A", 2), 3],
+        [SimpleNamespace(nivel=4, evidencia_ids=(), indicador_id=None)],
+        _observada("A", 2),
+        None,
+        3,
+        "GEN_3",
+        {_observada("A", 2): "valor"},
+    ],
+    ids=["item-int", "item-com-nivel", "uma-so", "none", "int", "texto", "mapa"],
+)
+def test_secao4_recusa_o_que_nao_e_colecao_de_competencia_observada(competencias: object) -> None:
+    """Seção 4 (`Perfil.competencias_observadas`). Um objeto qualquer com `nivel` 4 e sem
+    evidência daria SUBESTIMACAO (regra de ouro 1). A mensagem leva o tipo, não o conteúdo."""
+    with pytest.raises(ValueError, match="CompetenciaObservada") as erro:
+        avaliar_autopercepcao(2, competencias)  # type: ignore[arg-type]
+    assert "evidencia_ids" not in str(erro.value)
+    assert "rotulo" not in str(erro.value)
+
+
+def _textos_fora_de_docstring(arvore: ast.AST) -> set[str]:
+    """Textos literais do módulo, sem docstrings (que podem citar o termo para negá-lo)."""
+    docstrings = {
+        id(no.body[0].value)
+        for no in ast.walk(arvore)
+        if isinstance(no, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
+        and no.body
+        and isinstance(no.body[0], ast.Expr)
+        and isinstance(no.body[0].value, ast.Constant)
+    }
+    return {
+        no.value
+        for no in ast.walk(arvore)
+        if isinstance(no, ast.Constant) and isinstance(no.value, str) and id(no) not in docstrings
+    }
+
+
+@pytest.mark.parametrize(
+    "arquivo", [modulo.__file__, modelos.__file__], ids=["autopercepcao", "modelos"]
+)
+def test_rn308_nenhum_identificador_fala_em_superestimacao(arquivo: str) -> None:
+    """A RN-308 proíbe chamar de superestimação: nem nomes nem textos do código usam o termo.
+
+    Varre `autopercepcao.py` e `modelos.py` (onde fica o enum `Autopercepcao`).
+    """
+    arvore = ast.parse(Path(arquivo).read_text(encoding="utf-8"))
+    nomes = _textos_fora_de_docstring(arvore)
+    nomes |= {no.id for no in ast.walk(arvore) if isinstance(no, ast.Name)}
     nomes |= {no.attr for no in ast.walk(arvore) if isinstance(no, ast.Attribute)}
     nomes |= {
         no.name
@@ -86,17 +165,28 @@ def test_rn308_nenhum_identificador_fala_em_superestimacao() -> None:
     }
     nomes |= {no.arg for no in ast.walk(arvore) if isinstance(no, ast.arg)}
     nomes |= {no.arg for no in ast.walk(arvore) if isinstance(no, ast.keyword) and no.arg}
-    nomes |= {membro.name for membro in Autopercepcao}
+    nomes |= {membro.name for membro in Autopercepcao} | {m.value for m in Autopercepcao}
     proibidos = ("superestim", "overestim")
     assert not [nome for nome in nomes if any(p in nome.lower() for p in proibidos)]
 
 
-@given(
-    st.integers(min_value=1, max_value=4),
-    st.lists(st.integers(min_value=0, max_value=4), max_size=8),
-)
-def test_rn308_propriedade_autopercepcao_segue_a_tabela(declarado: int, niveis: list[int]) -> None:
-    competencias = [_observada(f"C{i}", nivel) for i, nivel in enumerate(niveis)]
+@st.composite
+def _competencias(draw: st.DrawFn) -> list[CompetenciaObservada]:
+    """Indicador GEN_1 a GEN_4 (0: sem indicador nem evidência), nível de 0 até ele."""
+    competencias = []
+    for i in range(draw(st.integers(min_value=0, max_value=8))):
+        indicador = draw(st.integers(min_value=0, max_value=4))
+        nivel = draw(st.integers(min_value=0, max_value=indicador))
+        editada = draw(st.booleans())
+        competencias.append(_observada(f"C{i}", nivel, indicador=indicador, editada=editada))
+    return competencias
+
+
+@given(st.integers(min_value=1, max_value=4), _competencias())
+def test_rn308_propriedade_autopercepcao_segue_a_tabela(
+    declarado: int, competencias: list[CompetenciaObservada]
+) -> None:
+    niveis = [c.nivel for c in competencias]
     resultado = avaliar_autopercepcao(declarado, competencias)
     evidenciado = max(niveis, default=0)
     assert resultado.nivel_evidenciado == evidenciado

@@ -26,8 +26,12 @@ class Evento(StrEnum):
     VOLTAR_AO_OBJETIVO = "VOLTAR_AO_OBJETIVO"
 
 
-class TransicaoInvalida(Exception):
-    """O evento não é previsto na etapa atual da sessão."""
+class TransicaoInvalida(ValueError):
+    """O evento não é previsto na etapa atual da sessão.
+
+    É um `ValueError`, como os outros erros de entrada do domínio; quem só quer distinguir a
+    transição recusada de um evento desconhecido captura esta classe.
+    """
 
     def __init__(self, etapa: EtapaSessao, evento: Evento) -> None:
         super().__init__(f"transição não prevista: {etapa} com {evento}")
@@ -104,8 +108,11 @@ def transicionar(sessao: Sessao, evento: Evento, *, ha_lacunas: bool | None = No
     """
     evento = Evento(evento)
     if evento is Evento.OBJETIVO_CONFIRMADO:
-        if ha_lacunas is None:
-            raise ValueError("OBJETIVO_CONFIRMADO exige ha_lacunas (RN-508: sem lacunas, pula a 3)")
+        if not isinstance(ha_lacunas, bool):
+            raise ValueError(
+                "OBJETIVO_CONFIRMADO exige ha_lacunas True ou False "
+                f"(RN-508: sem lacunas, pula a 3): {ha_lacunas!r}"
+            )
     elif ha_lacunas is not None:
         raise ValueError(f"ha_lacunas só vale para OBJETIVO_CONFIRMADO, não para {evento}")
 
