@@ -485,8 +485,8 @@ class Competencia:
     `indicadores` fica imutável e ordenado por nível. A entidade confere só a forma: níveis de
     1 a 4, IDs de indicador sem repetição e nenhum ID `GEN_1` a `GEN_4`, que a seção 2.1 reserva
     às descrições genéricas (sem isso, um `GEN_n` citado contra a matriz teria dois níveis).
-    Exigir um indicador em cada nível é regra de conteúdo da matriz curada (RN-403), conferida
-    na validação da matriz (etapa 2).
+    Exigir um indicador em cada nível é regra de conteúdo (RN-403), comum a curada e rascunho,
+    conferida por `validar_matriz` em `dominio/matriz.py`.
 
     Cópia e pickle funcionam (`__reduce__`); `dataclasses.asdict` não, por causa do
     `MappingProxyType`: adaptadores convertem campo a campo.
@@ -634,8 +634,9 @@ class Matriz:
     Invariantes locais: IDs únicos de competência, de indicador (em toda a matriz, para a
     RN-304 achar a competência de um indicador sem ambiguidade), de degrau, de requisito e de
     tipo de prova; ordem de degrau sem repetição; e `nivel_esperado` de cada degrau só com
-    competências da matriz. Que todo degrau tenha todas as competências é conteúdo da RN-403,
-    como as demais regras de conteúdo (RN-404, RN-406 a RN-408): validação da matriz, etapa 2.
+    competências da matriz. Que todo degrau tenha todas as competências é regra de conteúdo,
+    como as demais: ficam em `dominio/matriz.py` (`validar_matriz`), e as próprias do
+    rascunho, na etapa 11.
     """
 
     id: str
