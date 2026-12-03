@@ -62,9 +62,32 @@ def test_rn508_objetivo_confirmado_sem_lacunas_pula_para_plano() -> None:
     assert sessao.etapa is PLANO
 
 
-def test_rn508_objetivo_confirmado_exige_dizer_se_ha_lacunas() -> None:
-    with pytest.raises(ValueError, match="ha_lacunas"):
-        transicionar(_sessao(OBJETIVO), Evento.OBJETIVO_CONFIRMADO)
+@pytest.mark.parametrize("ha_lacunas", [None, 1, 0, "sim", ""])
+def test_rn508_objetivo_confirmado_exige_dizer_se_ha_lacunas(ha_lacunas: object) -> None:
+    """Só True ou False: um 0 ou um texto vazio pularia a entrevista sem ninguém ter decidido."""
+    with pytest.raises(ValueError, match="ha_lacunas") as erro:
+        transicionar(
+            _sessao(OBJETIVO),
+            Evento.OBJETIVO_CONFIRMADO,
+            ha_lacunas=ha_lacunas,  # type: ignore[arg-type]
+        )
+    assert not isinstance(erro.value, TransicaoInvalida)
+
+
+def test_secao4_transicao_invalida_e_value_error_e_guarda_etapa_e_evento() -> None:
+    assert issubclass(TransicaoInvalida, ValueError)
+    with pytest.raises(ValueError, match="CURRICULO") as erro:
+        transicionar(_sessao(CURRICULO), Evento.ENTREVISTA_ENCERRADA)
+    assert isinstance(erro.value, TransicaoInvalida)
+    assert (erro.value.etapa, erro.value.evento) == (CURRICULO, Evento.ENTREVISTA_ENCERRADA)
+
+
+def test_secao4_evento_desconhecido_e_erro_de_entrada_e_nao_transicao_recusada() -> None:
+    with pytest.raises(ValueError, match="PULAR_ETAPA") as erro:
+        transicionar(_sessao(CURRICULO), "PULAR_ETAPA")  # type: ignore[arg-type]
+    assert not isinstance(erro.value, TransicaoInvalida)
+    em_texto = transicionar(_sessao(CURRICULO), "PERFIL_CONFIRMADO")  # type: ignore[arg-type]
+    assert em_texto.etapa is OBJETIVO
 
 
 @pytest.mark.parametrize(
