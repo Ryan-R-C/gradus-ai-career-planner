@@ -358,7 +358,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Pronto quando: `uv run pytest tests/dominio/test_alocacao.py -q` passa e a rastreabilidade
     mostra RN-610 com teste e implementação.
 
-- [ ] **01.22 Máquina de estados: fluxo das etapas 1 a 4** · Seção 4 (Sessao), RN-309, RN-508, RN-511, RN-514 · Tamanho M · Depende de: 01.1
+- [x] **01.22 Máquina de estados: fluxo das etapas 1 a 4** · Seção 4 (Sessao), RN-309, RN-508, RN-511, RN-514 · Tamanho M · Depende de: 01.1
   - Teste primeiro: `test_rn309_perfil_confirmado_leva_de_curriculo_a_objetivo`;
     `test_rn508_objetivo_confirmado_com_lacunas_leva_a_lacunas`;
     `test_rn508_objetivo_confirmado_sem_lacunas_pula_para_plano`;
