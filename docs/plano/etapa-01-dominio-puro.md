@@ -119,7 +119,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     nível. `tests/dominio/fabricas.py` com construtores de evidências e frases sintéticas (RN-901).
   - Pronto quando: `uv run pytest tests/dominio/test_modelos.py -q` passa.
 
-- [ ] **01.4 Entidades de matriz, objetivo e lacuna** · Seção 4, RN-304, RN-410, RN-503 · Tamanho M · Depende de: 01.1
+- [x] **01.4 Entidades de matriz, objetivo e lacuna** · Seção 4, RN-304, RN-410, RN-503 · Tamanho M · Depende de: 01.1
   - Teste primeiro: `test_rn304_matriz_localiza_competencia_e_nivel_do_indicador`;
     `test_rn304_matriz_com_id_de_indicador_repetido_e_rejeitada`;
     `test_rn503_nivel_esperado_fora_de_1_a_4_e_rejeitado`;
@@ -419,6 +419,14 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   especificação, invariantes locais em `__post_init__`. Entram só as entidades que as regras desta
   etapa usam; as outras entram com as suas etapas. A seção 4 não dá `matriz_id` à `Lacuna`; a
   RN-410 é atendida por um contêiner `MapaLacunas` com `matriz_id`, `matriz_versao` e `degrau_id`.
+- **Integridade da matriz (01.4).** Além dos IDs únicos, a `Matriz` recusa: chave de
+  `Degrau.nivel_esperado` que não é competência da matriz (a completude de cada degrau é da
+  RN-403, etapa 2); indicador com ID `GEN_1` a `GEN_4`, reservados pela seção 2.1; e `ordem` de
+  degrau repetida ou menor que 1 (sem RN: a seção 4 só diz `int`, e a ordem posiciona o degrau
+  no cargo). `Competencia` e `Degrau` guardam mapas em `MappingProxyType`; cópia e pickle
+  funcionam por `__reduce__`, `dataclasses.asdict` não (adaptadores convertem campo a campo).
+  A 01.13 monta cada `Lacuna` já com a `ordem` final, e a 01.16 troca `nivel_atual` e
+  `distancia` no mesmo `dataclasses.replace`, porque a entidade confere a RN-503 a cada criação.
 - **Posições do trecho.** `inicio` e `fim` são contados em caracteres (code points) do texto
   anonimizado original, com `fim` exclusivo, como no fatiamento do Python. A conferência compara
   textos normalizados; o trecho guardado é sempre o pedaço literal da fonte (`trecho_literal`),
