@@ -5,11 +5,25 @@ Alfa", "Empresa Exemplo Beta"). Nenhum nome de pessoa, documento ou contato. O e
 concreto padrão só resume a mensagem padrão, sem acrescentar fatos (RN-305).
 """
 
+from datetime import date
+
 from gradus.dominio.modelos import (
+    Area,
+    Competencia,
     ContextoExemplo,
+    Curadoria,
+    Degrau,
     Evidencia,
     ExemploConcreto,
+    FonteMatriz,
+    Importancia,
+    Indicador,
+    Matriz,
     OrigemEvidencia,
+    RequisitoFormal,
+    TextoBilingue,
+    TipoProva,
+    TipoRequisito,
 )
 
 FRASES_SINTETICAS = (
@@ -79,4 +93,90 @@ def evidencia_de_conversa(
         inicio=inicio,
         fim=inicio + len(trecho),
         exemplo=exemplo() if exemplo_concreto is None else exemplo_concreto,
+    )
+
+
+URL_FICTICIA = "https://exemplo.invalid/fonte-ficticia"
+"""Domínio reservado (.invalid): nunca é uma fonte real (regra de ouro 4)."""
+
+
+def texto(base: str) -> TextoBilingue:
+    """Texto bilíngue fictício: "<base> (pt)" e "<base> (en)"."""
+    return TextoBilingue(pt=f"{base} (pt)", en=f"{base} (en)")
+
+
+def competencia(
+    letra: str = "A",
+    *,
+    importancia: Importancia = Importancia.ESSENCIAL,
+    niveis: tuple[int, ...] = (1, 2, 3, 4),
+) -> Competencia:
+    """Competência fictícia `COMP-FIC-<letra>`, com um indicador `IND-FIC-<letra>-<n>` por nível."""
+    return Competencia(
+        id=f"COMP-FIC-{letra}",
+        nome=texto(f"Competência fictícia {letra}"),
+        descricao=texto(f"Descrição fictícia {letra}"),
+        importancia=importancia,
+        indicadores={
+            n: (
+                Indicador(id=f"IND-FIC-{letra}-{n}", texto=texto(f"Indicador fictício {letra}{n}")),
+            )
+            for n in niveis
+        },
+    )
+
+
+def matriz_ficticia(
+    *,
+    competencias: tuple[Competencia, ...] | None = None,
+    degraus: tuple[Degrau, ...] | None = None,
+) -> Matriz:
+    """Matriz curada pequena e visivelmente fictícia: duas competências e dois degraus."""
+    if competencias is None:
+        competencias = (
+            competencia("A", importancia=Importancia.ESSENCIAL),
+            competencia("B", importancia=Importancia.DESEJAVEL),
+        )
+    if degraus is None:
+        degraus = (
+            Degrau(
+                id="DEG-FIC-1",
+                nome=texto("Degrau fictício 1"),
+                ordem=1,
+                nivel_esperado={"COMP-FIC-A": 2, "COMP-FIC-B": 1},
+            ),
+            Degrau(
+                id="DEG-FIC-2",
+                nome=texto("Degrau fictício 2"),
+                ordem=2,
+                nivel_esperado={"COMP-FIC-A": 3, "COMP-FIC-B": 2},
+            ),
+        )
+    return Matriz(
+        id="MATRIZ_FICTICIA",
+        versao="0.0.0-ficticia",
+        fonte=FonteMatriz.CURADA,
+        cargo=texto("Cargo fictício"),
+        area=Area.TECNOLOGIA,
+        referencias=(),
+        degraus=degraus,
+        competencias=competencias,
+        requisitos_formais=(
+            RequisitoFormal(
+                id="REQ-FIC-1",
+                tipo=TipoRequisito.FORMACAO,
+                descricao=texto("Requisito fictício"),
+                fonte_oficial=URL_FICTICIA,
+            ),
+        ),
+        tipos_prova=(
+            TipoProva(
+                id="PROVA-FIC-1",
+                nome=texto("Prova fictícia"),
+                descricao=texto("Descrição fictícia"),
+            ),
+        ),
+        curadoria=Curadoria(
+            autor="Curadoria fictícia", data=date(2026, 1, 1), fontes=(URL_FICTICIA,)
+        ),
     )
