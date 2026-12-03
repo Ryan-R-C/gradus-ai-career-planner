@@ -141,15 +141,17 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   - Pronto quando: `uv run pytest tests/scripts -q` passa e
     `uv run python scripts/baixar_referencias.py --help` lista as opções.
 
-- [ ] **02.5 Porta `Referencias` e adaptador das cópias locais** · RN-404 · Tamanho P · Depende de: 01.1, 02.4
+- [x] **02.5 Porta `Referencias` e adaptador das cópias locais** · RN-404 · Tamanho P · Depende de: 01.1, 02.4
   - Teste primeiro: `test_rn404_identificador_esco_existente_e_encontrado`;
     `test_rn404_identificador_inexistente_nao_e_encontrado`;
     `test_rn404_codigo_cbo_existente_e_encontrado`;
     `test_rn404_sem_copia_local_o_adaptador_falha_com_mensagem_clara` (fixtures no formato de 02.4).
   - Implementação: `portas/referencias.py` (`Protocol` `Referencias` com
-    `existe(sistema, identificador) -> bool`; a busca da RN-402 entra na etapa 11) e
-    `adaptadores/referencias/locais.py` (lê `dados/referencias/` e monta um índice em memória;
-    normaliza o formato do código como definido no ADR).
+    `existe(sistema, identificador) -> bool` para ocupações ESCO e CBO e
+    `habilidade_esco_existe(uri) -> bool`, mais `CopiaLocalAusente`; a busca da RN-402 entra na
+    etapa 11) e `adaptadores/referencias/locais.py` (lê `dados/referencias/` e monta índices em
+    memória; aceita só a forma canônica do ADR 0003, sem normalizar, porque o script já grava
+    assim e uma forma alternativa quebraria as comparações por referência).
   - Pronto quando: `uv run pytest tests/adaptadores/referencias -q` passa.
 
 - [ ] **02.6 Comando de validação das matrizes** · RN-404 · Tamanho P · Depende de: 02.2, 02.5
