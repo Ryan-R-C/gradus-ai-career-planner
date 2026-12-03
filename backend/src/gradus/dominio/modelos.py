@@ -6,7 +6,8 @@ mesmo texto da regra. Só biblioteca padrão.
 """
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Final, assert_never
@@ -388,3 +389,329 @@ class RespostaEstruturada:
         if self.indicador_id is not None:
             _exigir_texto("indicador_id", self.indicador_id)
         object.__setattr__(self, "declara_saber", DeclaraSaber(self.declara_saber))
+
+
+# ---------------------------------------------------------------- matriz, objetivo e lacuna
+#
+# Só conferências locais: tipos, faixas de valores e IDs únicos. As regras de conteúdo
+# (textos em pt e en, indicador em cada nível, nível esperado de toda competência em todo
+# degrau, versão, curadoria, referências) ficam em `matriz.py`, que lista todos os defeitos
+# de uma vez; por isso a entidade aceita uma matriz incompleta.
+
+NIVEL_ESPERADO_MIN: Final = 1
+"""Seção 4 (`Degrau.nivel_esperado`): o nível esperado vai de 1 a 4."""
+
+
+def _exigir_faixa(campo: str, valor: object, minimo: int, maximo: int | None = None) -> None:
+    if (
+        not _e_inteiro(valor)
+        or valor < minimo  # type: ignore[operator]
+        or (maximo is not None and valor > maximo)  # type: ignore[operator]
+    ):
+        faixa = f"de {minimo} a {maximo}" if maximo is not None else f"maior ou igual a {minimo}"
+        raise ValueError(f"{campo} precisa ser um inteiro {faixa}: {valor!r}")
+
+
+def _tupla(campo: str, valores: Iterable[object]) -> tuple[object, ...]:
+    if isinstance(valores, str):
+        raise ValueError(f"{campo} precisa ser uma coleção, não um texto: {valores!r}")
+    return tuple(valores)
+
+
+def _exigir_ids_unicos(campo: str, ids: Iterable[str]) -> None:
+    vistos: set[str] = set()
+    repetidos: list[str] = []
+    for id_ in ids:
+        if id_ in vistos:
+            repetidos.append(id_)
+        vistos.add(id_)
+    if repetidos:
+        raise ValueError(f"{campo} tem IDs repetidos: {sorted(set(repetidos))!r}")
+
+
+@dataclass(frozen=True, kw_only=True)
+class TextoBilingue:
+    """Seção 4 (`{pt, en}`). Texto vazio é defeito de conteúdo, listado por `matriz.py`."""
+
+    pt: str
+    en: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.pt, str) or not isinstance(self.en, str):
+            raise ValueError("pt e en precisam ser texto")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Indicador:
+    """Seção 4. Comportamento observável associado a um nível de uma competência."""
+
+    id: str
+    texto: TextoBilingue
+
+    def __post_init__(self) -> None:
+        _exigir_texto("id", self.id)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Competencia:
+    """Seção 4. Os indicadores ficam por nível, de 1 a 4, cada um com ID único."""
+
+    id: str
+    nome: TextoBilingue
+    descricao: TextoBilingue
+    importancia: Importancia
+    indicadores: Mapping[int, tuple[Indicador, ...]]
+    referencia_esco: str | None = None
+    adicionada_pela_pessoa: bool = False
+
+    def __post_init__(self) -> None:
+        _exigir_texto("id", self.id)
+        object.__setattr__(self, "importancia", Importancia(self.importancia))
+        _exigir_booleano("adicionada_pela_pessoa", self.adicionada_pela_pessoa)
+        por_nivel: dict[int, tuple[Indicador, ...]] = {}
+        for nivel in sorted(self.indicadores):
+            _exigir_faixa("indicadores (nível)", nivel, NIVEL_MIN + 1, NIVEL_MAX)
+            por_nivel[nivel] = tuple(self.indicadores[nivel])
+        object.__setattr__(self, "indicadores", MappingProxyType(por_nivel))
+        ids = [indicador.id for indicadores in por_nivel.values() for indicador in indicadores]
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"RN-304: indicador repetido na competência {self.id}")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Degrau:
+    """Seção 4. Posição no cargo, com o nível esperado (1 a 4) por competência.
+
+    Competência desconhecida em `nivel_esperado` e ordem repetida são defeitos de conteúdo,
+    listados pela validação da matriz; a entidade confere só os tipos e a faixa dos níveis.
+    """
+
+    id: str
+    nome: TextoBilingue
+    ordem: int
+    nivel_esperado: Mapping[str, int]
+
+    def __post_init__(self) -> None:
+        _exigir_texto("id", self.id)
+        if not _e_inteiro(self.ordem):
+            raise ValueError(f"ordem precisa ser um inteiro: {self.ordem!r}")
+        esperado = dict(self.nivel_esperado)
+        for competencia_id, nivel in esperado.items():
+            if not isinstance(competencia_id, str):
+                raise ValueError(f"nivel_esperado precisa ser indexado por ID: {competencia_id!r}")
+            _exigir_faixa(
+                f"nivel_esperado de {competencia_id}", nivel, NIVEL_ESPERADO_MIN, NIVEL_MAX
+            )
+        object.__setattr__(self, "nivel_esperado", MappingProxyType(esperado))
+
+
+@dataclass(frozen=True, kw_only=True)
+class RequisitoFormal:
+    """Seção 4. Formação, registro ou certificação obrigatória, com fonte oficial."""
+
+    id: str
+    tipo: TipoRequisito
+    descricao: TextoBilingue
+    fonte_oficial: str
+
+    def __post_init__(self) -> None:
+        _exigir_texto("id", self.id)
+        object.__setattr__(self, "tipo", TipoRequisito(self.tipo))
+
+
+@dataclass(frozen=True, kw_only=True)
+class TipoProva:
+    """Seção 4. Tipo de prova aceito na área."""
+
+    id: str
+    nome: TextoBilingue
+    descricao: TextoBilingue
+
+    def __post_init__(self) -> None:
+        _exigir_texto("id", self.id)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ReferenciaExterna:
+    """Seção 4 (`Matriz.referencias`). O código só vem das cópias locais."""
+
+    sistema: SistemaReferencia
+    codigo_ou_url: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "sistema", SistemaReferencia(self.sistema))
+
+
+@dataclass(frozen=True, kw_only=True)
+class Curadoria:
+    """Seção 4 (`Matriz.curadoria`).
+
+    Campos vazios são defeito de conteúdo, listado por `matriz.py`.
+    """
+
+    autor: str
+    data: date | None
+    fontes: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "fontes", _tupla("fontes", self.fontes))
+
+
+@dataclass(frozen=True, kw_only=True)
+class Matriz:
+    """Seção 4. Competências de um cargo, com indicadores por nível e degraus.
+
+    IDs de competência, indicador, degrau, requisito e tipo de prova são únicos na matriz. Um
+    indicador pertence a uma só competência e a um só nível, o que `localizar_indicador` usa.
+    """
+
+    id: str
+    versao: str
+    fonte: FonteMatriz
+    cargo: TextoBilingue
+    area: Area
+    referencias: tuple[ReferenciaExterna, ...]
+    degraus: tuple[Degrau, ...]
+    competencias: tuple[Competencia, ...]
+    requisitos_formais: tuple[RequisitoFormal, ...]
+    tipos_prova: tuple[TipoProva, ...]
+    curadoria: Curadoria | None
+    _por_competencia: Mapping[str, Competencia] = field(init=False, repr=False, compare=False)
+    _por_degrau: Mapping[str, Degrau] = field(init=False, repr=False, compare=False)
+    _por_indicador: Mapping[str, tuple[Competencia, int]] = field(
+        init=False, repr=False, compare=False
+    )
+
+    def __post_init__(self) -> None:
+        _exigir_texto("id", self.id)
+        if not isinstance(self.versao, str):
+            raise ValueError("versao precisa ser texto")
+        object.__setattr__(self, "fonte", FonteMatriz(self.fonte))
+        object.__setattr__(self, "area", Area(self.area))
+        for campo in (
+            "referencias",
+            "degraus",
+            "competencias",
+            "requisitos_formais",
+            "tipos_prova",
+        ):
+            object.__setattr__(self, campo, _tupla(campo, getattr(self, campo)))
+        _exigir_ids_unicos("competencias", (c.id for c in self.competencias))
+        _exigir_ids_unicos("degraus", (d.id for d in self.degraus))
+        _exigir_ids_unicos("requisitos_formais", (r.id for r in self.requisitos_formais))
+        _exigir_ids_unicos("tipos_prova", (t.id for t in self.tipos_prova))
+        por_indicador: dict[str, tuple[Competencia, int]] = {}
+        for competencia in self.competencias:
+            for nivel, indicadores in competencia.indicadores.items():
+                for indicador in indicadores:
+                    if indicador.id in por_indicador:
+                        raise ValueError(
+                            f"RN-304: indicador {indicador.id} aparece mais de uma vez"
+                        )
+                    por_indicador[indicador.id] = (competencia, nivel)
+        object.__setattr__(self, "_por_indicador", MappingProxyType(por_indicador))
+        object.__setattr__(
+            self, "_por_competencia", MappingProxyType({c.id: c for c in self.competencias})
+        )
+        object.__setattr__(self, "_por_degrau", MappingProxyType({d.id: d for d in self.degraus}))
+
+    def competencia(self, competencia_id: str) -> Competencia | None:
+        return self._por_competencia.get(competencia_id)
+
+    def degrau(self, degrau_id: str) -> Degrau | None:
+        return self._por_degrau.get(degrau_id)
+
+    def localizar_indicador(self, indicador_id: str) -> tuple[Competencia, int] | None:
+        """RN-304: a competência e o nível em que o indicador aparece; None se não existe.
+
+        Quem chama trata None, ou uma competência diferente da avaliada, como nível 0.
+        """
+        return self._por_indicador.get(indicador_id)
+
+
+@dataclass(frozen=True, kw_only=True)
+class CargoAtual:
+    """Seção 4. Cargo curado (com matriz e degrau) ou digitado pela pessoa, com a área."""
+
+    matriz_id: str | None
+    degrau_id: str | None
+    texto: str
+    area: Area
+
+    def __post_init__(self) -> None:
+        _exigir_texto("texto", self.texto)
+        object.__setattr__(self, "area", Area(self.area))
+        if self.matriz_id is not None:
+            _exigir_texto("matriz_id", self.matriz_id)
+        if self.degrau_id is not None:
+            _exigir_texto("degrau_id", self.degrau_id)
+            if self.matriz_id is None:
+                raise ValueError("degrau_id só existe junto com matriz_id (cargo curado)")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Objetivo:
+    """Seção 4. Aonde a pessoa quer chegar, com o ID e a versão da matriz usada.
+
+    O limite de baixo de prazo e horas (1) é fixo; o de cima é parâmetro e é conferido pela
+    validação do objetivo.
+    """
+
+    matriz_id: str
+    matriz_versao: str
+    degrau_id: str
+    prazo_meses: int
+    horas_semana: int
+    tipo_empresa: str | None
+    tipo_transicao: TipoTransicao
+
+    def __post_init__(self) -> None:
+        for campo in ("matriz_id", "matriz_versao", "degrau_id"):
+            _exigir_texto(campo, getattr(self, campo))
+        _exigir_faixa("prazo_meses", self.prazo_meses, 1)
+        _exigir_faixa("horas_semana", self.horas_semana, 1)
+        if self.tipo_empresa is not None and not isinstance(self.tipo_empresa, str):
+            raise ValueError("tipo_empresa precisa ser texto")
+        object.__setattr__(self, "tipo_transicao", TipoTransicao(self.tipo_transicao))
+
+
+@dataclass(frozen=True, kw_only=True)
+class Lacuna:
+    """Seção 4. Competência com nível esperado maior que o atual.
+
+    A distância é a diferença entre esperado e atual, sempre positiva, e a prioridade é a da
+    importância (RN-504). Provisório: a Q-01-5 (issue #2) pode mudar a conferência da
+    distância para o tipo INFORMACAO, cujo nível aceito alcança o esperado.
+    """
+
+    competencia_id: str
+    nivel_atual: int
+    nivel_esperado: int
+    distancia: int
+    importancia: Importancia
+    prioridade: Prioridade
+    ordem: int
+    tipo: TipoLacuna
+    aprofundamentos: int
+
+    def __post_init__(self) -> None:
+        _exigir_texto("competencia_id", self.competencia_id)
+        _exigir_faixa("nivel_atual", self.nivel_atual, NIVEL_MIN, NIVEL_MAX)
+        _exigir_faixa("nivel_esperado", self.nivel_esperado, NIVEL_ESPERADO_MIN, NIVEL_MAX)
+        _exigir_faixa("ordem", self.ordem, 1)
+        _exigir_faixa("aprofundamentos", self.aprofundamentos, 0)
+        object.__setattr__(self, "importancia", Importancia(self.importancia))
+        object.__setattr__(self, "prioridade", Prioridade(self.prioridade))
+        object.__setattr__(self, "tipo", TipoLacuna(self.tipo))
+        if not _e_inteiro(self.distancia) or (
+            self.distancia != self.nivel_esperado - self.nivel_atual or self.distancia <= 0
+        ):
+            raise ValueError(
+                f"distancia {self.distancia!r} precisa ser esperado − atual e positiva "
+                f"({self.nivel_esperado} − {self.nivel_atual})"
+            )
+        if self.prioridade is not prioridade_da_importancia(self.importancia):
+            raise ValueError(
+                f"RN-504: prioridade {self.prioridade} não corresponde à importância "
+                f"{self.importancia}"
+            )

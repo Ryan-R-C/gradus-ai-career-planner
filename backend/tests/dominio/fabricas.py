@@ -5,11 +5,23 @@ Alfa", "Empresa Exemplo Beta"). Nenhum nome de pessoa, documento ou contato. O e
 concreto padrão só resume a mensagem padrão, sem acrescentar fatos (RN-305).
 """
 
+from datetime import date
+
 from gradus.dominio.modelos import (
+    Area,
+    Competencia,
     ContextoExemplo,
+    Curadoria,
+    Degrau,
     Evidencia,
     ExemploConcreto,
+    FonteMatriz,
+    Importancia,
+    Indicador,
+    Matriz,
     OrigemEvidencia,
+    TextoBilingue,
+    TipoProva,
 )
 
 FRASES_SINTETICAS = (
@@ -79,4 +91,82 @@ def evidencia_de_conversa(
         inicio=inicio,
         fim=inicio + len(trecho),
         exemplo=exemplo() if exemplo_concreto is None else exemplo_concreto,
+    )
+
+
+# ---------------------------------------------------------------- matriz sintética
+
+
+def texto(rotulo: str) -> TextoBilingue:
+    """Texto bilíngue fictício: o rótulo com a marca do idioma."""
+    return TextoBilingue(pt=f"{rotulo} (pt)", en=f"{rotulo} (en)")
+
+
+def competencia(
+    id: str,
+    importancia: Importancia = Importancia.ESSENCIAL,
+    *,
+    niveis: tuple[int, ...] = (1, 2, 3, 4),
+) -> Competencia:
+    """Competência fictícia com um indicador `<id>_<nível>` em cada nível pedido."""
+    return Competencia(
+        id=id,
+        nome=texto(f"Competência fictícia {id}"),
+        descricao=texto(f"Descrição fictícia de {id}"),
+        importancia=importancia,
+        indicadores={
+            nivel: (Indicador(id=f"{id}_{nivel}", texto=texto(f"Indicador fictício {id} {nivel}")),)
+            for nivel in niveis
+        },
+        referencia_esco=None,
+    )
+
+
+def degrau(id: str, ordem: int, nivel_esperado: dict[str, int]) -> Degrau:
+    return Degrau(
+        id=id, nome=texto(f"Degrau fictício {id}"), ordem=ordem, nivel_esperado=nivel_esperado
+    )
+
+
+def matriz_sintetica(
+    *,
+    competencias: tuple[Competencia, ...] | None = None,
+    degraus: tuple[Degrau, ...] | None = None,
+    versao: str = "1.0",
+    fonte: FonteMatriz = FonteMatriz.CURADA,
+) -> Matriz:
+    """Matriz pequena e fictícia: três competências (uma de cada importância) e dois degraus.
+
+    Serve às regras do domínio, não à validação de conteúdo: como matriz curada, ela seria
+    recusada (tem menos competências que o mínimo, nenhuma referência ESCO ou CBO e nenhuma
+    fonte de curadoria). Sem referências porque código de classificação só vem das cópias
+    locais (regra de ouro 4).
+    """
+    if competencias is None:
+        competencias = (
+            competencia("SINT_COMP_A", Importancia.ESSENCIAL),
+            competencia("SINT_COMP_B", Importancia.IMPORTANTE),
+            competencia("SINT_COMP_C", Importancia.DESEJAVEL),
+        )
+    if degraus is None:
+        degraus = (
+            degrau("SINT_DEGRAU_1", 1, {"SINT_COMP_A": 2, "SINT_COMP_B": 2, "SINT_COMP_C": 1}),
+            degrau("SINT_DEGRAU_2", 2, {"SINT_COMP_A": 3, "SINT_COMP_B": 3, "SINT_COMP_C": 2}),
+        )
+    return Matriz(
+        id="SINT_MATRIZ",
+        versao=versao,
+        fonte=fonte,
+        cargo=texto("Cargo fictício"),
+        area=Area.OUTRA,
+        referencias=(),
+        degraus=degraus,
+        competencias=competencias,
+        requisitos_formais=(),
+        tipos_prova=(
+            TipoProva(
+                id="SINT_PROVA_1", nome=texto("Prova fictícia"), descricao=texto("Descrição")
+            ),
+        ),
+        curadoria=Curadoria(autor="Curadoria fictícia", data=date(2026, 1, 1), fontes=()),
     )

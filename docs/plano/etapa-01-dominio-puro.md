@@ -119,7 +119,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     nível. `tests/dominio/fabricas.py` com construtores de evidências e frases sintéticas (RN-901).
   - Pronto quando: `uv run pytest tests/dominio/test_modelos.py -q` passa.
 
-- [ ] **01.4 Entidades de matriz, objetivo e lacuna** · Seção 4, RN-304, RN-410, RN-503 · Tamanho M · Depende de: 01.1
+- [x] **01.4 Entidades de matriz, objetivo e lacuna** · Seção 4, RN-304, RN-410, RN-503 · Tamanho M · Depende de: 01.1
   - Teste primeiro: `test_rn304_matriz_localiza_competencia_e_nivel_do_indicador`;
     `test_rn304_matriz_com_id_de_indicador_repetido_e_rejeitada`;
     `test_rn503_nivel_esperado_fora_de_1_a_4_e_rejeitado`;
