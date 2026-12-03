@@ -5,6 +5,7 @@ Alfa", "Empresa Exemplo Beta"). Nenhum nome de pessoa, documento ou contato. O e
 concreto padrão só resume a mensagem padrão, sem acrescentar fatos (RN-305).
 """
 
+import dataclasses
 from datetime import date
 
 from gradus.dominio.modelos import (
@@ -20,7 +21,9 @@ from gradus.dominio.modelos import (
     Indicador,
     Matriz,
     OrigemEvidencia,
+    ReferenciaExterna,
     RequisitoFormal,
+    SistemaReferencia,
     TextoBilingue,
     TipoProva,
     TipoRequisito,
@@ -178,5 +181,65 @@ def matriz_ficticia(
         ),
         curadoria=Curadoria(
             autor="Curadoria fictícia", data=date(2026, 1, 1), fontes=(URL_FICTICIA,)
+        ),
+    )
+
+
+# Códigos visivelmente fictícios, sem o formato de URI da ESCO nem os 6 dígitos da CBO:
+# nenhum código real de ESCO ou CBO (regra de ouro 4).
+ESCO_FICTICIA = "esco-ficticio:ocupacao-1"
+CBO_FICTICIA = "cbo-ficticio:ocupacao-1"
+
+OCUPACOES_DA_COPIA_LOCAL_FICTICIA = frozenset(
+    {(SistemaReferencia.ESCO, ESCO_FICTICIA), (SistemaReferencia.CBO, CBO_FICTICIA)}
+)
+HABILIDADES_ESCO_DA_COPIA_LOCAL_FICTICIA = frozenset(
+    f"esco-ficticio:habilidade-{letra}" for letra in "ABCDEFGHIJKLMNOP"
+)
+"""Fazem o papel das cópias locais de `dados/referencias/` nos testes do domínio."""
+
+
+def referencia_existe_ficticia(sistema: SistemaReferencia, codigo: str) -> bool:
+    """Ocupação ESCO ou CBO na cópia local fictícia (RN-404, ADR 0003)."""
+    return (sistema, codigo) in OCUPACOES_DA_COPIA_LOCAL_FICTICIA
+
+
+def habilidade_esco_existe_ficticia(uri: str) -> bool:
+    """Habilidade ESCO na cópia local fictícia (RN-404, ADR 0003)."""
+    return uri in HABILIDADES_ESCO_DA_COPIA_LOCAL_FICTICIA
+
+
+_IMPORTANCIAS = (Importancia.ESSENCIAL, Importancia.IMPORTANTE, Importancia.DESEJAVEL)
+
+
+def matriz_curada_completa(quantidade: int = 8) -> Matriz:
+    """Matriz curada fictícia que passa em todas as regras de conteúdo (RN-403, RN-404).
+
+    `quantidade` competências `COMP-FIC-A`, `COMP-FIC-B`..., cada uma com um indicador em cada
+    nível de 1 a 4 e referência ESCO fictícia; dois degraus com o nível esperado de todas;
+    referências ESCO e CBO fictícias, um tipo de prova e o bloco de curadoria.
+    """
+    letras = "ABCDEFGHIJKLMNOP"[:quantidade]
+    competencias = tuple(
+        dataclasses.replace(
+            competencia(letra, importancia=_IMPORTANCIAS[i % 3]),
+            referencia_esco=f"esco-ficticio:habilidade-{letra}",
+        )
+        for i, letra in enumerate(letras)
+    )
+    degraus = tuple(
+        Degrau(
+            id=f"DEG-FIC-{ordem}",
+            nome=texto(f"Degrau fictício {ordem}"),
+            ordem=ordem,
+            nivel_esperado={c.id: min(ordem + i % 2, 4) for i, c in enumerate(competencias)},
+        )
+        for ordem in (1, 2)
+    )
+    return dataclasses.replace(
+        matriz_ficticia(competencias=competencias, degraus=degraus),
+        referencias=(
+            ReferenciaExterna(sistema=SistemaReferencia.ESCO, codigo_ou_url=ESCO_FICTICIA),
+            ReferenciaExterna(sistema=SistemaReferencia.CBO, codigo_ou_url=CBO_FICTICIA),
         ),
     )

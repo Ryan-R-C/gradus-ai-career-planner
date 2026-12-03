@@ -56,7 +56,7 @@ Em todas, "Pronto quando" inclui `/verificar` passando; abaixo fica só o crité
 comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do responsável por
 `/dados/` no CODEOWNERS.
 
-- [ ] **02.1 Invariantes da matriz e parâmetros de tamanho** · RN-403, RN-404, RN-105, RN-408, RN-410 · Tamanho M · Depende de: 01.1, 01.2, 01.4
+- [x] **02.1 Invariantes da matriz e parâmetros de tamanho** · RN-403, RN-404, RN-105, RN-408, RN-410 · Tamanho M · Depende de: 01.1, 01.2, 01.4
   - Teste primeiro: `test_rn403_matriz_curada_completa_nao_tem_erros`;
     `test_rn403_numero_de_competencias_fora_de_min_max_e_erro` (com 8 e 15: 7 e 16 erram, 8 e 15
     passam); `test_rn403_competencia_sem_indicador_em_algum_nivel_de_1_a_4_e_erro`;
@@ -92,7 +92,11 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `test_rn404_campo_desconhecido_e_erro_de_schema`; `test_rn404_tag_yaml_de_objeto_python_e_recusada`;
     `test_rn404_ids_duplicados_viram_erro_e_nao_excecao`; `test_rn404_id_diferente_do_nome_do_arquivo_e_erro`;
     `test_rn404_erro_aponta_arquivo_e_caminho_do_campo`;
-    `test_rn404_matriz_curada_invalida_nao_e_carregada_pelo_repositorio`.
+    `test_rn404_matriz_curada_invalida_nao_e_carregada_pelo_repositorio`;
+    `test_rn404_texto_sem_pt_ou_en_url_invalida_versao_vazia_ou_degrau_com_competencia_desconhecida_sao_erros_de_schema`
+    (os casos que a entidade recusa ao ser construída, desde a 02.1, viram erro de schema antes);
+    `test_rn404_todos_os_erros_de_schema_e_de_conteudo_sao_listados_de_uma_vez`;
+    `test_secao4_curada_nao_aceita_adicionada_pela_pessoa` (a seção 4 diz "só em RASCUNHO").
   - Implementação: `uv add pydantic pyyaml` e `uv add --dev types-PyYAML`. Esta é a biblioteca de
     YAML que a etapa 4 reaproveita para `dados/dominios_prova.yaml`. `adaptadores/matrizes/schema.py`
     com modelos Pydantic que espelham a seção 4, com `extra="forbid"`;
@@ -228,6 +232,18 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   YAML lido só com `safe_load`); o domínio confere o conteúdo (RN-403 e RN-404) em
   `validar_matriz`, que é pura e recebe a conferência de códigos como função. Assim o domínio não
   lê arquivo, e o rascunho da etapa 11 passa pela mesma função.
+- **O que a entidade já recusa (02.1).** A `Matriz` da 01.4 recusa ao ser construída: IDs
+  repetidos, textos sem pt ou en, URL que não é http(s), versão vazia e degrau com competência
+  desconhecida. Por isso os testes da 02.1 para RN-105, RN-408, RN-410, fonte sem URL e degrau
+  com competência desconhecida conferem a recusa da entidade, e `validar_matriz` lista só o
+  conteúdo. O schema da 02.2 detecta esses casos antes, com erro legível, e lista todos de uma vez.
+- **Ocupação e habilidade ESCO não se trocam (02.1 e 02.5).** O ADR 0003 diz que
+  `Matriz.referencias` com sistema ESCO leva o URI de uma ocupação, e `referencia_esco` de
+  competência, o de uma habilidade. Por isso `validar_matriz` recebe duas conferências:
+  `referencia_existe(sistema, código)` para as ocupações ESCO e CBO da matriz e
+  `habilidade_esco_existe(uri)` para as competências. A porta `Referencias` tem os dois
+  métodos. Sem isso, um URI do tipo errado passaria, e as comparações por referência da RN-402
+  e da RN-514 falhariam sem aviso.
 - **Regras comuns e só da curada.** Nesta etapa, uma matriz RASCUNHO passa só pelas regras comuns
   (listadas em 02.1). Se o mínimo e o máximo de competências valem para o rascunho, quem decide é
   a etapa 11.
@@ -338,3 +354,10 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   o PR seria aberto como rascunho); (B) o agente preenche com o responsável por `/dados/` no
   CODEOWNERS e a data do PR, e o merge confirma; (C) campo novo `revisada_por`. Tarefas
   bloqueadas: 02.11 (só o bloco `curadoria`).
+- **Q-02-6** (RN-403, RN-102, RN-401): uma matriz curada pode ter zero degraus? A RN-403 só
+  diz "para cada degrau, o nível esperado de cada competência" e não exige degrau. Mas a RN-102
+  dá a todo cargo curado ao menos um degrau ("Único" inclusive), e a RN-401 torna o degrau-alvo
+  obrigatório. Opções: (A) a validação da curada exige ao menos um degrau, com um código de erro
+  novo; (B) fica como está: zero degraus é válido, e cada matriz curada terá degraus pela curadoria.
+  Hoje `validar_matriz` (02.1) segue (B), a leitura literal, e nenhum teste fixa esse caso.
+  Tarefas bloqueadas: nenhuma.

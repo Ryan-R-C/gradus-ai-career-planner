@@ -53,6 +53,8 @@ class Parametros:
     peso_importancia: Mapping[Importancia, int] = field(default_factory=_pesos_iniciais)
     min_horas_item: int = 4
     max_itens_simultaneos: int = 2
+    min_competencias_matriz: int = 8
+    max_competencias_matriz: int = 15
 
     def __post_init__(self) -> None:
         for campo in fields(self):
@@ -66,6 +68,13 @@ class Parametros:
                 raise ParametroInvalido(
                     nome, valor, f"precisa ser um inteiro maior ou igual a {minimo}"
                 )
+        if self.min_competencias_matriz > self.max_competencias_matriz:
+            raise ParametroInvalido(
+                "MAX_COMPETENCIAS_MATRIZ",
+                self.max_competencias_matriz,
+                "precisa ser maior ou igual a MIN_COMPETENCIAS_MATRIZ "
+                f"({self.min_competencias_matriz})",
+            )
 
 
 def _inteiro_valido(valor: object, minimo: int) -> bool:

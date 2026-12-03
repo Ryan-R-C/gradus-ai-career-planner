@@ -166,3 +166,32 @@ def test_secao13_valores_iniciais_iguais_a_tabela_do_documento(
     if nome == "PESO_IMPORTANCIA":
         valor = dict(valor)
     assert valor == _valor_inicial_do_documento(nome, tabela[nome])
+
+
+def test_secao13_config_tamanho_da_matriz_vale_8_a_15_por_padrao() -> None:
+    parametros = carregar_parametros({})
+    assert (parametros.min_competencias_matriz, parametros.max_competencias_matriz) == (8, 15)
+
+
+@pytest.mark.parametrize(
+    "ambiente",
+    [
+        {"MIN_COMPETENCIAS_MATRIZ": "16"},
+        {"MAX_COMPETENCIAS_MATRIZ": "7"},
+        {"MIN_COMPETENCIAS_MATRIZ": "10", "MAX_COMPETENCIAS_MATRIZ": "9"},
+    ],
+)
+def test_secao13_config_min_maior_que_max_falha_ao_carregar(ambiente: dict[str, str]) -> None:
+    with pytest.raises(
+        ParametroInvalido, match=r"MAX_COMPETENCIAS_MATRIZ.*MIN_COMPETENCIAS_MATRIZ"
+    ):
+        carregar_parametros(ambiente)
+    with pytest.raises(ParametroInvalido, match="MAX_COMPETENCIAS_MATRIZ"):
+        Parametros(min_competencias_matriz=12, max_competencias_matriz=11)
+
+
+def test_secao13_config_min_igual_a_max_e_aceito() -> None:
+    parametros = carregar_parametros(
+        {"MIN_COMPETENCIAS_MATRIZ": "10", "MAX_COMPETENCIAS_MATRIZ": "10"}
+    )
+    assert parametros.min_competencias_matriz == parametros.max_competencias_matriz == 10
