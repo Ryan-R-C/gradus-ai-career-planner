@@ -137,7 +137,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   - Pronto quando: `uv run pytest tests/scripts -q` passa e
     `uv run python scripts/baixar_referencias.py --help` lista as opções.
 
-- [ ] **02.5 Porta `Referencias` e adaptador das cópias locais** · RN-404 · Tamanho P · Depende de: 01.1, 02.4
+- [x] **02.5 Porta `Referencias` e adaptador das cópias locais** · RN-404 · Tamanho P · Depende de: 01.1, 02.4
   - Teste primeiro: `test_rn404_identificador_esco_existente_e_encontrado`;
     `test_rn404_identificador_inexistente_nao_e_encontrado`;
     `test_rn404_codigo_cbo_existente_e_encontrado`;
