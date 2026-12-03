@@ -1,18 +1,23 @@
-"""Evidência: normalização de texto para conferir o trecho na fonte (RN-302).
+"""Evidência: normalização, conferência e localização do trecho na fonte (RN-302) e teto do
+trecho curto (RN-303).
 
-Quem confere a evidência é o código, nunca o LLM. Este módulo começa pela normalização usada
-nessa conferência; as outras regras de evidência entram nas próximas tarefas da etapa 01.
+Quem confere a evidência é o código, nunca o LLM. Este módulo traz a normalização (tarefa
+01.5), a conferência e a localização do trecho na fonte (tarefa 01.6) e o teto do trecho curto
+(RN-303, tarefa 01.7); as outras regras de evidência entram nas próximas tarefas da etapa 01.
 Só biblioteca padrão.
 
 O que depende da Q-01-2 (issue #2), com a opção 1 como leitura provisória, fica em três
 pontos: `UNIFICACAO_ASPAS_E_TRAVESSOES`, `ESPACOS` e a decisão de manter os invisíveis.
 """
 
+import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from itertools import chain
 from types import MappingProxyType
 from typing import Final
+
+from gradus.dominio.modelos import NIVEL_MAX
 
 UNIFICACAO_ASPAS_E_TRAVESSOES: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -137,8 +142,11 @@ def limites_de_pedaco(mapa: tuple[int, ...]) -> tuple[int, ...]:
 
     São o início, o fim e toda posição `k` em que o mapa muda (`mapa[k] != mapa[k - 1]`).
     Entre dois limites `a < b`, `normalizar_texto(original[mapa[a]:mapa[b]])` é igual ao
-    pedaço `[a, b)` do texto normalizado. Fora deles, o corte cai no meio de um caractere
-    composto ou de uma minúscula de dois caracteres e não corresponde a nada no original.
+    pedaço `[a, b)` do texto normalizado. Cada pedaço que a NFC normaliza junto é tratado como
+    indivisível: fora dos limites, o corte cai dentro de um desses pedaços (um caractere
+    composto ou uma minúscula de dois caracteres) e nem sempre tem um correspondente no
+    original. A exclusão é conservadora: às vezes recusa um corte que teria correspondente,
+    como "q" em "q" + acento combinante, mas nunca aceita um que não tenha.
     """
     fim = len(mapa) - 1
     return tuple(k for k in range(fim + 1) if k in (0, fim) or mapa[k] != mapa[k - 1])
@@ -147,3 +155,153 @@ def limites_de_pedaco(mapa: tuple[int, ...]) -> tuple[int, ...]:
 def normalizar_texto(texto: str) -> str:
     """RN-302: normalização usada para comparar trecho e fonte (ver `normalizar_com_mapa`)."""
     return normalizar_com_mapa(texto)[0]
+
+
+def _tem_letra_ou_digito(texto: str) -> bool:
+    """RN-302, provisório (opção 1 da Q-01-2): trecho sem letra nem dígito não é evidência.
+
+    Sem esta trava, um trecho vazio, só de espaços ou só de pontuação ("—") seria "pedaço
+    contínuo" de quase qualquer fonte e, pelo teto do trecho curto, sustentaria nível 1.
+    Letra é a categoria Unicode L*; dígito é Nd. Diferente de `str.isalnum()`, que aceita
+    também números como "①", "½", "²" e "Ⅳ", comuns como marcadores de lista em PDF.
+    """
+    return any(
+        unicodedata.category(caractere)[0] == "L" or unicodedata.category(caractere) == "Nd"
+        for caractere in texto
+    )
+
+
+def _cortes(texto: str) -> frozenset[int]:
+    """Posições do original em que um corte não separa um caractere composto.
+
+    São os inícios dos pedaços que a NFC normaliza de forma independente, mais o fim do texto.
+    Cortar em outra posição separaria, por exemplo, "e" do acento combinante que o acompanha.
+    """
+    return frozenset(inicio for inicio, _ in _segmentos(texto)) | {len(texto)}
+
+
+def _posicoes_validas(texto_fonte: str, inicio: int, fim: int) -> bool:
+    if not 0 <= inicio < fim <= len(texto_fonte):
+        return False
+    cortes = _cortes(texto_fonte)
+    return inicio in cortes and fim in cortes
+
+
+def conferir_trecho(texto_fonte: str, trecho: str, inicio: int, fim: int) -> bool:
+    """RN-302: diz se o trecho é um pedaço contínuo da fonte nas posições `[inicio, fim)`.
+
+    A conferência é estrita: o trecho normalizado (`normalizar_texto`) precisa ser igual ao
+    pedaço `texto_fonte[inicio:fim]` normalizado. As posições contam caracteres do texto da
+    fonte (o texto anonimizado), precisam estar dentro dele, com `inicio < fim`, e não podem
+    cortar um caractere composto ao meio. Trecho sem letra nem dígito é inválido (provisório,
+    Q-01-2). Posição inválida devolve `False`, nunca levanta exceção.
+    """
+    if not _tem_letra_ou_digito(normalizar_texto(trecho)):
+        return False
+    if not _posicoes_validas(texto_fonte, inicio, fim):
+        return False
+    return normalizar_texto(texto_fonte[inicio:fim]) == normalizar_texto(trecho)
+
+
+def localizar_trecho(texto_fonte: str, trecho: str) -> tuple[tuple[int, int], ...]:
+    """RN-302: uma posição `(inicio, fim)` por ocorrência do trecho na fonte, em ordem.
+
+    A busca compara os textos normalizados e devolve posições do original, inclusive de
+    ocorrências sobrepostas. Só valem ocorrências que começam e terminam em limite de pedaço
+    (`limites_de_pedaco`); uma ocorrência dentro de um caractere composto ou da minúscula de
+    dois caracteres ("İ") não conta. Cada posição devolvida passa em `conferir_trecho`.
+
+    Uma ocorrência no texto normalizado dá uma única posição no original. Quando o trecho
+    começa ou termina num espaço colapsado, a posição cobre a sequência de espaços inteira,
+    embora `conferir_trecho` aceite também cortes no meio dela. Trecho sem letra nem dígito
+    não é localizado (provisório, Q-01-2). Qual ocorrência vira a evidência é decisão de quem
+    chama (Q-01-1).
+    """
+    alvo = normalizar_texto(trecho)
+    if not _tem_letra_ou_digito(alvo):
+        return ()
+    normalizado, mapa = normalizar_com_mapa(texto_fonte)
+    limites = frozenset(limites_de_pedaco(mapa))
+    ocorrencias: list[tuple[int, int]] = []
+    inicio = normalizado.find(alvo)
+    while inicio != -1:
+        fim = inicio + len(alvo)
+        if inicio in limites and fim in limites:
+            ocorrencias.append((mapa[inicio], mapa[fim]))
+        inicio = normalizado.find(alvo, inicio + 1)
+    return tuple(ocorrencias)
+
+
+def trecho_literal(texto_fonte: str, inicio: int, fim: int) -> str:
+    """RN-302: o trecho que fica guardado é o pedaço literal da fonte, não o texto do LLM.
+
+    Depois da conferência, "o trecho guardado é a própria evidência". Guardar o pedaço da
+    fonte, e não o que o LLM escreveu, preserva caixa, aspas e acentos do original.
+    Levanta `ValueError` se as posições estiverem fora do texto ou cortarem um caractere.
+    """
+    if not _posicoes_validas(texto_fonte, inicio, fim):
+        msg = f"RN-302: posições [{inicio}, {fim}) inválidas para um texto de {len(texto_fonte)}"
+        raise ValueError(msg)
+    return texto_fonte[inicio:fim]
+
+
+MARCADORES_DO_ANONIMIZADOR: Final = re.compile(
+    r"\[(?:nome|email|telefone|endereco|documento|nascimento|link_[0-9]+)\]"
+)
+"""Marcadores que o anonimizador põe no texto (tabela da seção 5), já normalizados.
+
+`[NOME]`, `[EMAIL]`, `[TELEFONE]`, `[ENDERECO]`, `[DOCUMENTO]`, `[NASCIMENTO]` e `[LINK_n]`,
+em minúsculas porque a contagem de palavras da RN-303 trabalha no texto normalizado. O número
+do link só tem dígitos ASCII, como o anonimizador gera.
+"""
+
+TETO_DO_TRECHO_CURTO: Final = 1
+"""RN-303: nível máximo que uma evidência curta sustenta."""
+
+
+def contar_palavras(trecho: str) -> int:
+    """RN-303, provisório (opção a1 da Q-01-3): número de palavras do trecho.
+
+    Palavra é uma sequência sem espaço, no texto normalizado (`normalizar_texto`), com ao
+    menos uma letra (L*) ou dígito (Nd). Pontuação solta ("–", "•") não conta; pontuação
+    dentro da palavra não separa ("full-stack", "Node.js" e "C#" são uma palavra cada).
+    Marcadores do anonimizador (`MARCADORES_DO_ANONIMIZADOR`) não contam: o texto foi posto
+    pelo anonimizador, não escrito pela pessoa. Um marcador colado entre letras some sem
+    separar a palavra ("dev[NOME]bot" é uma palavra).
+
+    Pedaço de marcador também não conta (provisório e estrito, Q-01-12): a conferência da
+    RN-302 aceita um trecho que corta um marcador da fonte na ponta, como "Docker [LINK_1"
+    ou "ME] Python". Por isso a primeira palavra com "]" sem "[" e a última com "[" sem "]"
+    ficam de fora. No meio do trecho, um marcador está sempre inteiro.
+    """
+    texto = MARCADORES_DO_ANONIMIZADOR.sub("", normalizar_texto(trecho))
+    palavras = [palavra for palavra in texto.split(" ") if palavra]
+    if palavras and "]" in palavras[0] and "[" not in palavras[0]:
+        palavras = palavras[1:]
+    if palavras and "[" in palavras[-1] and "]" not in palavras[-1]:
+        palavras = palavras[:-1]
+    return sum(1 for palavra in palavras if _tem_letra_ou_digito(palavra))
+
+
+def teto_trecho_curto(trechos: Iterable[str], *, min_palavras_evidencia_nivel: int) -> int:
+    """RN-303: teto de nível dado pelas evidências válidas de uma competência.
+
+    Evidência com menos de `MIN_PALAVRAS_EVIDENCIA_NIVEL` palavras sustenta no máximo nível 1.
+    Com várias evidências, vale a melhor (provisório, opção b1 da Q-01-3): basta uma com
+    palavras suficientes para não haver teto (`NIVEL_MAX`, o topo da escala). O parâmetro vem
+    de quem chama, lido de `config.py`. Sem nenhuma evidência não há teto a calcular, porque
+    sem evidência válida o nível é 0; a chamada levanta `ValueError`.
+    """
+    if min_palavras_evidencia_nivel < 1:
+        msg = (
+            "RN-303: MIN_PALAVRAS_EVIDENCIA_NIVEL precisa ser ao menos 1, "
+            f"não {min_palavras_evidencia_nivel}"
+        )
+        raise ValueError(msg)
+    contagens = [contar_palavras(trecho) for trecho in trechos]
+    if not contagens:
+        msg = "RN-303: teto do trecho curto pedido sem nenhuma evidência"
+        raise ValueError(msg)
+    if max(contagens) >= min_palavras_evidencia_nivel:
+        return NIVEL_MAX
+    return TETO_DO_TRECHO_CURTO

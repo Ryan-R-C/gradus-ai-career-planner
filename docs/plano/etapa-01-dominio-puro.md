@@ -145,7 +145,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     fica numa constante única. Comprimento muda com NFC e com minúsculas, por isso o mapa.
   - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -k rn302 -q` passa.
 
-- [ ] **01.6 Conferência e localização do trecho na fonte** · RN-302 · Tamanho M · Depende de: 01.5
+- [x] **01.6 Conferência e localização do trecho na fonte** · RN-302 · Tamanho M · Depende de: 01.5
   - Teste primeiro: `test_rn302_trecho_nas_posicoes_certas_e_valido`;
     `test_rn302_diferenca_so_de_caixa_espacos_aspas_ou_travessao_continua_valida`;
     `test_rn302_trecho_fora_da_fonte_e_invalido`; `test_rn302_posicoes_que_nao_conferem_invalidam`;
@@ -164,7 +164,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -q` passa e
     `python3 ../scripts/rastreabilidade_rn.py --codigo` mostra RN-302 com teste e implementação.
 
-- [ ] **01.7 Teto do trecho curto** · RN-303 · Tamanho P · Depende de: 01.5
+- [x] **01.7 Teto do trecho curto** · RN-303 · Tamanho P · Depende de: 01.5
   - Teste primeiro: `test_rn303_menos_de_min_palavras_limita_a_1`;
     `test_rn303_exatamente_min_palavras_nao_limita` (6 palavras com o valor inicial 6);
     `test_rn303_conta_palavras_do_texto_normalizado` (provisório, Q-01-3: marcadores do
@@ -398,6 +398,18 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
 
 ## Decisões técnicas
 
+- **Normalização estrita (RN-302, tarefa 01.5).** Três escolhas que só apertam a conferência e
+  ficam provisórias até a resposta da Q-01-2 (issue #2):
+  - as pontas do trecho não são aparadas: "Python" não confere com o pedaço "Python\n";
+  - a minúscula é feita por pedaço, sem o contexto da palavra, então Σ vira sempre σ, também
+    no fim da palavra (onde `str.lower()` do texto inteiro daria ς): "οδος" não confere com
+    "ΟΔΟΣ";
+  - cada pedaço que a NFC normaliza junto é indivisível: corte no meio dele é recusado, mesmo
+    quando teria correspondente no original.
+- **Custo da normalização.** O pior caso de `normalizar_com_mapa` é quadrático numa sequência
+  longa de acentos combinantes (cerca de 0,3 s para 30 mil). O currículo tem no máximo
+  `MAX_CARACTERES_CURRICULO` (30 mil) caracteres, e prosa desse tamanho leva cerca de 50 ms.
+  Rever se mensagens da conversa sem limite de tamanho passarem por aqui.
 - **Parâmetros no domínio.** O contrato do import-linter proíbe `gradus.dominio` de importar
   `gradus.config`. Por isso cada função do domínio recebe os parâmetros de que precisa como
   argumentos nomeados, sem valor padrão (nenhum número da seção 13 fica no domínio). `config.py`
