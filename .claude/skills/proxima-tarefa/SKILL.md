@@ -46,10 +46,12 @@ que ela toca.
 
 ## 3. TDD
 
-1. Escreva os testes nomeados na tarefa (`test_rnXXX_...`), cobrindo o caminho feliz, as bordas
+1. Escreva os testes nomeados na tarefa (`test_rnXXX_...`, com o resto do nome em inglês; o
+   plano descreve em português), cobrindo o caminho feliz, as bordas
    da RN e, quando a regra for numérica ou de alocação, uma propriedade com Hypothesis.
 2. Rode e veja falhar pelo motivo certo.
-3. Implemente o mínimo para passar, com a RN na docstring.
+3. Implemente o mínimo para passar, com a RN na docstring. O código é em inglês, com os nomes
+   de `docs/glossary.md` para o que as RN definem.
 4. Refatore com os testes verdes.
 
 Se, no meio, a RN se mostrar ambígua ou em conflito: **não invente**. Abra uma issue com o
@@ -68,7 +70,7 @@ template "Dúvida de regra" (comando de issue acima), marque a tarefa no plano c
 1. Marque a tarefa como `- [x]` no arquivo da etapa. Se a etapa inteira acabou, mude o status
    dela e atualize "Estado atual" no `CLAUDE.md`.
 2. Commit no padrão `tipo(escopo): resumo (RN-xxx)`, por exemplo
-   `feat(dominio): nível aceito pelo menor teto (RN-304)`.
+   `feat(domain): nível aceito pelo menor teto (RN-304)`.
 3. `git push -u origin HEAD` e abra o PR com o comando acima, corpo seguindo o template do
    repositório. Nunca faça merge: o autor revisa e faz o merge.
 4. Acompanhe o CI (comando de check-runs acima) e corrija o que falhar no mesmo branch.

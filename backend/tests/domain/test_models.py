@@ -1,0 +1,808 @@
+"""Domain scales, enums, mappings and entities (sections 2 and 4; tasks 01.1, 01.3 and 01.4)."""
+
+import copy
+import dataclasses
+import pickle
+from collections.abc import Callable
+from datetime import UTC, date, datetime
+from enum import StrEnum
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from gradus.domain.models import (
+    MAX_LEVEL,
+    MIN_LEVEL,
+    Area,
+    BilingualText,
+    CompetencyAssessment,
+    Curation,
+    CurrentRole,
+    Evidence,
+    EvidenceOrigin,
+    ExampleContext,
+    ExternalReference,
+    FormalRequirement,
+    Gap,
+    GapType,
+    Goal,
+    Importance,
+    Indicator,
+    KnowledgeClaim,
+    MatrixSource,
+    ObservedCompetency,
+    PlanItemType,
+    Priority,
+    ProofType,
+    ReferenceSystem,
+    RequirementType,
+    Rung,
+    SelfPerception,
+    SessionStage,
+    StructuredAnswer,
+    TransitionType,
+    context_supports_level,
+    generic_indicator_level,
+    priority_for_importance,
+)
+from tests.domain import factories
+from tests.specification import glossary_pairs
+
+# ---------------------------------------------------------------- section 2.1
+
+
+def test_section2_1_scale_goes_from_0_to_4() -> None:
+    assert (MIN_LEVEL, MAX_LEVEL) == (0, 4)
+
+
+# ---------------------------------------------------------------- RN-504 (section 2.3)
+
+
+PRIORITY_FROM_SECTION_2_3 = {
+    Importance.ESSENTIAL: Priority.HIGH,
+    Importance.IMPORTANT: Priority.MEDIUM,
+    Importance.DESIRABLE: Priority.LOW,
+}
+
+
+@pytest.mark.parametrize(("importance", "priority"), PRIORITY_FROM_SECTION_2_3.items())
+def test_rn504_priority_from_importance(importance: Importance, priority: Priority) -> None:
+    assert priority_for_importance(importance) is priority
+
+
+def test_rn504_every_importance_has_a_priority_in_the_test() -> None:
+    assert set(PRIORITY_FROM_SECTION_2_3) == set(Importance)
+
+
+# ---------------------------------------------------------------- RN-304 (GEN_n)
+
+
+@pytest.mark.parametrize(
+    ("indicator_id", "level"),
+    [("GEN_1", 1), ("GEN_2", 2), ("GEN_3", 3), ("GEN_4", 4)],
+)
+def test_rn304_gen_n_is_worth_n(indicator_id: str, level: int) -> None:
+    assert generic_indicator_level(indicator_id) == level
+
+
+@pytest.mark.parametrize(
+    "indicator_id",
+    [
+        "GEN_0",
+        "GEN_5",
+        "gen_1",
+        "Gen_1",
+        "GEN_01",
+        "GEN1",
+        " GEN_1",
+        "GEN_1 ",
+        "GEN_\N{ARABIC-INDIC DIGIT THREE}",  # int() would accept it, the rule does not
+        "GEN_\N{FULLWIDTH DIGIT THREE}",
+        "",
+        "SYNT_COMP_A_2",
+    ],
+)
+def test_rn304_other_ids_are_not_generic_indicators(indicator_id: str) -> None:
+    assert generic_indicator_level(indicator_id) is None
+
+
+GENERIC = {"GEN_1": 1, "GEN_2": 2, "GEN_3": 3, "GEN_4": 4}
+
+
+@given(st.one_of(st.text(), st.text(max_size=3).map(lambda suffix: "GEN_" + suffix)))
+def test_rn304_property_only_gen_1_to_gen_4_are_generic_indicators(text: str) -> None:
+    assert generic_indicator_level(text) == GENERIC.get(text)
+
+
+# ---------------------------------------------------------------- RN-305
+
+SUPPORTS_LEVEL = {
+    ExampleContext.WORK: True,
+    ExampleContext.INTERNSHIP: True,
+    ExampleContext.VOLUNTEERING: True,
+    ExampleContext.PERSONAL_PROJECT: True,
+    ExampleContext.COURSE: False,
+    ExampleContext.OTHER: False,
+}
+
+
+@pytest.mark.parametrize(("context", "supports"), SUPPORTS_LEVEL.items())
+def test_rn305_contexts_that_support_a_level(context: ExampleContext, supports: bool) -> None:
+    assert context_supports_level(context) is supports
+
+
+def test_rn305_every_context_has_a_decision_in_the_test() -> None:
+    assert set(SUPPORTS_LEVEL) == set(ExampleContext)
+
+
+# ---------------------------------------------------------------- RN-510 and section 4
+
+_CODE_NAME = dict(glossary_pairs())
+"""Name used in the rules → name in the code (docs/glossary.md)."""
+
+
+def test_section22_gap_types_with_the_specification_names() -> None:
+    rules_names = ("INFORMACAO", "EVIDENCIA", "COMPETENCIA", "PENDENTE", "NAO_CLASSIFICADA")
+    assert [kind.value for kind in GapType] == [_CODE_NAME[name] for name in rules_names]
+
+
+RULES_NAMES: dict[type[StrEnum], tuple[str, ...]] = {
+    Area: ("TECNOLOGIA", "ENFERMAGEM", "OUTRA"),
+    Importance: ("ESSENCIAL", "IMPORTANTE", "DESEJAVEL"),
+    Priority: ("ALTA", "MEDIA", "BAIXA"),
+    GapType: ("INFORMACAO", "EVIDENCIA", "COMPETENCIA", "PENDENTE", "NAO_CLASSIFICADA"),
+    EvidenceOrigin: ("CURRICULO", "CONVERSA"),
+    ExampleContext: (
+        "TRABALHO",
+        "ESTAGIO",
+        "VOLUNTARIADO",
+        "PROJETO_PROPRIO",
+        "CURSO",
+        "OUTRO",
+    ),
+    KnowledgeClaim: ("SIM", "NAO", "INDEFINIDO"),
+    SelfPerception: ("ALINHADA", "SUBESTIMACAO", "SEM_EVIDENCIA_DO_NIVEL_DECLARADO"),
+    TransitionType: ("SUBIR_NIVEL", "MUDANCA_FUNCAO", "MUDANCA_AREA"),
+    SessionStage: ("CURRICULO", "OBJETIVO", "LACUNAS", "PLANO", "CHECKIN", "CONCLUIDA"),
+    MatrixSource: ("CURADA", "RASCUNHO"),
+    ReferenceSystem: ("ESCO", "CBO", "QBQ", "ESCADA_PUBLICADA"),
+    RequirementType: ("FORMACAO", "REGISTRO_PROFISSIONAL", "CERTIFICACAO_OBRIGATORIA"),
+    PlanItemType: ("AJUSTE_CURRICULO", "PROVA", "ESTUDO"),
+}
+"""Each enum's values as section 4 writes them, in the same order."""
+
+
+@pytest.mark.parametrize(
+    ("enum", "rules_names"),
+    RULES_NAMES.items(),
+    ids=[enum.__name__ for enum in RULES_NAMES],
+)
+def test_section4_enums_with_the_specification_names_through_the_glossary(
+    enum: type[StrEnum], rules_names: tuple[str, ...]
+) -> None:
+    assert issubclass(enum, StrEnum)
+    assert tuple(member.name for member in enum) == tuple(_CODE_NAME[n] for n in rules_names)
+    assert all(member.value == member.name for member in enum)
+
+
+# ---------------------------------------------------------------- evidence entities (01.3)
+
+
+def _observed(**values: object) -> ObservedCompetency:
+    base: dict[str, object] = {
+        "label": "Mensageria",
+        "level": 2,
+        "evidence_ids": ("ev-cv-1",),
+        "indicator_id": "GEN_2",
+        "edited_by_person": False,
+    }
+    return ObservedCompetency(**{**base, **values})  # type: ignore[arg-type]
+
+
+def _assessment(**values: object) -> CompetencyAssessment:
+    base: dict[str, object] = {
+        "competency_id": "SYNT_COMP_A",
+        "current_level": 2,
+        "evidence_ids": ("ev-cv-1",),
+        "indicator_id": "SYNT_COMP_A_2",
+        "has_public_proof": False,
+        "edited_by_person": False,
+    }
+    return CompetencyAssessment(**{**base, **values})  # type: ignore[arg-type]
+
+
+def _answer(**values: object) -> StructuredAnswer:
+    base: dict[str, object] = {
+        "competency_id": "SYNT_COMP_A",
+        "excerpt": factories.SYNTHETIC_MESSAGE,
+        "has_example": True,
+        "example": factories.example(),
+        "proposed_level": 2,
+        "indicator_id": "SYNT_COMP_A_2",
+        "knowledge_claim": KnowledgeClaim.YES,
+    }
+    return StructuredAnswer(**{**base, **values})  # type: ignore[arg-type]
+
+
+def test_rn301_observed_competency_with_level_and_no_evidence_is_rejected() -> None:
+    with pytest.raises(ValueError, match="RN-301"):
+        _observed(level=1, evidence_ids=())
+
+
+def test_rn301_assessment_with_level_and_no_evidence_is_rejected() -> None:
+    with pytest.raises(ValueError, match="RN-301"):
+        _assessment(current_level=3, evidence_ids=())
+
+
+def test_rn301_level_0_without_evidence_is_accepted() -> None:
+    assert _observed(level=0, evidence_ids=(), indicator_id=None).level == 0
+    assert _assessment(current_level=0, evidence_ids=(), indicator_id=None).current_level == 0
+
+
+def test_rn304_level_with_evidence_but_no_indicator_is_rejected() -> None:
+    """A nonexistent indicator gives level 0 (RN-304): level 1 or more needs a cited indicator."""
+    with pytest.raises(ValueError, match="RN-304"):
+        _observed(level=1, indicator_id=None)
+    with pytest.raises(ValueError, match="RN-304"):
+        _assessment(current_level=1, indicator_id=None)
+
+
+def test_rn304_observed_competency_above_the_generic_indicator_is_rejected() -> None:
+    """The accepted level is at most the indicator's (RN-304); in stage 1, GEN_n is worth n."""
+    with pytest.raises(ValueError, match="RN-304"):
+        _observed(level=3, indicator_id="GEN_2")
+    assert _observed(level=1, indicator_id="GEN_2").level == 1  # lowering is free (RN-309)
+
+
+@pytest.mark.parametrize("indicator_id", ["GEN_0", "GEN_5", "gen_2", "SYNT_COMP_A_2"])
+def test_rn304_observed_competency_only_cites_a_generic_indicator(indicator_id: str) -> None:
+    with pytest.raises(ValueError, match="RN-304"):
+        _observed(indicator_id=indicator_id)
+
+
+@pytest.mark.parametrize("level", [-1, 5, True])
+def test_rn304_proposed_level_outside_0_to_4_is_rejected(level: object) -> None:
+    with pytest.raises(ValueError, match="proposed_level"):
+        _answer(proposed_level=level)
+    with pytest.raises(ValueError, match="level"):
+        _observed(level=level)
+    with pytest.raises(ValueError, match="current_level"):
+        _assessment(current_level=level)
+
+
+def test_section4_structured_answer_accepts_has_example_and_example_that_disagree() -> None:
+    """Whether there is a valid example is for classification (RN-509, RN-510), not the entity."""
+    assert _answer(has_example=False).example is not None
+    assert _answer(has_example=True, example=None).example is None
+
+
+def test_rn305_resume_evidence_has_no_example() -> None:
+    evidence = factories.resume_evidence()
+    with pytest.raises(ValueError, match="RN-305"):
+        dataclasses.replace(evidence, example=factories.example())
+
+
+def test_rn305_conversation_evidence_may_have_an_example_or_not() -> None:
+    with_example = factories.conversation_evidence()
+    assert with_example.example is not None
+    assert dataclasses.replace(with_example, example=None).example is None
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [(-1, 3), (3, 3), (5, 2), (True, 3)],
+)
+def test_section4_evidence_with_meaningless_positions_is_rejected(
+    start: object, end: object
+) -> None:
+    """Positions form a non-empty [start, end) interval; checking against the source is 01.6's."""
+    with pytest.raises(ValueError, match="start"):
+        dataclasses.replace(factories.resume_evidence(), start=start, end=end)
+
+
+@pytest.mark.parametrize("name", ["id", "source_id"])
+def test_section4_evidence_without_an_identifier_is_rejected(name: str) -> None:
+    with pytest.raises(ValueError, match=name):
+        dataclasses.replace(factories.resume_evidence(), **{name: " "})
+
+
+def test_section4_repeated_evidence_ids_are_rejected() -> None:
+    with pytest.raises(ValueError, match="evidence_ids"):
+        _observed(evidence_ids=("ev-1", "ev-1"))
+
+
+def test_rn301_evidence_ids_as_a_loose_text_is_rejected() -> None:
+    """A text would become a tuple of letters and support a level without real evidence."""
+    with pytest.raises(ValueError, match="evidence_ids"):
+        _observed(evidence_ids="ev-1")
+    with pytest.raises(ValueError, match="evidence_ids"):
+        _assessment(evidence_ids="ev-1")
+
+
+@pytest.mark.parametrize("indicator_id", [7, "", " "])
+def test_section4_structured_answer_with_an_indicator_that_is_not_text_is_rejected(
+    indicator_id: object,
+) -> None:
+    with pytest.raises(ValueError, match="indicator_id"):
+        _answer(indicator_id=indicator_id)
+
+
+def test_section4_entities_are_immutable_and_store_tuples() -> None:
+    observed = _observed(evidence_ids=["ev-cv-1"])
+    assert observed.evidence_ids == ("ev-cv-1",)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        observed.level = 4  # type: ignore[misc]
+
+
+def test_section4_factory_builds_evidence_at_the_source_positions() -> None:
+    source = factories.SYNTHETIC_SENTENCES[1]
+    evidence = factories.resume_evidence(source, "duas pessoas do time")
+    assert isinstance(evidence, Evidence)
+    assert source[evidence.start : evidence.end] == evidence.excerpt == "duas pessoas do time"
+
+
+# ---------------------------------------------------------------- matrix, goal and gap (01.4)
+
+
+def test_rn304_matrix_locates_the_indicator_competency_and_level() -> None:
+    matrix = factories.fictitious_matrix()
+    located = matrix.locate_indicator("IND-FIC-A-3")
+    assert located is not None
+    competency, level = located
+    assert competency.id == "COMP-FIC-A"
+    assert level == 3
+    assert matrix.locate_indicator("IND-FIC-B-1") == (matrix.competency("COMP-FIC-B"), 1)
+
+
+@pytest.mark.parametrize("indicator_id", ["IND-NONEXISTENT", "GEN_3", "", "ind-fic-a-3"])
+def test_rn304_indicator_not_in_the_matrix_is_not_located(indicator_id: str) -> None:
+    assert factories.fictitious_matrix().locate_indicator(indicator_id) is None
+
+
+def test_rn304_matrix_with_a_repeated_indicator_id_is_rejected() -> None:
+    a = factories.competency("A")
+    b = dataclasses.replace(
+        factories.competency("B"),
+        indicators={1: (Indicator(id="IND-FIC-A-1", text=factories.text("repeated")),)},
+    )
+    with pytest.raises(ValueError, match="IND-FIC-A-1"):
+        factories.fictitious_matrix(competencies=(a, b), rungs=())
+
+
+def test_rn304_competency_with_an_indicator_id_repeated_across_levels_is_rejected() -> None:
+    indicator = Indicator(id="IND-FIC-X", text=factories.text("x"))
+    with pytest.raises(ValueError, match="IND-FIC-X"):
+        dataclasses.replace(
+            factories.competency("A"), indicators={1: (indicator,), 2: (indicator,)}
+        )
+
+
+@pytest.mark.parametrize("level", [0, 5, -1, True, 2.0, "2"])
+def test_section4_indicators_only_at_levels_1_to_4(level: object) -> None:
+    indicator = Indicator(id="IND-FIC-X", text=factories.text("x"))
+    with pytest.raises(ValueError, match="1 to 4"):
+        dataclasses.replace(factories.competency("A"), indicators={level: (indicator,)})
+
+
+def test_section4_competency_keeps_indicators_immutable_and_sorted_by_level() -> None:
+    competency = factories.competency("A", levels=(3, 1))
+    assert list(competency.indicators) == [1, 3]
+    assert isinstance(competency.indicators[1], tuple)
+    with pytest.raises(TypeError):
+        competency.indicators[2] = ()  # type: ignore[index]
+
+
+@pytest.mark.parametrize("level", [0, 5, -1, True, 2.5, "3"])
+def test_rn503_expected_level_outside_1_to_4_is_rejected(level: object) -> None:
+    with pytest.raises(ValueError, match="expected_level"):
+        Rung(
+            id="RUNG-FIC-X",
+            name=factories.text("x"),
+            order=1,
+            expected_level={"COMP-FIC-A": level},  # type: ignore[dict-item]
+        )
+
+
+def test_section4_matrix_with_a_repeated_competency_id_is_rejected() -> None:
+    a = factories.competency("A")
+    b = dataclasses.replace(factories.competency("B"), id="COMP-FIC-A")
+    with pytest.raises(ValueError, match="COMP-FIC-A"):
+        factories.fictitious_matrix(competencies=(a, b), rungs=())
+
+
+def test_section4_matrix_with_a_repeated_rung_id_or_order_is_rejected() -> None:
+    r1 = Rung(id="RUNG-FIC-1", name=factories.text("1"), order=1, expected_level={})
+    with pytest.raises(ValueError, match="RUNG-FIC-1"):
+        factories.fictitious_matrix(rungs=(r1, dataclasses.replace(r1, order=2)))
+    with pytest.raises(ValueError, match="order"):
+        factories.fictitious_matrix(rungs=(r1, dataclasses.replace(r1, id="RUNG-FIC-2")))
+
+
+def test_section4_matrix_finds_competency_and_rung_by_id() -> None:
+    matrix = factories.fictitious_matrix()
+    competency = matrix.competency("COMP-FIC-B")
+    assert competency is not None
+    assert competency.importance is Importance.DESIRABLE
+    rung = matrix.rung("RUNG-FIC-2")
+    assert rung is not None
+    assert rung.expected_level["COMP-FIC-A"] == 3
+    assert matrix.competency("COMP-NONEXISTENT") is None
+    assert matrix.rung("RUNG-NONEXISTENT") is None
+
+
+def test_section4_matrix_stores_collections_in_tuples() -> None:
+    matrix = factories.fictitious_matrix()
+    names = ("references", "rungs", "competencies", "formal_requirements", "proof_types")
+    with_lists = dataclasses.replace(matrix, **{n: list(getattr(matrix, n)) for n in names})
+    for name in names:
+        assert isinstance(getattr(with_lists, name), tuple)
+    assert with_lists == matrix
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        matrix.version = "other"  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(("pt", "en"), [("", "x"), ("x", ""), ("  ", "x"), ("x", None)])
+def test_section4_bilingual_text_requires_pt_and_en(pt: object, en: object) -> None:
+    with pytest.raises(ValueError, match="text"):
+        BilingualText(pt=pt, en=en)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["", "example.invalid/source", "ftp://example.invalid/x", "https://", "https://a b.invalid"],
+)
+def test_section4_official_source_and_curation_sources_are_urls(url: str) -> None:
+    with pytest.raises(ValueError, match="URL"):
+        FormalRequirement(
+            id="REQ-FIC-X",
+            kind=RequirementType.EDUCATION,
+            description=factories.text("x"),
+            official_source=url,
+        )
+    with pytest.raises(ValueError, match="URL"):
+        Curation(author="Fictitious curation", reviewed_on=date(2026, 1, 1), sources=(url,))
+
+
+def test_section4_external_reference_has_system_and_code() -> None:
+    reference = ExternalReference(system="PUBLISHED_LADDER", code_or_url=factories.FICTITIOUS_URL)  # type: ignore[arg-type]
+    assert reference.system is ReferenceSystem.PUBLISHED_LADDER
+    with pytest.raises(ValueError, match="OTHER"):
+        ExternalReference(system="OTHER", code_or_url="x")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="code_or_url"):
+        ExternalReference(system=ReferenceSystem.CBO, code_or_url=" ")
+
+
+def test_section4_proof_type_has_id_name_and_description() -> None:
+    proof = ProofType(id="PROOF-FIC-1", name=factories.text("p"), description=factories.text("d"))
+    assert proof.name.pt == "p (pt)"
+    with pytest.raises(ValueError, match="id"):
+        ProofType(id="", name=factories.text("p"), description=factories.text("d"))
+
+
+def test_section4_current_role_with_a_rung_requires_a_matrix() -> None:
+    role = CurrentRole(
+        matrix_id="FICTITIOUS_MATRIX",
+        rung_id="RUNG-FIC-1",
+        text="Cargo fictício",
+        area=Area.TECHNOLOGY,
+    )
+    assert role.area is Area.TECHNOLOGY
+    free = CurrentRole(matrix_id=None, rung_id=None, text="Cargo fictício livre", area="OTHER")  # type: ignore[arg-type]
+    assert free.area is Area.OTHER
+    with pytest.raises(ValueError, match="rung_id"):
+        CurrentRole(matrix_id=None, rung_id="RUNG-FIC-1", text="x", area=Area.TECHNOLOGY)
+
+
+def _goal(**changes: object) -> Goal:
+    values: dict[str, object] = {
+        "matrix_id": "FICTITIOUS_MATRIX",
+        "matrix_version": "0.0.0-fictitious",
+        "rung_id": "RUNG-FIC-2",
+        "deadline_months": 3,
+        "weekly_hours": 5,
+        "company_type": None,
+        "transition_type": TransitionType.LEVEL_UP,
+    }
+    values.update(changes)
+    return Goal(**values)  # type: ignore[arg-type]
+
+
+def test_rn410_goal_records_matrix_id_and_version() -> None:
+    goal = _goal()
+    assert (goal.matrix_id, goal.matrix_version) == ("FICTITIOUS_MATRIX", "0.0.0-fictitious")
+    for name in ("matrix_id", "matrix_version", "rung_id"):
+        with pytest.raises(ValueError, match=name):
+            _goal(**{name: ""})
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("deadline_months", 0),
+        ("weekly_hours", 0),
+        ("deadline_months", True),
+        ("weekly_hours", 1.5),
+    ],
+)
+def test_section4_goal_deadline_and_hours_are_positive_integers(name: str, value: object) -> None:
+    """The caps (MAX_DEADLINE_MONTHS, MAX_WEEKLY_HOURS) are parameters and belong to task 01.11."""
+    with pytest.raises(ValueError, match=name):
+        _goal(**{name: value})
+
+
+def test_section4_goal_company_type_is_optional_but_not_empty() -> None:
+    assert _goal(company_type="Startup fictícia").company_type == "Startup fictícia"
+    with pytest.raises(ValueError, match="company_type"):
+        _goal(company_type="  ")
+
+
+def _gap(**changes: object) -> Gap:
+    values: dict[str, object] = {
+        "competency_id": "COMP-FIC-A",
+        "current_level": 1,
+        "expected_level": 3,
+        "distance": 2,
+        "importance": Importance.ESSENTIAL,
+        "priority": Priority.HIGH,
+        "order": 1,
+        "kind": GapType.UNCLASSIFIED,
+        "follow_ups": 0,
+    }
+    values.update(changes)
+    return Gap(**values)  # type: ignore[arg-type]
+
+
+def test_rn503_gap_distance_equals_expected_minus_current() -> None:
+    assert _gap().distance == 2
+    with pytest.raises(ValueError, match="expected level higher than the current one"):
+        _gap(distance=1)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        GapType.EVIDENCE,
+        GapType.COMPETENCY,
+        GapType.PENDING,
+        GapType.UNCLASSIFIED,
+    ],
+)
+def test_rn503_gap_without_a_positive_distance_is_rejected(kind: GapType) -> None:
+    with pytest.raises(ValueError, match="expected level higher than the current one"):
+        _gap(current_level=3, expected_level=3, distance=0, kind=kind)
+
+
+def test_rn503_information_gap_accepts_distance_per_q_01_5_provisional() -> None:
+    """Q-01-5 (issue #2): after RN-510 step 2, the distance is still open.
+
+    Until the answer, the entity does not impose a consistent distance on an INFORMATION gap;
+    it only checks the ranges. Updating the gap through step 2 is task 01.17, blocked.
+    """
+    for current, distance in ((4, 0), (4, -2), (1, 1)):
+        gap = _gap(
+            kind=GapType.INFORMATION, current_level=current, expected_level=2, distance=distance
+        )
+        assert gap.kind is GapType.INFORMATION
+
+
+def test_rn504_gap_with_a_priority_different_from_the_importance_is_rejected() -> None:
+    with pytest.raises(ValueError, match="RN-504"):
+        _gap(importance=Importance.DESIRABLE, priority=Priority.HIGH)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("current_level", 5),
+        ("expected_level", 0),
+        ("expected_level", 5),
+        ("order", 0),
+        ("follow_ups", -1),
+        ("competency_id", ""),
+    ],
+)
+def test_section4_gap_with_a_value_out_of_range_is_rejected(name: str, value: object) -> None:
+    with pytest.raises(ValueError, match=name):
+        _gap(**{name: value})
+
+
+def test_section4_draft_matrix_without_curation_is_accepted() -> None:
+    """The draft content rules (RN-406 to RN-408) come in stages 2 and 11."""
+    matrix = dataclasses.replace(
+        factories.fictitious_matrix(),
+        source=MatrixSource.DRAFT,
+        curation=None,
+        formal_requirements=(),
+    )
+    assert matrix.source is MatrixSource.DRAFT
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"current_level": 2, "expected_level": 3, "distance": True},
+        {"kind": GapType.INFORMATION, "distance": 1.5},
+        {"kind": GapType.INFORMATION, "distance": "2"},
+    ],
+)
+def test_section4_gap_with_a_non_integer_distance_is_rejected(changes: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="distance must be an integer"):
+        _gap(**changes)
+
+
+# finding 2: expected level boundaries
+
+
+@pytest.mark.parametrize("level", [1, 4])
+def test_rn503_expected_level_at_the_boundaries_1_and_4_is_accepted(level: int) -> None:
+    rung = Rung(
+        id="RUNG-FIC-X", name=factories.text("x"), order=1, expected_level={"COMP-FIC-A": level}
+    )
+    assert rung.expected_level["COMP-FIC-A"] == level
+    gap = _gap(current_level=0, expected_level=level, distance=level)
+    assert gap.expected_level == level
+
+
+def test_section4_gap_accepts_current_level_at_the_boundaries() -> None:
+    assert _gap(current_level=0, expected_level=1, distance=1).current_level == 0
+    information = _gap(kind=GapType.INFORMATION, current_level=4, expected_level=4, distance=0)
+    assert information.current_level == 4
+
+
+# finding 3: locate by the level key and at any position
+
+
+def test_rn304_matrix_locates_by_the_level_key_even_with_skipped_levels() -> None:
+    matrix = factories.fictitious_matrix(
+        competencies=(factories.competency("A", levels=(2, 4)),), rungs=()
+    )
+    assert matrix.locate_indicator("IND-FIC-A-4") == (matrix.competencies[0], 4)
+    assert matrix.locate_indicator("IND-FIC-A-2") == (matrix.competencies[0], 2)
+
+
+def test_rn304_matrix_locates_the_second_indicator_of_the_same_level() -> None:
+    first = Indicator(id="IND-FIC-A-3a", text=factories.text("a"))
+    second = Indicator(id="IND-FIC-A-3b", text=factories.text("b"))
+    competency = dataclasses.replace(factories.competency("A"), indicators={3: (first, second)})
+    matrix = factories.fictitious_matrix(competencies=(competency,), rungs=())
+    assert matrix.locate_indicator("IND-FIC-A-3b") == (competency, 3)
+
+
+# finding 7: GEN_n is reserved for the generic descriptions
+
+
+@pytest.mark.parametrize("indicator_id", ["GEN_1", "GEN_2", "GEN_3", "GEN_4"])
+def test_section2_1_competency_with_a_gen_n_indicator_is_rejected(indicator_id: str) -> None:
+    indicator = Indicator(id=indicator_id, text=factories.text("generic"))
+    with pytest.raises(ValueError, match=indicator_id):
+        dataclasses.replace(factories.competency("A"), indicators={3: (indicator,)})
+
+
+def test_section2_1_ids_similar_to_gen_n_are_accepted_in_the_matrix() -> None:
+    """Only the four exact IDs of section 2.1 are reserved (exact comparison, as in RN-304)."""
+    indicators = {
+        1: (Indicator(id="GEN_0", text=factories.text("a")),),
+        2: (Indicator(id="gen_2", text=factories.text("b")),),
+        3: (Indicator(id="GEN_03", text=factories.text("c")),),
+    }
+    competency = dataclasses.replace(factories.competency("A"), indicators=indicators)
+    assert list(competency.indicators) == [1, 2, 3]
+
+
+# finding 4: a rung only with matrix competencies
+
+
+def test_section4_rung_with_a_competency_outside_the_matrix_is_rejected() -> None:
+    orphan = Rung(
+        id="RUNG-FIC-X",
+        name=factories.text("x"),
+        order=3,
+        expected_level={"COMP-FIC-A": 2, "COMP-NONEXISTENT": 4},
+    )
+    with pytest.raises(ValueError, match="COMP-NONEXISTENT"):
+        factories.fictitious_matrix(rungs=(orphan,))
+
+
+def test_section4_rung_without_every_competency_is_left_to_rn403() -> None:
+    """Rung completeness is RN-403 content, checked by matrix validation (stage 2)."""
+    partial = Rung(
+        id="RUNG-FIC-X", name=factories.text("x"), order=1, expected_level={"COMP-FIC-A": 2}
+    )
+    assert factories.fictitious_matrix(rungs=(partial,)).rung("RUNG-FIC-X") == partial
+
+
+# finding 5: copy and pickle
+
+
+def test_section4_matrix_survives_copy_and_pickle() -> None:
+    matrix = factories.fictitious_matrix()
+    for copied in (copy.deepcopy(matrix), pickle.loads(pickle.dumps(matrix))):
+        assert copied == matrix
+        assert hash(copied) == hash(matrix)
+        assert copied.locate_indicator("IND-FIC-A-3") == (copied.competency("COMP-FIC-A"), 3)
+        rung = copied.rung("RUNG-FIC-2")
+        assert rung is not None
+        with pytest.raises(TypeError):
+            rung.expected_level["COMP-FIC-A"] = 1  # type: ignore[index]
+
+
+# finding 6: technical decisions about rung, requirement and proof type
+
+
+@pytest.mark.parametrize("order", [0, -1, True, 1.0])
+def test_section4_rung_with_an_order_below_1_or_not_integer_is_rejected(order: object) -> None:
+    with pytest.raises(ValueError, match="order"):
+        Rung(id="RUNG-FIC-X", name=factories.text("x"), order=order, expected_level={})  # type: ignore[arg-type]
+
+
+def test_section4_matrix_with_a_repeated_requirement_or_proof_type_id_is_rejected() -> None:
+    matrix = factories.fictitious_matrix()
+    requirement = matrix.formal_requirements[0]
+    with pytest.raises(ValueError, match="REQ-FIC-1"):
+        dataclasses.replace(matrix, formal_requirements=(requirement, requirement))
+    proof = matrix.proof_types[0]
+    with pytest.raises(ValueError, match="PROOF-FIC-1"):
+        dataclasses.replace(matrix, proof_types=(proof, proof))
+
+
+# finding 8: conversions, copies and types
+
+
+def test_section4_gap_and_goal_convert_text_to_enum() -> None:
+    gap = _gap(kind="INFORMATION", current_level=4, expected_level=2, distance=0)
+    assert gap.kind is GapType.INFORMATION
+    with pytest.raises(ValueError, match="expected level higher than the current one"):
+        _gap(kind="EVIDENCE", current_level=4, expected_level=2, distance=0)
+    assert _goal(transition_type="AREA_CHANGE").transition_type is TransitionType.AREA_CHANGE
+    assert _gap(importance="IMPORTANT", priority="MEDIUM").priority is Priority.MEDIUM
+
+
+def test_section4_rung_and_competency_copy_the_mapping_received() -> None:
+    levels = {"COMP-FIC-A": 2}
+    rung = Rung(id="RUNG-FIC-X", name=factories.text("x"), order=1, expected_level=levels)
+    levels["COMP-FIC-A"] = 4
+    assert rung.expected_level["COMP-FIC-A"] == 2
+    indicators = {1: (Indicator(id="IND-FIC-X", text=factories.text("x")),)}
+    competency = dataclasses.replace(factories.competency("A"), indicators=indicators)
+    indicators[2] = ()
+    assert list(competency.indicators) == [1]
+
+
+def test_section4_entities_refuse_wrong_types() -> None:
+    with pytest.raises(ValueError, match="date"):
+        Curation(
+            author="Fictitious curation",
+            reviewed_on=datetime(2026, 1, 1, tzinfo=UTC),
+            sources=(),
+        )
+    with pytest.raises(ValueError, match="text"):
+        Indicator(id="IND-FIC-X", text="pt only")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="curation"):
+        dataclasses.replace(factories.fictitious_matrix(), curation="Fictitious curation")
+    with pytest.raises(ValueError, match="esco_reference"):
+        dataclasses.replace(factories.competency("A"), esco_reference=" ")
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: dataclasses.replace(factories.fictitious_matrix(), references=None),
+        lambda: dataclasses.replace(
+            factories.competency("A"),
+            indicators={1: Indicator(id="IND-FIC-X", text=factories.text("x"))},
+        ),
+        lambda: Curation(author="Fictitious curation", reviewed_on=date(2026, 1, 1), sources=None),
+        lambda: dataclasses.replace(factories.fictitious_matrix(), rungs="RUNG-FIC-1"),
+    ],
+)
+def test_section4_collection_that_is_not_a_collection_gives_value_error(
+    build: Callable[[], object],
+) -> None:
+    with pytest.raises(ValueError, match="collection"):
+        build()
+
+
+def test_section4_goal_accepts_deadline_and_hours_equal_to_1() -> None:
+    goal = _goal(deadline_months=1, weekly_hours=1)
+    assert (goal.deadline_months, goal.weekly_hours) == (1, 1)

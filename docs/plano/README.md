@@ -3,7 +3,7 @@
 Versão de 02/12/2026, gerada por `/planejar`: quatro subagentes `planejador-etapa` trabalharam em
 paralelo numa worktree, um por lote (etapas 1–2, 3–6, 7–9 e 10–14), e o coordenador consolidou.
 Cobre as 14 etapas da "Ordem de implementação" do `CLAUDE.md` e as 94 regras da especificação
-(`python3 scripts/rastreabilidade_rn.py` sai com código 0).
+(`python3 scripts/rn_traceability.py` sai com código 0).
 
 **231 tarefas · 92 questões abertas em 13 issues `duvida-rn`.**
 
@@ -23,6 +23,16 @@ Cobre as 14 etapas da "Ordem de implementação" do `CLAUDE.md` e as 94 regras d
 
 Para replanejar (depois de muitas respostas às dúvidas ou de mudança nas RN), rode
 `/planejar <etapas>`.
+
+## Nomes no código
+
+O código é em inglês (`CLAUDE.md`, "Convenções"). O plano continua em português e usa os nomes das
+regras, como `Lacuna.tipo`, `NAO_CLASSIFICADA` e `TETO_PERGUNTAS`; o
+[glossário](../glossary.pt-BR.md) dá o nome de cada um no código (`Gap.kind`, `UNCLASSIFIED`,
+`MAX_QUESTIONS`). Caminhos e nomes do que já existe no código foram atualizados para o inglês.
+Arquivos, funções e testes futuros que o plano ainda cita em português (por exemplo
+`domain/recursos.py` ou `test_rn901_carregar_recusa_caso_sem_sintetico_true`) descrevem a
+intenção: ao implementar, use o nome equivalente em inglês e mantenha o prefixo `test_rnXXX_`.
 
 ## Etapas
 
@@ -53,7 +63,7 @@ O modelo de cada arquivo está em [`_modelo.md`](_modelo.md).
   etapa 01 (sem depender de código dela).
 - **Depois da fatia:** 10 → 11; a partir daí, 12 e 13 podem andar em paralelo (12 depende de 11;
   13 depende de 10 e 11); 14 fecha tudo.
-- A etapa 04 já cria `avaliacao/rodar.py` (04.16), que passa a rodar no workflow de avaliação sem
+- A etapa 04 já cria `evaluation/run.py` (04.16), que passa a rodar no workflow de avaliação sem
   chave de LLM. A medição com o provedor real começa na etapa 05.
 
 ## Trabalho que depende do autor

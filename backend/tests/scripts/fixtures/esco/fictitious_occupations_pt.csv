@@ -1,0 +1,5 @@
+COL_CONCEPT_TYPE,COL_URI,COL_ISCO,COL_LABEL,COL_ALT_LABELS,COL_DEFINITION,COL_EXTRA
+Occupation,http://example.invalid/esco/occupation/fictitious-3,9993,ocupação fictícia três,,Definição três.,x
+Occupation,http://example.invalid/esco/occupation/fictitious-2,9992,ocupação fictícia dois,"fictícia 2
+segunda ocupação",Definição fictícia dois.,must not reach the copy
+Occupation,http://example.invalid/esco/occupation/fictitious-1,9991,ocupação fictícia um,,Definição fictícia um.,must not reach the copy

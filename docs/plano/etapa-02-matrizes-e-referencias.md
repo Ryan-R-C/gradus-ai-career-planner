@@ -6,8 +6,8 @@
 ## Objetivo
 
 Ao fim da etapa existem: a validação das matrizes (invariantes no domínio, schema YAML no
-adaptador e o comando `python -m gradus.adaptadores.matrizes`, que o CI já chama), as cópias
-locais da ESCO (pt e en) e da CBO, geradas por `backend/scripts/baixar_referencias.py` com data de
+adaptador e o comando `python -m gradus.adapters.matrices`, que o CI já chama), as cópias
+locais da ESCO (pt e en) e da CBO, geradas por `backend/scripts/download_references.py` com data de
 coleta, e a primeira matriz curada, `dados/matrizes/TEC_DEV.yaml`, em pt e en, com fonte para
 cada item e revisada pelo autor antes do merge.
 
@@ -15,7 +15,7 @@ cada item e revisada pelo autor antes do merge.
 
 | RN | O que esta etapa entrega | Completa? |
 | --- | --- | --- |
-| Seção 4 | Schema YAML de `Matriz`, `Competencia`, `Indicador`, `Degrau`, `RequisitoFormal`, `TipoProva`, `referencias` e `curadoria` | sim para a matriz |
+| Seção 4 | Schema YAML de `Matrix`, `Competency`, `Indicator`, `Rung`, `FormalRequirement`, `ProofType`, `referencias` e `curadoria` | sim para a matriz |
 | Seção 13 | `MIN_COMPETENCIAS_MATRIZ` e `MAX_COMPETENCIAS_MATRIZ` em `config.py` | parcial (cada parâmetro entra com a sua regra) |
 | RN-102 | Matriz curada TEC_DEV | parcial (as outras cinco na etapa 10) |
 | RN-105 | A validação exige nome, descrição e indicadores em pt e en; TEC_DEV nos dois idiomas | parcial (interface e plano nas etapas 7 e 9) |
@@ -34,19 +34,19 @@ cada item e revisada pelo autor antes do merge.
 
 ## Entregáveis
 
-- `backend/src/gradus/dominio/matriz.py`: `validar_matriz` e `ErroMatriz`.
+- `backend/src/gradus/domain/matrix.py`: `validate_matrix` e `MatrixError`.
 - `backend/src/gradus/config.py`: `MIN_COMPETENCIAS_MATRIZ`, `MAX_COMPETENCIAS_MATRIZ`.
-- `backend/src/gradus/portas/repositorio_matrizes.py` e `backend/src/gradus/portas/referencias.py`.
-- `backend/src/gradus/adaptadores/matrizes/`: `schema.py`, `leitor.py`, `repositorio_yaml.py`,
+- `backend/src/gradus/ports/repositorio_matrizes.py` e `backend/src/gradus/ports/references.py`.
+- `backend/src/gradus/adapters/matrices/`: `schema.py`, `leitor.py`, `repositorio_yaml.py`,
   `__main__.py`.
-- `backend/src/gradus/adaptadores/referencias/locais.py`.
-- `backend/scripts/baixar_referencias.py`.
+- `backend/src/gradus/adapters/references/local.py`.
+- `backend/scripts/download_references.py`.
 - `docs/adr/NNNN-referencias-esco-e-cbo.md` (próximo número livre; ver Riscos sobre a numeração).
-- `dados/referencias/` (gerado pelo script) e `dados/referencias/metadados.json`.
+- `dados/referencias/` (gerado pelo script) e `dados/referencias/metadata.json`.
 - `dados/matrizes/curadoria/TEC_DEV.yaml` (material de curadoria com fonte por item) e
   `dados/matrizes/TEC_DEV.yaml`; `dados/README.md` passa a citar `matrizes/curadoria/`.
-- `backend/tests/dominio/test_matriz.py`, `backend/tests/adaptadores/matrizes/`,
-  `backend/tests/adaptadores/referencias/`, `backend/tests/scripts/`, `backend/tests/dados/`.
+- `backend/tests/domain/test_matrix.py`, `backend/tests/adapters/matrices/`,
+  `backend/tests/adapters/references/`, `backend/tests/scripts/`, `backend/tests/dados/`.
 - Dependências novas: `pydantic` e `pyyaml` (execução), `types-PyYAML` (dev).
 
 ## Tarefas
@@ -71,24 +71,24 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `test_rn404_codigo_esco_ou_cbo_ausente_da_copia_local_e_erro`;
     `test_rn404_referencia_esco_de_competencia_ausente_da_copia_local_e_erro`;
     `test_rn404_todos_os_erros_sao_listados_de_uma_vez`;
-    `test_secao13_config_min_maior_que_max_falha_ao_carregar`.
-  - Implementação: `dominio/matriz.py` com `validar_matriz(matriz, *, min_competencias,
-    max_competencias, referencia_existe) -> tuple[ErroMatriz, ...]`. `referencia_existe` é uma
-    função `(SistemaReferencia, identificador) -> bool` recebida do chamador, para o domínio
-    continuar puro. `ErroMatriz` tem um código (enum) e o caminho do campo, sem texto livre.
+    `test_section13_config_min_maior_que_max_falha_ao_carregar`.
+  - Implementação: `domain/matrix.py` com `validate_matrix(matrix, *, min_competencies,
+    max_competencies, reference_exists) -> tuple[MatrixError, ...]`. `reference_exists` é uma
+    função `(ReferenceSystem, identificador) -> bool` recebida do chamador, para o domínio
+    continuar puro. `MatrixError` tem um código (enum) e o caminho do campo, sem texto livre.
     Regras comuns a CURADA e RASCUNHO: textos em pt e en, indicador em cada nível de 1 a 4, nível
     esperado de toda competência em todo degrau, IDs conhecidos, versão, códigos ESCO e CBO
     existentes. Só CURADA: número de competências entre MIN e MAX, ao menos um degrau (Q-02-6),
     bloco `curadoria`, ao menos uma referência ESCO e uma CBO, ao menos um tipo de prova. Regras próprias do rascunho (RN-406,
     RN-407, requisitos vazios da RN-408) ficam para a etapa 11. `config.py` ganha
     `MIN_COMPETENCIAS_MATRIZ` (8) e `MAX_COMPETENCIAS_MATRIZ` (15).
-  - Pronto quando: `uv run pytest tests/dominio/test_matriz.py tests/test_config.py -q` passa e
-    `python3 ../scripts/rastreabilidade_rn.py --codigo` mostra RN-403 e RN-404 com teste e
+  - Pronto quando: `uv run pytest tests/domain/test_matrix.py tests/test_config.py -q` passa e
+    `python3 ../scripts/rn_traceability.py --code` mostra RN-403 e RN-404 com teste e
     implementação.
 
-- [ ] **02.2 Schema YAML, leitor e porta `RepositorioMatrizes`** · RN-404, RN-403, seção 4 · Tamanho M · Depende de: 02.1
+- [ ] **02.2 Schema YAML, leitor e porta `MatrixRepository`** · RN-404, RN-403, seção 4 · Tamanho M · Depende de: 02.1
   - Teste primeiro: `test_rn404_yaml_valido_vira_matriz_do_dominio` (fixture sintética em
-    `tests/adaptadores/matrizes/fixtures/`); `test_rn404_campo_obrigatorio_ausente_e_erro_de_schema`;
+    `tests/adapters/matrices/fixtures/`); `test_rn404_campo_obrigatorio_ausente_e_erro_de_schema`;
     `test_rn404_campo_desconhecido_e_erro_de_schema`; `test_rn404_tag_yaml_de_objeto_python_e_recusada`;
     `test_rn404_ids_duplicados_viram_erro_e_nao_excecao`; `test_rn404_id_diferente_do_nome_do_arquivo_e_erro`;
     `test_rn404_erro_aponta_arquivo_e_caminho_do_campo`;
@@ -96,17 +96,17 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `test_rn404_texto_sem_pt_ou_en_url_invalida_versao_vazia_ou_degrau_com_competencia_desconhecida_sao_erros_de_schema`
     (os casos que a entidade recusa ao ser construída, desde a 02.1, viram erro de schema antes);
     `test_rn404_todos_os_erros_de_schema_e_de_conteudo_sao_listados_de_uma_vez`;
-    `test_secao4_curada_nao_aceita_adicionada_pela_pessoa` (a seção 4 diz "só em RASCUNHO").
+    `test_section4_curada_nao_aceita_adicionada_pela_pessoa` (a seção 4 diz "só em RASCUNHO").
   - Implementação: `uv add pydantic pyyaml` e `uv add --dev types-PyYAML`. Esta é a biblioteca de
-    YAML que a etapa 4 reaproveita para `dados/dominios_prova.yaml`. `adaptadores/matrizes/schema.py`
+    YAML que a etapa 4 reaproveita para `dados/dominios_prova.yaml`. `adapters/matrices/schema.py`
     com modelos Pydantic que espelham a seção 4, com `extra="forbid"`;
-    `adaptadores/matrizes/leitor.py` (`yaml.safe_load` → schema → entidades do domínio →
-    `validar_matriz`); `portas/repositorio_matrizes.py` (`Protocol` com `obter(matriz_id)` e
-    `listar()`); `adaptadores/matrizes/repositorio_yaml.py`, que lê só os arquivos
+    `adapters/matrices/leitor.py` (`yaml.safe_load` → schema → entidades do domínio →
+    `validate_matrix`); `ports/repositorio_matrizes.py` (`Protocol` com `obter(matriz_id)` e
+    `listar()`); `adapters/matrices/repositorio_yaml.py`, que lê só os arquivos
     `dados/matrizes/*.yaml` do primeiro nível. Se houver log, só ID da matriz e código do erro
     (RN-804).
   - Pronto quando: `uv sync --locked` funciona com o `uv.lock` atualizado e
-    `uv run pytest tests/adaptadores/matrizes -q` passa.
+    `uv run pytest tests/adapters/matrices -q` passa.
 
 - [x] **02.3 Fontes oficiais da ESCO e da CBO (pesquisa e ADR)** · RN-405, RN-404 · Tamanho P · Depende de: —
   - Teste primeiro: não se aplica (tarefa de pesquisa). O formato registrado aqui vira as fixtures
@@ -123,7 +123,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   - Pronto quando: o ADR existe com todos os itens acima e o autor aceitou o PR (a escolha da
     fonte é dele).
 
-- [x] **02.4 Script `baixar_referencias.py` (leitura, recorte e gravação)** · RN-405 · Tamanho M · Depende de: 02.3
+- [x] **02.4 Script `download_references.py` (leitura, recorte e gravação)** · RN-405 · Tamanho M · Depende de: 02.3
   - Teste primeiro: `test_rn405_recorta_so_os_campos_previstos`;
     `test_rn405_saida_ordenada_e_deterministica`;
     `test_rn405_metadados_registram_fonte_versao_data_de_coleta_e_checksum`;
@@ -131,28 +131,28 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `test_rn405_testes_nao_gravam_em_dados_referencias`. Fixtures sintéticas pequenas em
     `tests/scripts/fixtures/`, no formato registrado no ADR, com identificadores visivelmente
     fictícios.
-  - Implementação: `backend/scripts/baixar_referencias.py`, só com biblioteca padrão, em passos
+  - Implementação: `backend/scripts/download_references.py`, só com biblioteca padrão, em passos
     separados: obter (download, ou caminho de arquivo local, conforme Q-02-1), ler, recortar e
-    gravar CSV UTF-8 ordenado por identificador, mais `metadados.json` com fonte, versão, data de
+    gravar CSV UTF-8 ordenado por identificador, mais `metadata.json` com fonte, versão, data de
     coleta e sha256 de cada arquivo. Data de coleta e diretório de saída injetáveis por argumento,
     para teste. Os campos guardados cobrem o que a RN-404 confere e o que a RN-402 e a RN-406
     (etapa 11) vão usar: identificadores, rótulos preferidos e alternativos em pt e en, descrição,
     habilidades e ligação ocupação–habilidade, quando a fonte trouxer.
   - Pronto quando: `uv run pytest tests/scripts -q` passa e
-    `uv run python scripts/baixar_referencias.py --help` lista as opções.
+    `uv run python scripts/download_references.py --help` lista as opções.
 
-- [x] **02.5 Porta `Referencias` e adaptador das cópias locais** · RN-404 · Tamanho P · Depende de: 01.1, 02.4
+- [x] **02.5 Porta `References` e adaptador das cópias locais** · RN-404 · Tamanho P · Depende de: 01.1, 02.4
   - Teste primeiro: `test_rn404_identificador_esco_existente_e_encontrado`;
     `test_rn404_identificador_inexistente_nao_e_encontrado`;
     `test_rn404_codigo_cbo_existente_e_encontrado`;
     `test_rn404_sem_copia_local_o_adaptador_falha_com_mensagem_clara` (fixtures no formato de 02.4).
-  - Implementação: `portas/referencias.py` (`Protocol` `Referencias` com
+  - Implementação: `ports/references.py` (`Protocol` `References` com
     `existe(sistema, identificador) -> bool` para ocupações ESCO e CBO e
-    `habilidade_esco_existe(uri) -> bool`, mais `CopiaLocalAusente`; a busca da RN-402 entra na
-    etapa 11) e `adaptadores/referencias/locais.py` (lê `dados/referencias/` e monta índices em
+    `esco_skill_exists(uri) -> bool`, mais `MissingLocalCopy`; a busca da RN-402 entra na
+    etapa 11) e `adapters/references/local.py` (lê `dados/referencias/` e monta índices em
     memória; aceita só a forma canônica do ADR 0003, sem normalizar, porque o script já grava
     assim e uma forma alternativa quebraria as comparações por referência).
-  - Pronto quando: `uv run pytest tests/adaptadores/referencias -q` passa.
+  - Pronto quando: `uv run pytest tests/adapters/references -q` passa.
 
 - [ ] **02.6 Comando de validação das matrizes** · RN-404 · Tamanho P · Depende de: 02.2, 02.5
   - Teste primeiro: `test_rn404_comando_sem_matrizes_sai_com_0`;
@@ -161,22 +161,22 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `test_rn404_comando_confere_codigos_nas_copias_locais`;
     `test_rn404_toda_matriz_de_dados_matrizes_e_valida` (parametrizado pelos arquivos de
     `dados/matrizes/*.yaml`; as etapas 10 e 11 contam com ele).
-  - Implementação: `adaptadores/matrizes/__main__.py`: valida todos os `dados/matrizes/*.yaml`
-    com o adaptador `Referencias` local e os parâmetros de `config.py`; imprime quantas matrizes
+  - Implementação: `adapters/matrices/__main__.py`: valida todos os `dados/matrizes/*.yaml`
+    com o adaptador `References` local e os parâmetros de `config.py`; imprime quantas matrizes
     validou e os erros por arquivo; sai com código diferente de 0 se alguma CURADA for inválida.
     O caminho de `dados/` vem de um argumento, com padrão que funciona rodando de `backend/`, como
     no CI. A existência do arquivo ativa o passo "Matrizes (RN-404)" que já está no `ci.yml`.
-  - Pronto quando: `uv run python -m gradus.adaptadores.matrizes` sai com 0 no repositório e o
+  - Pronto quando: `uv run python -m gradus.adapters.matrices` sai com 0 no repositório e o
     passo do CI roda no PR.
 
 - [ ] **02.7 Gerar e versionar as cópias locais** · RN-405 · Tamanho P · Depende de: 02.4 · (bloqueada pela liberação de rede dos domínios oficiais (#18); Q-02-1 respondida no #3: opção (A))
   - Teste primeiro: `test_rn405_copias_locais_conferem_com_o_checksum_registrado` (recalcula o
-    sha256 de cada arquivo de `dados/referencias/` e compara com `metadados.json`: edição à mão
+    sha256 de cada arquivo de `dados/referencias/` e compara com `metadata.json`: edição à mão
     quebra o teste); `test_rn405_metadados_tem_data_de_coleta_e_versao`.
-  - Implementação: rodar `uv run python scripts/baixar_referencias.py` pelo Bash (o hook bloqueia
+  - Implementação: rodar `uv run python scripts/download_references.py` pelo Bash (o hook bloqueia
     gravação manual em `dados/referencias/`) e versionar o resultado. Registrar no PR o tamanho de
     cada arquivo; se algum passar do limite do ADR, parar e perguntar (Git LFS exigiria outro ADR).
-  - Pronto quando: os arquivos e `metadados.json` estão em `dados/referencias/`, o teste passa e
+  - Pronto quando: os arquivos e `metadata.json` estão em `dados/referencias/`, o teste passa e
     `git diff --stat` mostra só arquivos gerados pelo script.
 
 - [ ] **02.8 TEC_DEV: fontes, degraus e competências (proposta para revisão)** · RN-102, RN-403, RN-408 · Tamanho M · Depende de: 02.3
@@ -225,25 +225,25 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     02.10; códigos ESCO e CBO (`referencias` e `referencia_esco`) procurados nos arquivos de
     `dados/referencias/`, nunca de memória; bloco `curadoria` preenchido como a resposta de Q-02-5
     definir; `versao: "1.0"`. O arquivo de curadoria fica, sai ou muda de lugar conforme Q-02-4.
-  - Pronto quando: `uv run python -m gradus.adaptadores.matrizes` sai com 0 e lista TEC_DEV;
+  - Pronto quando: `uv run python -m gradus.adapters.matrices` sai com 0 e lista TEC_DEV;
     `uv run pytest -q` passa; o autor fez o merge.
 
 ## Decisões técnicas
 
 - **Validação em duas camadas.** O adaptador confere o schema (Pydantic com `extra="forbid"`,
   YAML lido só com `safe_load`); o domínio confere o conteúdo (RN-403 e RN-404) em
-  `validar_matriz`, que é pura e recebe a conferência de códigos como função. Assim o domínio não
+  `validate_matrix`, que é pura e recebe a conferência de códigos como função. Assim o domínio não
   lê arquivo, e o rascunho da etapa 11 passa pela mesma função.
-- **O que a entidade já recusa (02.1).** A `Matriz` da 01.4 recusa ao ser construída: IDs
+- **O que a entidade já recusa (02.1).** A `Matrix` da 01.4 recusa ao ser construída: IDs
   repetidos, textos sem pt ou en, URL que não é http(s), versão vazia e degrau com competência
   desconhecida. Por isso os testes da 02.1 para RN-105, RN-408, RN-410, fonte sem URL e degrau
-  com competência desconhecida conferem a recusa da entidade, e `validar_matriz` lista só o
+  com competência desconhecida conferem a recusa da entidade, e `validate_matrix` lista só o
   conteúdo. O schema da 02.2 detecta esses casos antes, com erro legível, e lista todos de uma vez.
 - **Ocupação e habilidade ESCO não se trocam (02.1 e 02.5).** O ADR 0003 diz que
-  `Matriz.referencias` com sistema ESCO leva o URI de uma ocupação, e `referencia_esco` de
-  competência, o de uma habilidade. Por isso `validar_matriz` recebe duas conferências:
-  `referencia_existe(sistema, código)` para as ocupações ESCO e CBO da matriz e
-  `habilidade_esco_existe(uri)` para as competências. A porta `Referencias` tem os dois
+  `Matrix.references` com sistema ESCO leva o URI de uma ocupação, e `referencia_esco` de
+  competência, o de uma habilidade. Por isso `validate_matrix` recebe duas conferências:
+  `reference_exists(sistema, código)` para as ocupações ESCO e CBO da matriz e
+  `esco_skill_exists(uri)` para as competências. A porta `References` tem os dois
   métodos. Sem isso, um URI do tipo errado passaria, e as comparações por referência da RN-402
   e da RN-514 falhariam sem aviso.
 - **Regras comuns e só da curada.** Nesta etapa, uma matriz RASCUNHO passa só pelas regras comuns
@@ -251,7 +251,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   a etapa 11.
 - **IDs únicos em toda a matriz** (competência, indicador, degrau, requisito, tipo de prova): a
   RN-304 pressupõe que cada indicador pertence a uma só competência e a um só nível. O construtor
-  da `Matriz` (01.4) já recusa duplicados; o schema de 02.2 detecta antes e devolve erro legível.
+  da `Matrix` (01.4) já recusa duplicados; o schema de 02.2 detecta antes e devolve erro legível.
 - **Arquivo e versão.** Uma matriz por arquivo `dados/matrizes/<ID>.yaml`, com `id` igual ao nome
   do arquivo (RN-403 e CLAUDE.md). Campos com os nomes da seção 4; indicadores com chaves 1 a 4.
   `versao` no formato `MAIOR.MENOR` (ex.: "1.0"), e toda mudança de conteúdo sobe a versão no
@@ -262,7 +262,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   `dados/matrizes/curadoria/TEC_DEV.yaml`, que a aplicação não lê. O destino desse arquivo depois
   de 02.11 depende de Q-02-4.
 - **Cópias locais recortadas.** CSV UTF-8 ordenado por identificador (coletas novas geram diffs
-  pequenos), só com os campos que as RN usam, mais `metadados.json` com fonte, versão, data de
+  pequenos), só com os campos que as RN usam, mais `metadata.json` com fonte, versão, data de
   coleta e sha256. O script usa só a biblioteca padrão. O checksum transforma a regra "não editar
   à mão" (RN-405) em teste.
 - **Dependências.** `pydantic` está na stack (ADR 0001). `pyyaml` não aparece na tabela da stack,
@@ -362,6 +362,6 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   dá a todo cargo curado ao menos um degrau ("Único" inclusive), e a RN-401 torna o degrau-alvo
   obrigatório. Opções: (A) a validação da curada exige ao menos um degrau, com um código de erro
   novo; (B) fica como está: zero degraus é válido, e cada matriz curada terá degraus pela curadoria.
-  Desde a resposta no #3, `validar_matriz` segue (A), com os testes `test_rn403_curada_sem_degrau_e_erro`
+  Desde a resposta no #3, `validate_matrix` segue (A), com os testes `test_rn403_curada_sem_degrau_e_erro`
   e `test_rn403_curada_com_um_degrau_so_e_valida`.
   Tarefas bloqueadas: nenhuma.

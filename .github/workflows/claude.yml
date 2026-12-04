@@ -1,6 +1,6 @@
-# @claude em issues e PRs. Exige o Claude GitHub App instalado no repositório e o segredo
-# CLAUDE_CODE_OAUTH_TOKEN (gerado com `claude setup-token`). Quem usa chave de API troca a
-# linha claude_code_oauth_token por: anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+# @claude in issues and PRs. Requires the Claude GitHub App installed in the repository and the
+# CLAUDE_CODE_OAUTH_TOKEN secret (generated with `claude setup-token`). With an API key, replace
+# the claude_code_oauth_token line with: anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
 name: Claude
 
 on:
@@ -39,7 +39,7 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
-      - name: Dependências do backend
+      - name: Backend dependencies
         working-directory: backend
         run: uv sync --locked
       - uses: anthropics/claude-code-action@v1

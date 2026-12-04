@@ -1,7 +1,9 @@
-# Arquivos que mudam regra, dado curado ou o comportamento dos agentes pedem a revisão do autor.
+# Files that change a rule, curated data or the agents' behavior require the author's review.
 /docs/regras-de-negocio.md   @Ryan-R-C
+/docs/glossary.md            @Ryan-R-C
+/docs/glossary.pt-BR.md      @Ryan-R-C
 /CLAUDE.md                   @Ryan-R-C
 /.claude/                    @Ryan-R-C
 /.github/                    @Ryan-R-C
 /dados/                      @Ryan-R-C
-/backend/avaliacao/dados/    @Ryan-R-C
+/backend/evaluation/data/    @Ryan-R-C

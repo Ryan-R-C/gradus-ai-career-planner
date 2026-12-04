@@ -1,0 +1,30 @@
+{
+  "_notice": "FICTITIOUS mapping, for tests only. The real ESCO columns have not been confirmed (ADR 0003).",
+  "separator": ",",
+  "encoding": "utf-8",
+  "files": {
+    "occupations": "fictitious_occupations_{language}.csv",
+    "skills": "fictitious_skills_{language}.csv",
+    "occupation_skill": "fictitious_relations_{language}.csv"
+  },
+  "columns": {
+    "occupations": {
+      "uri": "COL_URI",
+      "isco_code": "COL_ISCO",
+      "label": "COL_LABEL",
+      "alt_labels": "COL_ALT_LABELS",
+      "definition": "COL_DEFINITION"
+    },
+    "skills": {
+      "uri": "COL_URI",
+      "label": "COL_LABEL",
+      "alt_labels": "COL_ALT_LABELS",
+      "definition": "COL_DEFINITION"
+    },
+    "occupation_skill": {
+      "occupation_uri": "COL_OCCUPATION",
+      "skill_uri": "COL_SKILL",
+      "relation_type": "COL_TYPE"
+    }
+  }
+}

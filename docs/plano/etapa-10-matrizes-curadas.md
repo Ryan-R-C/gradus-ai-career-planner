@@ -12,7 +12,7 @@ avaliação rodando e passando nas metas zero para os seis cargos.
 
 **Esta etapa depende do autor.** O agente pesquisa, registra as fontes e escreve uma *proposta* de
 cada matriz e de cada rótulo-ouro. Nada entra na `main` sem revisão e merge do autor (RN-403;
-CODEOWNERS de `dados/` e `backend/avaliacao/dados/`). Competências, indicadores, nomes de degraus,
+CODEOWNERS de `dados/` e `backend/evaluation/data/`). Competências, indicadores, nomes de degraus,
 requisitos formais, códigos CBO/ESCO e URLs nunca são escritos de memória.
 
 ## Regras cobertas
@@ -43,12 +43,12 @@ requisitos formais, códigos CBO/ESCO e URLs nunca são escritos de memória.
 
 ## Depende de
 
-- Etapa 2: schema e validador de matriz (`uv run python -m gradus.adaptadores.matrizes`), porta
-  `Referencias`, cópias locais da ESCO e da CBO, padrão de nome de arquivo e de versão adotado em TEC_DEV.
+- Etapa 2: schema e validador de matriz (`uv run python -m gradus.adapters.matrices`), porta
+  `References`, cópias locais da ESCO e da CBO, padrão de nome de arquivo e de versão adotado em TEC_DEV.
 - Etapa 3: formato do caso de avaliação, gerador de dados pessoais sintéticos, personas, executor da
   entrevista simulada e teste de composição da RN-902.
 - Etapa 4: anonimizador (a 10.9 completa o registro profissional da enfermagem).
-- Etapa 6: `avaliacao.rodar`, relatório e portão de CI (RN-905).
+- Etapa 6: `evaluation.run`, relatório e portão de CI (RN-905).
 - Etapa 7: `dados/dominios_permitidos.yaml` e bloco de requisitos formais do plano (RN-608).
 - Etapa 9: lista de cargos curados lida do repositório de matrizes (cargo novo sem mudar código).
 
@@ -57,12 +57,12 @@ requisitos formais, códigos CBO/ESCO e URLs nunca são escritos de memória.
 - `dados/matrizes/`: um YAML para cada cargo (TEC_TECH_LEAD, TEC_DADOS, ENF_TECNICO, ENF_ENFERMEIRO,
   ENF_COORDENADOR), com o mesmo padrão de nome e de versão do arquivo de TEC_DEV (etapa 2).
 - `dados/dominios_permitidos.yaml`: domínios da área ENFERMAGEM.
-- `backend/src/gradus/adaptadores/referencias/busca.py` e `backend/scripts/consultar_referencias.py`.
-- `backend/src/gradus/adaptadores/anonimizacao/`: reconhecedor do registro profissional da enfermagem,
+- `backend/src/gradus/adapters/references/busca.py` e `backend/scripts/consultar_referencias.py`.
+- `backend/src/gradus/adapters/anonymization/`: reconhecedor do registro profissional da enfermagem,
   se o da etapa 4 não cobrir.
-- `backend/src/gradus/dominio/matriz.py`: checagem da fonte dos degraus de enfermagem (10.8).
-- `backend/avaliacao/dados/`: 50 casos novos (10 por cargo), no formato da etapa 3.
-- `backend/avaliacao/rodar.py`: relatório com quebra por cargo e idioma.
+- `backend/src/gradus/domain/matrix.py`: checagem da fonte dos degraus de enfermagem (10.8).
+- `backend/evaluation/data/`: 50 casos novos (10 por cargo), no formato da etapa 3.
+- `backend/evaluation/run.py`: relatório com quebra por cargo e idioma.
 - Testes em `backend/tests/` (domínio, adaptadores e avaliação).
 
 ## Tarefas
@@ -94,7 +94,7 @@ o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 depen
 
 ### Protocolo dos casos (vale para 10.10 a 10.14)
 
-1. Dados pessoais e nomes de organizações gerados pelo gerador sintético da etapa 3; `sintetico: true`
+1. Dados pessoais e nomes de organizações gerados pelo gerador sintético da etapa 3; `synthetic: true`
    nos metadados (RN-901). Nenhuma instituição real recebe fatos inventados.
 2. `MIN_CURRICULOS_POR_CARGO` currículos, metade pt e metade en; variar degrau atual e alvo, com
    SUBIR_NIVEL e MUDANCA_FUNCAO dentro da área.
@@ -116,9 +116,9 @@ o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 depen
     depois); `test_rn402_busca_por_termo_acha_ocupacao_pelo_rotulo_pt_e_en` e
     `test_rn402_busca_e_deterministica`, com uma cópia local mínima em `tests/` no formato da etapa 2
     e códigos fictícios marcados como de teste.
-  - Implementação: função pura de pontuação lexical em `adaptadores/referencias/busca.py`; métodos
+  - Implementação: função pura de pontuação lexical em `adapters/references/busca.py`; métodos
     `buscar(texto, limite)` e `detalhar(codigo)` (descrição e habilidades ligadas) na porta
-    `Referencias`; `backend/scripts/consultar_referencias.py "<termo>"`, que imprime sistema, código,
+    `References`; `backend/scripts/consultar_referencias.py "<termo>"`, que imprime sistema, código,
     rótulos pt/en e data de coleta.
   - Pronto quando: `uv run python scripts/consultar_referencias.py "enfermagem"` lista ocupações das
     cópias locais com sistema, código e data de coleta; `uv run pytest -k "rn402 or rn405"` passa.
@@ -130,7 +130,7 @@ o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 depen
     ensino e entidades da profissão que publiquem material de estudo de enfermagem em pt e en.
     No PR, para cada domínio: quem mantém, por que é confiável e data da consulta. Conferir também se
     os domínios de TECNOLOGIA cobrem análise de dados e liderança técnica. PR próprio, revisão do autor.
-  - Pronto quando: testes passam; `uv run python -m avaliacao.rodar` sem métrica de meta 0 acima de 0;
+  - Pronto quando: testes passam; `uv run python -m evaluation.run` sem métrica de meta 0 acima de 0;
     autor fez o merge.
 
 - [ ] **10.3 Matriz TEC_TECH_LEAD** · RN-102, RN-105, RN-403, RN-404, RN-408, RN-605 · Tamanho G (a matriz só valida inteira: a RN-403 exige o mínimo de competências com indicadores nos quatro níveis) · Depende de: 10.1
@@ -139,10 +139,10 @@ o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 depen
     tabela da RN-102); falha até o arquivo existir. O teste da etapa 2 que valida toda matriz (RN-404)
     passa a cobrir o arquivo novo.
   - Implementação: protocolo de curadoria. Degrau único na proposta da RN-102. O cargo entra como
-    "pendente de casos" no manifesto `avaliacao/dados/conjunto.yaml` (mecanismo de pendência da 03.6,
+    "pendente de casos" no manifesto `evaluation/data/conjunto.yaml` (mecanismo de pendência da 03.6,
     estendido a cargo se ainda não aceitar), para o teste de composição não reprovar a `main` antes
     da 10.10. Vale igual para 10.4 a 10.7.
-  - Pronto quando: `uv run python -m gradus.adaptadores.matrizes` sai com 0 e lista TEC_TECH_LEAD;
+  - Pronto quando: `uv run python -m gradus.adapters.matrices` sai com 0 e lista TEC_TECH_LEAD;
     `uv run pytest -k "rn102 or rn404"` passa; avaliação do PR (RN-905) sem meta 0 acima de 0; autor
     revisou e fez o merge.
 
@@ -178,7 +178,7 @@ o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 depen
 - [ ] **10.8 Fonte dos nomes de degraus de enfermagem no validador** · RN-102, RN-403 · Tamanho P · Depende de: 10.5, 10.6, 10.7
   - Teste primeiro: `test_rn102_matriz_de_enfermagem_registra_fonte_dos_nomes_dos_degraus` (matriz
     da área ENFERMAGEM sem a fonte no lugar decidido na Q-10-4 é rejeitada).
-  - Implementação: regra pura em `dominio/matriz.py`, chamada pelo validador da etapa 2.
+  - Implementação: regra pura em `domain/matrix.py`, chamada pelo validador da etapa 2.
   - Bloqueio: Q-10-4.
   - Pronto quando: o teste passa e as três matrizes de enfermagem validam.
 
@@ -188,7 +188,7 @@ o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 depen
     `test_rn901_gerador_cria_registro_profissional_sintetico`.
   - Implementação: conferir em fonte oficial o formato do número de registro profissional de técnicos
     e enfermeiros e citar a fonte no PR. A etapa 4 já prevê um padrão com palavra de contexto para
-    registro profissional em `adaptadores/anonimizacao/reconhecedores.py`; esta tarefa confere que ele
+    registro profissional em `adapters/anonymization/reconhecedores.py`; esta tarefa confere que ele
     cobre o formato e as palavras de contexto da enfermagem (pt e en) e o completa se não cobrir. O
     gerador da etapa 3 passa a produzir o número.
   - Pronto quando: os testes passam; nenhum número de registro aparece no texto enviado ao LLM nos
@@ -200,7 +200,7 @@ o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 depen
     (03.6) passam a exigir os casos do cargo e falham até eles existirem;
     `test_rn902_trecho_ouro_existe_no_curriculo_preenchido` (etapa 3) cobre os casos novos.
   - Implementação: protocolo dos casos.
-  - Pronto quando: `uv run pytest -k rn902` passa; `uv run python -m avaliacao.rodar` roda os casos
+  - Pronto quando: `uv run pytest -k rn902` passa; `uv run python -m evaluation.run` roda os casos
     novos sem meta 0 acima de 0; autor revisou os rótulos e fez o merge.
 
 - [ ] **10.11 Casos de TEC_DADOS** · RN-901, RN-902, RN-903 · Tamanho G (mesmo motivo da 10.10) · Depende de: 10.4, etapa 3
@@ -240,10 +240,10 @@ o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 depen
 - [ ] **10.16 Avaliação com os seis cargos** · RN-904, RN-905, RN-908 · Tamanho M · Depende de: 10.15, 10.9
   - Teste primeiro: `test_rn904_relatorio_separa_metricas_por_cargo_e_idioma`;
     `test_rn908_relatorio_registra_versao_de_cada_matriz`.
-  - Implementação: quebra por cargo e idioma em `avaliacao/rodar.py`; versões das seis matrizes no
-    relatório. Ajuste do workflow `avaliacao.yml` só depois da Q-10-9.
+  - Implementação: quebra por cargo e idioma em `evaluation/run.py`; versões das seis matrizes no
+    relatório. Ajuste do workflow `evaluation.yml` só depois da Q-10-9.
   - Bloqueio: Q-10-9 (só a mudança no workflow).
-  - Pronto quando: `uv run python -m avaliacao.rodar` grava relatório com os seis cargos e nenhuma
+  - Pronto quando: `uv run python -m evaluation.run` grava relatório com os seis cargos e nenhuma
     métrica de meta 0 acima de 0.
 
 ## Decisões técnicas

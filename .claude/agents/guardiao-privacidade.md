@@ -14,7 +14,7 @@ e-mail) desde a entrada até cada saída possível.
 ## O que conferir
 
 - **LLM só recebe texto anonimizado** (RN-204, RN-207). Toda chamada à porta `LLM` recebe
-  texto que passou pelo `Anonimizador`. Não pode existir caminho que envie o original, nem em
+  texto que passou pelo `Anonymizer`. Não pode existir caminho que envie o original, nem em
   tratamento de erro ou nova tentativa (RN-205).
 - **Falha do anonimizador** interrompe o fluxo com mensagem de erro, sem fallback (RN-205).
 - **Nada gravado que não deveria** (RN-208, RN-803): arquivo do currículo, texto completo do

@@ -12,7 +12,7 @@ sem afrouxar nenhuma regra de ouro. Você não edita arquivos; devolve achados.
 1. Veja o diff: `git diff origin/main...HEAD` (ou o intervalo que o pedido indicar).
 2. Para cada função ou teste novo, abra a RN citada em `docs/regras-de-negocio.md` e compare
    linha a linha: condições, ordem dos passos, limites (≥ ou >), valores de enum, casos de borda.
-3. Rode `python3 scripts/rastreabilidade_rn.py --codigo` se ajudar.
+3. Rode `python3 scripts/rn_traceability.py --code` se ajudar.
 
 ## O que conferir
 
@@ -22,10 +22,12 @@ sem afrouxar nenhuma regra de ouro. Você não edita arquivos; devolve achados.
   (RN-301 a RN-305). Qualquer afrouxamento da conferência, inclusive em teste, é achado grave.
 - **Regra de ouro 2.** Nível aceito, lacunas, prioridade, ordem, tipo, horas, links e estrutura
   do plano são decididos por código determinístico, nunca pela saída do LLM (RN-502).
-- **Rastreabilidade.** Docstring cita a RN (`"""RN-510, passo 3."""`); teste se chama
+- **Rastreabilidade.** Docstring cita a RN (`"""RN-510, step 3."""`); teste se chama
   `test_rnXXX_...`.
 - **Parâmetros.** Valores da seção 13 vêm de `config.py`, nunca literais no código.
-- **Nomes.** Enums e termos iguais aos da especificação.
+- **Nomes.** Código em inglês. Cada nome que as RN definem (entidade, campo, valor de enum,
+  parâmetro) usa o nome em inglês de `docs/glossary.md`; nome em português no código, ou nome
+  novo de RN sem linha nas duas versões do glossário, é achado.
 - **Domínio puro.** Sem I/O, relógio ou aleatoriedade no domínio.
 - **Testes.** Testam o comportamento da RN (inclusive bordas), não a implementação.
   Teste que passa por coincidência ou que foi enfraquecido é achado.

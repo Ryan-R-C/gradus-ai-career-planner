@@ -47,11 +47,11 @@ quando as questões de hospedagem e de custo tiverem resposta.
 
 - Etapa 8: aplicação FastAPI, entrada, cookie de sessão, consentimento (`exige_consentimento`),
   persistência, exclusão, "baixar meus dados", política de log.
-- Etapa 7: `gerar_plano`, `revisar_plano`, `exportar_plano`, `CatalogoTextos` e as chaves
+- Etapa 7: `generate_plan`, `revisar_plano`, `export_plan`, `CatalogoTextos` e as chaves
   `plano.*` nos arquivos de tradução.
-- Etapas 4 a 6: `preparar_curriculo` e `MemoriaSessao`, `analisar_curriculo`, avaliação contra a
-  matriz e custo por chamada, `conduzir_entrevista`.
-- Etapa 2: `RepositorioMatrizes` (lista de cargos curados lida das matrizes).
+- Etapas 4 a 6: `preparar_curriculo` e `MemoriaSessao`, `analyze_resume`, avaliação contra a
+  matriz e custo por chamada, `conduct_interview`.
+- Etapa 2: `MatrixRepository` (lista de cargos curados lida das matrizes).
 - Etapa 1: máquina de estados da sessão (01.22 e 01.23, esta bloqueada por Q-01-11).
 - Etapa 3: dados sintéticos para as respostas simuladas do frontend e o canário.
 
@@ -64,7 +64,7 @@ se o autor publicar).
 
 - `backend/src/gradus/api/`: `esquemas/`, `rotas/sessoes.py`, `rotas/matrizes.py`,
   `rotas/planos.py`, `limites.py`, `openapi.py` (gera o contrato).
-- `backend/src/gradus/dominio/limites.py` (novo, RN-814) e as tabelas de uso e custo.
+- `backend/src/gradus/domain/limites.py` (novo, RN-814) e as tabelas de uso e custo.
 - `backend/tests/api/`: rotas, limites e canário ponta a ponta.
 - `frontend/`: `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `index.html`,
   configuração do linter, `src/main.tsx`, `src/App.tsx`, `src/i18n/` (`index.ts`, `pt-BR.json`,
@@ -104,7 +104,7 @@ rastreabilidade.
   - Implementação: `POST /api/sessoes` (sessão nova em CURRICULO; com outra sessão aberta, ver
     09.3) e `POST /api/sessoes/{id}/curriculo` com o arquivo no corpo cru (`Content-Type` de PDF,
     de DOCX ou `text/plain` para texto colado), lido em memória com teto técnico de bytes, sem
-    multipart; chama `analisar_curriculo`; responde o perfil proposto (experiências, competências
+    multipart; chama `analyze_resume`; responde o perfil proposto (experiências, competências
     observadas com evidências, origem e idioma de cada trecho) ou o código de recusa.
   - Pronto quando: os testes passam; revisão do `guardiao-privacidade` sem achados.
 
@@ -172,7 +172,7 @@ rastreabilidade.
     `test_rn814_teto_atingido_pausa_llm_e_busca`;
     `test_rn814_com_teto_atingido_plano_exportacao_e_exclusao_funcionam`;
     `test_rn814_contagem_da_conta_some_com_a_conta`.
-  - Implementação: `dominio/limites.py` (decisões puras com contagem, limite, soma e teto);
+  - Implementação: `domain/limites.py` (decisões puras com contagem, limite, soma e teto);
     tabelas de uso por conta e dia e de custo por mês (esta sem conta); dependência nas rotas que
     chamam LLM ou busca; custo acumulado a partir do custo por chamada da etapa 5 e do preço por
     consulta de busca (variáveis de ambiente preenchidas pelo autor);
@@ -269,7 +269,7 @@ rastreabilidade.
     `test_rn810_com_prova_publica_quando_houver`;
     `test_rn105_trecho_marcado_com_o_idioma_original` (3.1.2);
     `test_rn813_conteudo_ao_passar_o_mouse_dispensavel_com_esc_e_persistente` (1.4.13).
-  - Implementação: `src/componentes/Evidencia.tsx`: botão que abre o trecho, o rótulo de origem
+  - Implementação: `src/componentes/Evidence.tsx`: botão que abre o trecho, o rótulo de origem
     ("Documentada" ou "Declarada na conversa", das traduções) e "com prova pública", quando houver.
   - Pronto quando: os testes passam.
 
@@ -278,7 +278,7 @@ rastreabilidade.
     `test_rn309_subir_nivel_ou_acrescentar_competencia_pede_exemplo`;
     `test_rn309_mudanca_mostra_marca_de_editada`;
     `test_rn301_nivel_mostrado_com_numero_e_nome_da_escala` (nunca só cor).
-  - Implementação: `src/telas/Perfil.tsx` (experiências, competências observadas com nível, nome
+  - Implementação: `src/telas/Profile.tsx` (experiências, competências observadas com nível, nome
     da escala da seção 2.1 vindo das traduções e evidência), ações de edição e confirmação.
   - Pronto quando: os testes passam.
 
@@ -288,8 +288,8 @@ rastreabilidade.
     `test_rn308_subestimacao_cita_a_evidencia_de_maior_nivel`;
     `test_rn809_mensagens_das_tres_situacoes_com_a_mesma_estrutura` (mesmas interpolações; o tom é
     revisado pelo autor no PR); `test_rn310_cargo_curado_com_degrau_ou_texto_com_area`.
-  - Implementação: `src/telas/Autopercepcao.tsx` (níveis 1 a 4 com as descrições da seção 2.1 e
-    texto livre opcional) e `src/telas/CargoAtual.tsx`.
+  - Implementação: `src/telas/SelfPerception.tsx` (níveis 1 a 4 com as descrições da seção 2.1 e
+    texto livre opcional) e `src/telas/CurrentRole.tsx`.
   - Pronto quando: os testes passam.
 
 - [ ] **09.20 Links de prova pública** (bloqueada por Q-08-1; Q-09-4 respondida pela Q-05-1 no #6: opção (a)) · RN-206, RN-307, RN-810 · Tamanho M · Depende de: 09.18
@@ -304,7 +304,7 @@ rastreabilidade.
     `test_rn401_nenhuma_mensagem_sobre_viabilidade_do_prazo`;
     `test_rn514_voltar_ao_objetivo_disponivel_na_entrevista_e_no_plano` (com aviso de que as lacunas
     serão recalculadas).
-  - Implementação: `src/telas/Objetivo.tsx` (cargo curado e degrau, prazo, horas, tipo de empresa
+  - Implementação: `src/telas/Goal.tsx` (cargo curado e degrau, prazo, horas, tipo de empresa
     opcional; limites vindos da API; só cargos curados até a 11.11).
   - Pronto quando: os testes passam.
 
@@ -312,7 +312,7 @@ rastreabilidade.
   - Teste primeiro: `test_rn811_uma_linha_por_competencia_com_atual_e_esperado_lado_a_lado`;
     `test_rn811_cor_nunca_sozinha_rotulo_e_numero_em_toda_celula`;
     `test_rn506_ponto_forte_marcado_com_texto`; `test_rn813_tabela_com_cabecalhos_associados`.
-  - Implementação: `src/componentes/MapaLacunas.tsx` com `<table>` (competência, nível atual,
+  - Implementação: `src/componentes/GapMap.tsx` com `<table>` (competência, nível atual,
     nível esperado, prioridade, tipo), evidência pela 09.17.
   - Pronto quando: os testes passam.
 
@@ -334,8 +334,8 @@ rastreabilidade.
     `test_rn609_a_confirmar_e_visao_geral_sem_horas`;
     `test_rn807_aviso_fixo_exato_junto_ao_plano`;
     `test_rn408_rascunho_mostra_aviso_no_lugar_dos_requisitos`.
-  - Implementação: `src/telas/Plano.tsx` e componentes de seção e de item; links externos com
-    `rel="noopener noreferrer"`; idioma pelo `Plano.idioma` até a Q-07-8.
+  - Implementação: `src/telas/Plan.tsx` e componentes de seção e de item; links externos com
+    `rel="noopener noreferrer"`; idioma pelo `Plan.idioma` até a Q-07-8.
   - Pronto quando: os testes passam.
 
 - [ ] **09.25 Plano: ações** · RN-608, RN-612, RN-613, RN-813 · Tamanho M · Depende de: 09.24
@@ -353,7 +353,7 @@ rastreabilidade.
     `test_rn105_idioma_salvo_na_conta`;
     `test_rn814_mensagens_de_pausa_por_custo_e_de_limite_diario` (chaves e exibição pelo código de
     erro; os códigos só saem da API depois da 09.8).
-  - Implementação: `src/telas/Conta.tsx` (idioma, baixar meus dados, apagar conta com diálogo que
+  - Implementação: `src/telas/Account.tsx` (idioma, baixar meus dados, apagar conta com diálogo que
     diz que é imediato e não tem volta); antes do login, só a preferência de idioma fica no
     navegador.
   - Pronto quando: os testes passam.
@@ -412,7 +412,7 @@ rastreabilidade.
 - **Nada da pessoa no navegador além da memória da página:** currículo, mensagens e plano nunca vão
   para `localStorage`, `sessionStorage` ou `indexedDB`; só a preferência de idioma antes do login.
 - **Idioma de cada trecho** informado pela API: CURRICULO pelo `idioma_curriculo`; CONVERSA pelo
-  `DetectorIdioma` sobre o próprio trecho, na leitura, sem gravar. O frontend marca `lang` (3.1.2).
+  `LanguageDetector` sobre o próprio trecho, na leitura, sem gravar. O frontend marca `lang` (3.1.2).
 - **Só cargos curados** na tela de objetivo até a etapa 11, que traz o texto livre (RN-402) e o
   rascunho.
 
@@ -459,7 +459,7 @@ nova é sempre sessão nova), **Q-07-8** (idioma do plano quando a pessoa troca 
   dados: o aviso da RN-802 fala só do LLM fora do Brasil; se o banco também ficar fora do Brasil, o
   aviso precisa dizer? O autor escolhe; o plano não sugere nomes. Tarefas bloqueadas: 09.29.
 
-- **Q-09-3** (seção 4 `Sessao`, RN-208, RN-803, RN-814; relacionada à Q-01-11): uma conta pode ter
+- **Q-09-3** (seção 4 `Session`, RN-208, RN-803, RN-814; relacionada à Q-01-11): uma conta pode ter
   mais de uma sessão aberta? O que acontece com a sessão em andamento (por exemplo, no meio da
   entrevista) quando a pessoa envia um currículo novo? Opções: (a) uma sessão aberta por conta;
   currículo novo encerra a anterior depois de confirmação, e perfis e planos anteriores continuam
@@ -471,7 +471,7 @@ nova é sempre sessão nova), **Q-07-8** (idioma do plano quando a pessoa troca 
 - **Q-09-4** (respondida pela Q-05-1 no #6: opção (a)) (RN-206, RN-307, RN-810, seção 4): a que competências a pessoa liga uma prova pública,
   e quando? A RN-206 manda confirmar os links "e de quais competências" durante a sessão (o mapa de
   links não pode ser guardado), mas na etapa 1 só existem competências observadas, de rótulo livre e
-  sem `id` (`CompetenciaObservada`), e a matriz-alvo ainda não foi escolhida; depois, a avaliação
+  sem `id` (`ObservedCompetency`), e a matriz-alvo ainda não foi escolhida; depois, a avaliação
   contra a matriz tem `com_prova_publica`, que a RN-810 mostra. Opções: (a) liga às competências
   observadas, e uma competência da matriz fica "com prova pública" quando a avaliação usa evidência
   da mesma competência observada; (b) a confirmação das competências acontece depois da etapa 2,

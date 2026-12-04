@@ -10,8 +10,8 @@
 # Currículos nunca entram no git (RN-208, RN-901), exceto os sintéticos do conjunto de teste
 *.pdf
 *.docx
-!backend/avaliacao/dados/**/*.pdf
-!backend/avaliacao/dados/**/*.docx
+!backend/evaluation/data/**/*.pdf
+!backend/evaluation/data/**/*.docx
 !backend/tests/**/fixtures/**/*.pdf
 !backend/tests/**/fixtures/**/*.docx
 

@@ -1,0 +1,4 @@
+COL_URI,COL_LABEL,COL_ALT_LABELS,COL_DEFINITION,COL_EXTRA
+http://example.invalid/esco/skill/fictitious-c,habilidade fictícia C,,Definição C.,x
+http://example.invalid/esco/skill/fictitious-b,habilidade fictícia B,,Definição B.,extra
+http://example.invalid/esco/skill/fictitious-a,habilidade fictícia A,hab. A,Definição A.,extra

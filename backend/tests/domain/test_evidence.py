@@ -1,0 +1,928 @@
+"""Evidence: text normalization with a position map (RN-302; task 01.5).
+
+The quote and dash table, the set of spaces and the decision to keep invisible characters follow
+the provisional reading of Q-01-2 (issue #2, option 1). Tests that depend on it say
+"provisional" in their name. Invisible or look-alike characters appear as named escapes
+(\\N{...}). Sources and excerpts are Portuguese on purpose: they stand in for what a person
+writes.
+"""
+
+import dataclasses
+import sys
+import unicodedata
+from itertools import pairwise
+
+import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
+
+from gradus.domain.evidence import (
+    QUOTE_AND_DASH_UNIFICATION,
+    SPACES,
+    DiscardReason,
+    TextSource,
+    answer_excerpt_in_message,
+    count_words,
+    example_supports_level,
+    literal_excerpt,
+    locate_excerpt,
+    normalize_text,
+    normalize_with_map,
+    piece_boundaries,
+    reason_not_to_support,
+    short_excerpt_cap,
+    verify_excerpt,
+)
+from gradus.domain.models import (
+    Evidence,
+    EvidenceOrigin,
+    ExampleContext,
+    KnowledgeClaim,
+    StructuredAnswer,
+)
+from tests.domain import factories
+
+I_WITH_DOT = "\N{LATIN CAPITAL LETTER I WITH DOT ABOVE}"  # its lowercase has two characters
+ACUTE_ACCENT = "\N{COMBINING ACUTE ACCENT}"
+CARON = "\N{COMBINING CARON}"
+HANGUL_L = "\N{HANGUL CHOSEONG KIYEOK}"
+HANGUL_V = "\N{HANGUL JUNGSEONG A}"
+HANGUL_T = "\N{HANGUL JONGSEONG KIYEOK}"
+SIGMA = "\N{GREEK CAPITAL LETTER SIGMA}"  # str.lower() picks "σ" or "ς" by context
+INFORMATION_SEPARATORS = ["\x1c", "\x1d", "\x1e", "\x1f"]  # str.isspace() says yes
+
+# Characters that tend to break normalization and the position map: NFC composition, lowercase
+# that changes length, composition that only shows up after lowercasing ("J" + caron), Hangul
+# jamo that compose in a chain, signs with a canonical decomposition, Unicode spaces, separators
+# that are not spaces, the table's quotes and dashes and invisible characters common in PDFs.
+TRICKY = [
+    I_WITH_DOT,
+    "e",
+    "E",
+    "J",
+    ACUTE_ACCENT,
+    CARON,
+    "\N{COMBINING CEDILLA}",
+    HANGUL_L,
+    HANGUL_V,
+    HANGUL_T,
+    "\N{HANGUL SYLLABLE GA}",
+    SIGMA,
+    "\N{ANGSTROM SIGN}",
+    "\N{OHM SIGN}",
+    " ",
+    "\n",
+    "\t",
+    "\r",
+    "\N{NO-BREAK SPACE}",
+    "\N{EN QUAD}",
+    "\N{EM SPACE}",
+    "\N{IDEOGRAPHIC SPACE}",
+    *INFORMATION_SEPARATORS,
+    "\N{LEFT DOUBLE QUOTATION MARK}",
+    "\N{RIGHT DOUBLE QUOTATION MARK}",
+    "\N{LEFT SINGLE QUOTATION MARK}",
+    "\N{RIGHT SINGLE QUOTATION MARK}",
+    "\N{EN DASH}",
+    "\N{EM DASH}",
+    "-",
+    '"',
+    "'",
+    "\N{SOFT HYPHEN}",
+    "\N{ZERO WIDTH SPACE}",
+    "a",
+    "Ç",
+]
+
+texts = st.text(alphabet=st.one_of(st.characters(), st.sampled_from(TRICKY)), max_size=40)
+
+
+# ---------------------------------------------------------------- examples
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Migrei o Sistema de COBRANÇA", "migrei o sistema de cobrança"),
+        (f"cafe{ACUTE_ACCENT}", "café"),  # the combining accent becomes the composed character
+        ("CAFÉ", "café"),
+        (I_WITH_DOT, "i\N{COMBINING DOT ABOVE}"),
+        (f"J{CARON}", "\N{LATIN SMALL LETTER J WITH CARON}"),  # composes after lowercasing
+        ("a  b", "a b"),
+        ("a   b  c", "a b c"),
+        ("", ""),
+    ],
+)
+def test_rn302_normalizes_nfc_lowercase_and_spaces(text: str, expected: str) -> None:
+    assert normalize_text(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("a \t\n\r  b", "a b"),
+        ("a\N{NO-BREAK SPACE}b", "a b"),
+        ("a\N{EM SPACE}\N{IDEOGRAPHIC SPACE}b", "a b"),
+        ("a\N{LINE SEPARATOR}\N{NARROW NO-BREAK SPACE}b", "a b"),
+        ("  início e fim  ", " início e fim "),  # collapses, does not trim
+    ],
+)
+def test_rn302_unicode_spaces_become_one_space_provisional(text: str, expected: str) -> None:
+    """Q-01-2: every Unicode space becomes one space (option 1); the ends are not trimmed (d)."""
+    assert normalize_text(text) == expected
+
+
+def test_rn302_spaces_are_the_unicode_white_space_provisional() -> None:
+    """Q-01-2, option 1: the 25 White_Space characters, that is, `str.isspace()` minus U+001C-1F."""
+    isspace = {chr(c) for c in range(sys.maxunicode + 1) if chr(c).isspace()}
+    assert len(SPACES) == 25
+    assert set(SPACES) == isspace - set(INFORMATION_SEPARATORS)
+
+
+@pytest.mark.parametrize("separator", INFORMATION_SEPARATORS)
+def test_rn302_information_separators_are_not_spaces_provisional(separator: str) -> None:
+    assert normalize_text(f"a{separator}b") == f"a{separator}b"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("\N{LEFT DOUBLE QUOTATION MARK}filas\N{RIGHT DOUBLE QUOTATION MARK}", '"filas"'),
+        ("\N{LEFT SINGLE QUOTATION MARK}filas\N{RIGHT SINGLE QUOTATION MARK}", "'filas'"),
+        ("2019\N{EN DASH}2021", "2019-2021"),
+        ("APIs \N{EM DASH} REST e gRPC", "apis - rest e grpc"),
+        ("full-stack", "full-stack"),
+    ],
+)
+def test_rn302_unifies_quotes_and_dashes_provisional(text: str, expected: str) -> None:
+    """Q-01-2, option 1: “ ” become ", ‘ ’ become ', – and — become -."""
+    assert normalize_text(text) == expected
+
+
+def test_rn302_quote_and_dash_table_provisional() -> None:
+    """Q-01-2, option 1. Single and double quotes remain different."""
+    assert dict(QUOTE_AND_DASH_UNIFICATION) == {
+        "\N{LEFT DOUBLE QUOTATION MARK}": '"',
+        "\N{RIGHT DOUBLE QUOTATION MARK}": '"',
+        "\N{LEFT SINGLE QUOTATION MARK}": "'",
+        "\N{RIGHT SINGLE QUOTATION MARK}": "'",
+        "\N{EN DASH}": "-",
+        "\N{EM DASH}": "-",
+    }
+
+
+@pytest.mark.parametrize(
+    "character",
+    [
+        "\N{LEFT-POINTING DOUBLE ANGLE QUOTATION MARK}",
+        "\N{RIGHT-POINTING DOUBLE ANGLE QUOTATION MARK}",
+        "\N{DOUBLE LOW-9 QUOTATION MARK}",
+        "\N{SINGLE LOW-9 QUOTATION MARK}",
+        "\N{PRIME}",
+        "\N{DOUBLE PRIME}",
+        "\N{HYPHEN}",
+        "\N{NON-BREAKING HYPHEN}",
+        "\N{FIGURE DASH}",
+        "\N{HORIZONTAL BAR}",
+        "\N{MINUS SIGN}",
+    ],
+)
+def test_rn302_variants_outside_the_table_stay_as_they_are_provisional(character: str) -> None:
+    """Q-01-2, option 1: « » „ ‚ ′ ″ ‐ ‑ ‒ ― − are not unified (they would be under option 2)."""
+    assert normalize_text(f"a{character}b") == f"a{character}b"
+
+
+@pytest.mark.parametrize("invisible", ["\N{SOFT HYPHEN}", "\N{ZERO WIDTH SPACE}"])
+def test_rn302_invisible_characters_are_kept_provisional(invisible: str) -> None:
+    """Q-01-2, option 1: soft hyphen and zero-width space are not removed."""
+    assert normalize_text(f"inter{invisible}net") == f"inter{invisible}net"
+
+
+def test_rn302_map_of_composition_and_of_a_lowercase_that_becomes_two() -> None:
+    text = f"É{'e' + ACUTE_ACCENT}{I_WITH_DOT}"  # positions: É 0, e 1, accent 2, İ 3
+    normalized, position_map = normalize_with_map(text)
+    assert normalized == "éé" + "i\N{COMBINING DOT ABOVE}"
+    assert position_map == (0, 1, 3, 3, 4)
+
+
+def test_rn302_map_of_collapsed_spaces_points_to_the_start_of_the_run() -> None:
+    normalized, position_map = normalize_with_map("a \n\t b")
+    assert normalized == "a b"
+    assert position_map == (0, 1, 5, 6)
+
+
+def test_rn302_map_of_empty_text() -> None:
+    assert normalize_with_map("") == ("", (0,))
+
+
+def test_rn302_piece_boundaries_exclude_a_cut_in_the_middle_of_a_character() -> None:
+    """Between "i" and the combining dot (lowercase of "İ") there is no cut in the original."""
+    _, position_map = normalize_with_map(f"{I_WITH_DOT}x")
+    assert position_map == (0, 0, 1, 2)
+    assert piece_boundaries(position_map) == (0, 2, 3)
+
+
+# ---------------------------------------------------------------- properties
+
+
+@given(texts)
+@example(f"ΟΔΟ{SIGMA}")
+@example(HANGUL_L + HANGUL_V + HANGUL_T)
+def test_rn302_property_normalizing_is_idempotent(text: str) -> None:
+    normalized = normalize_text(text)
+    assert normalize_text(normalized) == normalized
+
+
+@given(texts)
+@example(I_WITH_DOT)
+@example(f"e{ACUTE_ACCENT}\n")
+def test_rn302_property_map_points_to_the_original_text(text: str) -> None:
+    normalized, position_map = normalize_with_map(text)
+    assert normalized == normalize_text(text)
+    assert len(position_map) == len(normalized) + 1
+    assert position_map[-1] == len(text)
+    assert all(0 <= position < len(text) for position in position_map[:-1])
+    assert all(a <= b for a, b in pairwise(position_map))
+
+
+@given(texts)
+@example(f"{HANGUL_L}{HANGUL_V}{HANGUL_T} x")
+@example(f"a  {ACUTE_ACCENT} b")
+@example(f"a\N{NO-BREAK SPACE}\N{NO-BREAK SPACE}{ACUTE_ACCENT} b")  # non-ASCII space
+def test_rn302_property_each_map_piece_normalizes_to_the_same_excerpt(text: str) -> None:
+    """Between two map boundaries, the piece of the original normalizes to the same piece.
+
+    Checks every piece between neighboring boundaries, every prefix and every suffix.
+    """
+    normalized, position_map = normalize_with_map(text)
+    boundaries = piece_boundaries(position_map)
+    end = len(normalized)
+    assert boundaries[0] == 0
+    assert boundaries[-1] == end
+    pairs = [*pairwise(boundaries), *((0, k) for k in boundaries), *((k, end) for k in boundaries)]
+    for a, b in pairs:
+        assert normalize_text(text[position_map[a] : position_map[b]]) == normalized[a:b]
+
+
+@given(texts)
+@example(f"J{CARON}")
+@example("c\N{TIBETAN VOWEL SIGN II}\N{COMBINING CEDILLA}")  # NFD starts with an accent
+def test_rn302_property_result_is_in_nfc(text: str) -> None:
+    assert unicodedata.is_normalized("NFC", normalize_text(text))
+
+
+def _normalize_whole(text: str) -> str:
+    """Reference: the same sequence applied to the whole text at once."""
+    text = unicodedata.normalize("NFC", unicodedata.normalize("NFC", text).lower())
+    text = text.translate(str.maketrans(dict(QUOTE_AND_DASH_UNIFICATION)))
+    output: list[str] = []
+    for character in text:
+        if character in SPACES:
+            if not output or output[-1] != " ":
+                output.append(" ")
+        else:
+            output.append(character)
+    return "".join(output)
+
+
+@given(texts.filter(lambda text: SIGMA not in text))
+@example(HANGUL_L + HANGUL_V + HANGUL_T)
+@example(f"J{CARON} e{ACUTE_ACCENT} {I_WITH_DOT}")
+@example("c\N{TIBETAN VOWEL SIGN II}\N{COMBINING CEDILLA}")
+def test_rn302_property_equal_to_normalizing_the_whole_text(text: str) -> None:
+    """Normalizing by pieces gives the same as normalizing the whole text at once.
+
+    The exception is "Σ": str.lower() chooses "ς" or "σ" by context, and normalization is by piece
+    precisely so as not to depend on context.
+    """
+    assert normalize_text(text) == _normalize_whole(text)
+
+
+# --------------------------------------------------------------------------------------------
+# Verifying and locating the excerpt in the source (RN-302; task 01.6).
+#
+# `verify_excerpt` is strict: the normalized excerpt must equal the normalized [start, end)
+# piece of the source, and the positions must fall on character boundaries of the original.
+# `locate_excerpt` finds the occurrences. Both serve any answer to Q-01-1. The "no letter or
+# digit is invalid" check is the provisional reading of Q-01-2 (option 1).
+# --------------------------------------------------------------------------------------------
+
+SOURCE = (
+    "Em 2023, migrei o sistema de cobrança para filas \N{EM DASH} e reduzi o tempo de "
+    "\N{LEFT DOUBLE QUOTATION MARK}fechamento\N{RIGHT DOUBLE QUOTATION MARK} em 30%."
+)
+EXCERPT = "migrei o sistema de cobrança para filas"
+DOT_ABOVE = "\N{COMBINING DOT ABOVE}"
+
+
+def _positions(source: str, piece: str) -> tuple[int, int]:
+    start = source.index(piece)
+    return start, start + len(piece)
+
+
+def _has_letter_or_digit(text: str) -> bool:
+    """Test oracle, independent of the implementation: category L* or Nd."""
+    return any(unicodedata.category(c)[0] == "L" or unicodedata.category(c) == "Nd" for c in text)
+
+
+def _cuts_in_the_original(text: str) -> list[int]:
+    """Positions of the original where a cut does not split a character (by 01.5's map)."""
+    _, position_map = normalize_with_map(text)
+    return sorted({position_map[k] for k in piece_boundaries(position_map)})
+
+
+def test_rn302_excerpt_at_the_right_positions_is_valid() -> None:
+    start, end = _positions(SOURCE, EXCERPT)
+    assert verify_excerpt(SOURCE, EXCERPT, start, end)
+
+
+@pytest.mark.parametrize(
+    ("excerpt", "source_piece"),
+    [
+        ("MIGREI O SISTEMA DE COBRANÇA", "migrei o sistema de cobrança"),
+        ("migrei  o\nsistema\N{NO-BREAK SPACE}de", "migrei o sistema de"),
+        ("cobranc\N{COMBINING CEDILLA}a para filas", "cobrança para filas"),
+        ("filas \N{EN DASH} e reduzi", "filas \N{EM DASH} e reduzi"),
+        ("filas - e reduzi", "filas \N{EM DASH} e reduzi"),
+        (
+            'de "fechamento" em 30%',
+            "de \N{LEFT DOUBLE QUOTATION MARK}fechamento\N{RIGHT DOUBLE QUOTATION MARK} em 30%",
+        ),
+    ],
+)
+def test_rn302_difference_only_in_case_spaces_quotes_or_dash_is_still_valid(
+    excerpt: str, source_piece: str
+) -> None:
+    start, end = _positions(SOURCE, source_piece)
+    assert verify_excerpt(SOURCE, excerpt, start, end)
+
+
+@pytest.mark.parametrize(
+    "excerpt",
+    [
+        "migrei o sistema de pagamentos para filas",
+        "migrei o sistema de cobranca para filas",  # without the cedilla: it is another word
+        "migrei o sistema de cobrança para as filas",
+        "migrei o sistema de cobrança para filas.",  # a period that is not in the source
+    ],
+)
+def test_rn302_excerpt_not_in_the_source_is_invalid(excerpt: str) -> None:
+    start, end = _positions(SOURCE, EXCERPT)
+    assert not verify_excerpt(SOURCE, excerpt, start, end)
+    assert locate_excerpt(SOURCE, excerpt) == ()
+
+
+@pytest.mark.parametrize("shift", [(-2, -2), (2, 2), (0, -1), (0, 1), (1, 0)])
+def test_rn302_positions_that_do_not_match_invalidate(shift: tuple[int, int]) -> None:
+    start, end = _positions(SOURCE, EXCERPT)
+    assert not verify_excerpt(SOURCE, EXCERPT, start + shift[0], end + shift[1])
+
+
+@pytest.mark.parametrize(
+    ("excerpt", "start", "end"),
+    [
+        ("30%.", -4, len(SOURCE)),  # SOURCE[-4:] is "30%.": a negative index does not count
+        ("em 30%.", -7, len(SOURCE)),
+        ("Em 2023", 0, len(SOURCE) + 1),  # end past the text
+        ("Em 2023", 7, 0),  # start after the end
+        ("Em 2023", 7, 7),  # empty piece
+        ("30%.", len(SOURCE), len(SOURCE) + 4),
+    ],
+)
+def test_rn302_positions_outside_the_text_invalidate(excerpt: str, start: int, end: int) -> None:
+    assert _has_letter_or_digit(excerpt)  # the case fails because of the positions, not the check
+    assert not verify_excerpt(SOURCE, excerpt, start, end)
+    with pytest.raises(ValueError, match="RN-302"):
+        literal_excerpt(SOURCE, start, end)
+
+
+@pytest.mark.parametrize(
+    "excerpt",
+    [
+        "\N{EM DASH}",
+        " ",
+        "%.",
+        '"',
+        "\N{SOFT HYPHEN}",
+        "\N{CIRCLED DIGIT ONE}",  # a number (No), not a digit: a list marker
+        "\N{VULGAR FRACTION ONE HALF}",
+        "\N{SUPERSCRIPT TWO}",
+        "\N{ROMAN NUMERAL FOUR}",  # number (Nl)
+    ],
+)
+def test_rn302_excerpt_without_letter_or_digit_is_invalid_provisional(excerpt: str) -> None:
+    source = f"Python {excerpt} SQL"
+    start, end = _positions(source, excerpt)
+    assert not verify_excerpt(source, excerpt, start, end)
+    assert locate_excerpt(source, excerpt) == ()
+
+
+def test_rn302_empty_excerpt_is_invalid_provisional() -> None:
+    assert not verify_excerpt(SOURCE, "", 3, 3)
+    assert locate_excerpt(SOURCE, "") == ()
+
+
+def test_rn302_cut_in_the_middle_of_a_composed_character_invalidates_at_the_end() -> None:
+    source = "Ganhei o prêmio de cafe" + ACUTE_ACCENT + " do ano"  # "café" decomposed (NFD)
+    start = source.index("cafe")
+    assert not verify_excerpt(source, "cafe", start, start + 4)
+    assert verify_excerpt(source, "café", start, start + 5)
+    with pytest.raises(ValueError, match="RN-302"):
+        literal_excerpt(source, start, start + 4)
+
+
+@pytest.mark.parametrize(
+    ("source", "excerpt", "start", "end"),
+    [
+        ("e" + ACUTE_ACCENT + "x", ACUTE_ACCENT + "x", 1, 3),  # the source says "éx"
+        (HANGUL_L + HANGUL_V + " ok", HANGUL_V + " ok", 1, 5),  # jamo that compose "가"
+    ],
+)
+def test_rn302_cut_in_the_middle_of_a_composed_character_invalidates_at_the_start(
+    source: str, excerpt: str, start: int, end: int
+) -> None:
+    assert normalize_text(excerpt) not in normalize_text(source)
+    assert not verify_excerpt(source, excerpt, start, end)
+    with pytest.raises(ValueError, match="RN-302"):
+        literal_excerpt(source, start, end)
+
+
+@pytest.mark.parametrize(
+    ("source", "excerpt"),
+    [
+        (I_WITH_DOT + "stanbul", "i"),  # "İ" becomes "i" + dot: the "i" alone is not the source
+        ("x" + I_WITH_DOT + "y", "xi"),
+        ("x" + I_WITH_DOT + "y", DOT_ABOVE + "y"),
+        (
+            "\N{LATIN SMALL LETTER E WITH DOT BELOW}" + ACUTE_ACCENT + " ok",
+            "\N{LATIN SMALL LETTER E WITH DOT BELOW}",
+        ),
+    ],
+)
+def test_rn302_does_not_locate_inside_a_composed_character(source: str, excerpt: str) -> None:
+    assert normalize_text(excerpt) in normalize_text(source)  # matches in the normalized text...
+    assert locate_excerpt(source, excerpt) == ()  # ...but is not a piece of the source
+
+
+def test_rn302_locates_every_occurrence_in_order() -> None:
+    source = "Liderei o time de vendas. Depois, liderei o  TIME de dados."
+    first = source.index("Liderei o time")
+    second = source.index("liderei o  TIME")
+    assert locate_excerpt(source, "liderei o time") == (
+        (first, first + len("Liderei o time")),
+        (second, second + len("liderei o  TIME")),
+    )
+
+
+def test_rn302_locates_overlapping_occurrences() -> None:
+    assert locate_excerpt("banana", "ana") == ((1, 4), (3, 6))
+
+
+def test_rn302_locates_with_a_difference_in_quotes_and_dash() -> None:
+    excerpt = 'filas - e reduzi o tempo de "fechamento"'
+    piece = (
+        "filas \N{EM DASH} e reduzi o tempo de "
+        "\N{LEFT DOUBLE QUOTATION MARK}fechamento\N{RIGHT DOUBLE QUOTATION MARK}"
+    )
+    assert locate_excerpt(SOURCE, excerpt) == (_positions(SOURCE, piece),)
+
+
+def test_rn302_locating_covers_the_whole_run_of_spaces() -> None:
+    source = "a   migrei\n\n o sistema  "
+    assert locate_excerpt(source, " migrei") == ((1, 10),)
+    assert locate_excerpt(source, "migrei o sistema ") == ((4, 24),)
+    # Verification also accepts cuts in the middle of the run, which are literal pieces.
+    assert all(verify_excerpt(source, " migrei", i, 10) for i in (1, 2, 3))
+    assert verify_excerpt(source, "migrei o sistema ", 4, 23)
+
+
+def test_rn302_stored_excerpt_is_the_source_literal() -> None:
+    llm_excerpt = 'De "FECHAMENTO" em 30%'
+    [(start, end)] = locate_excerpt(SOURCE, llm_excerpt)
+    stored = literal_excerpt(SOURCE, start, end)
+    assert stored == SOURCE[start:end]
+    assert stored == (
+        "de \N{LEFT DOUBLE QUOTATION MARK}fechamento\N{RIGHT DOUBLE QUOTATION MARK} em 30%"
+    )
+    assert verify_excerpt(SOURCE, stored, start, end)
+
+
+def _variation(piece: str, choice: int) -> str:
+    """Variations that normalization should absorb (or not), to draw excerpts."""
+    variations = [
+        piece,
+        piece.upper(),
+        unicodedata.normalize("NFD", piece),
+        piece.replace(" ", "\n\N{NO-BREAK SPACE}"),
+        piece.replace("\N{EM DASH}", "-").replace("\N{LEFT DOUBLE QUOTATION MARK}", '"'),
+        " " + piece + " ",
+    ]
+    return variations[choice % len(variations)]
+
+
+@given(texts, st.data())
+@example("Liderei o time", None)
+@example("a" + ACUTE_ACCENT + "b  c" + SIGMA + "d", None)
+def test_rn302_property_every_source_piece_with_a_letter_is_valid_at_its_positions(
+    text: str, data: st.DataObject | None
+) -> None:
+    cuts = _cuts_in_the_original(text)
+    pairs = [(i, f) for i in cuts for f in cuts if i < f]
+    if data is not None and pairs:
+        pairs = [data.draw(st.sampled_from(pairs))]
+    for start, end in pairs:
+        piece = text[start:end]
+        if _has_letter_or_digit(normalize_text(piece)):
+            assert verify_excerpt(text, piece, start, end)
+            assert literal_excerpt(text, start, end) == piece
+
+
+@given(texts, st.data())
+@example("banana", None)
+@example("x  y" + I_WITH_DOT + "z", None)
+def test_rn302_property_a_source_piece_is_always_located(
+    text: str, data: st.DataObject | None
+) -> None:
+    cuts = _cuts_in_the_original(text)
+    pairs = [(i, f) for i in cuts for f in cuts if i < f]
+    if data is not None and pairs:
+        pairs = [data.draw(st.sampled_from(pairs))]
+    for start, end in pairs:
+        excerpt = text[start:end]
+        if _has_letter_or_digit(normalize_text(excerpt)):
+            assert (start, end) in locate_excerpt(text, excerpt)
+
+
+@given(texts, st.data())
+@example("x" + I_WITH_DOT + "y", None)
+def test_rn302_property_located_positions_always_verify(
+    text: str, data: st.DataObject | None
+) -> None:
+    cuts = _cuts_in_the_original(text)
+    pairs = [(i, f) for i in cuts for f in cuts if i < f] or [(0, 0)]
+    if data is None:
+        excerpts = ["i", "xi", DOT_ABOVE + "y", "x" + I_WITH_DOT]
+    else:
+        start, end = data.draw(st.sampled_from(pairs))
+        excerpts = [
+            _variation(text[start:end], data.draw(st.integers(0, 5))),
+            data.draw(texts),
+        ]
+    for excerpt in excerpts:
+        occurrences = locate_excerpt(text, excerpt)
+        assert list(occurrences) == sorted(set(occurrences))
+        for i, f in occurrences:
+            assert verify_excerpt(text, excerpt, i, f)
+            assert normalize_text(text[i:f]) == normalize_text(excerpt)
+
+
+@given(texts, st.data())
+@example("e" + ACUTE_ACCENT + "x", None)
+@example(HANGUL_L + HANGUL_V + " ok", None)
+def test_rn302_property_accepted_excerpt_is_in_the_normalized_source(
+    text: str, data: st.DataObject | None
+) -> None:
+    """Golden rule 1: a true verification implies the excerpt is inside the normalized source."""
+    n = len(text)
+    if data is None:
+        excerpts = [text[i:] for i in range(n)]
+        pairs = [(i, f) for i in range(-2, n + 3) for f in range(-2, n + 3)]
+    else:
+        cuts = _cuts_in_the_original(text)
+        base = data.draw(st.sampled_from([(i, f) for i in cuts for f in cuts if i < f] or [(0, 0)]))
+        excerpts = [
+            _variation(text[base[0] : base[1]], data.draw(st.integers(0, 5))),
+            data.draw(texts),
+        ]
+        pairs = data.draw(
+            st.lists(st.tuples(st.integers(-2, n + 2), st.integers(-2, n + 2)), max_size=25)
+        )
+    normalized_source = normalize_text(text)
+    for excerpt in excerpts:
+        for start, end in pairs:
+            if verify_excerpt(text, excerpt, start, end):
+                assert normalize_text(excerpt) in normalized_source
+                assert normalize_text(text[start:end]) == normalize_text(excerpt)
+
+
+letters_or_digits = st.characters(categories=["Lu", "Ll", "Nd"])
+
+
+@given(texts, texts, letters_or_digits, st.data())
+def test_rn302_property_excerpt_with_a_character_missing_from_the_source_is_never_valid(
+    source: str, prefix: str, missing: str, data: st.DataObject
+) -> None:
+    normal = normalize_text(missing)
+    if not normal or normal in normalize_text(source):
+        return
+    excerpt = prefix + missing
+    if normal not in normalize_text(excerpt):
+        return  # the character composed with the prefix; the case does not test what we want
+    cuts = _cuts_in_the_original(source)
+    pairs = [(i, f) for i in cuts for f in cuts if i < f]
+    for start, end in data.draw(st.lists(st.sampled_from(pairs), max_size=10)) if pairs else []:
+        assert not verify_excerpt(source, excerpt, start, end)
+    assert locate_excerpt(source, excerpt) == ()
+
+
+# --------------------------------------------------------------------------------------------
+# Short-excerpt cap (RN-303; task 01.7).
+#
+# Provisional reading of Q-01-3 (issue #2): a word is a sequence without spaces, in the
+# normalized text, with at least one letter or digit; anonymizer markers do not count (a1);
+# with several pieces of evidence, the best one counts (b1).
+# --------------------------------------------------------------------------------------------
+
+MIN_WORDS = 6  # initial value of MIN_EVIDENCE_WORDS_FOR_LEVEL (section 13)
+
+
+@pytest.mark.parametrize(
+    "excerpt",
+    ["Python", "SQL, Docker", "desenvolvi a API em Python"],  # 1, 2 and 5 words
+)
+def test_rn303_fewer_than_min_words_caps_at_1(excerpt: str) -> None:
+    assert count_words(excerpt) < MIN_WORDS
+    assert short_excerpt_cap([excerpt], min_evidence_words_for_level=MIN_WORDS) == 1
+
+
+def test_rn303_exactly_min_words_does_not_cap() -> None:
+    excerpt = "desenvolvi a API de pagamentos sozinho"
+    assert count_words(excerpt) == MIN_WORDS
+    assert short_excerpt_cap([excerpt], min_evidence_words_for_level=MIN_WORDS) == 4
+
+
+def test_rn303_uses_the_parameter_received() -> None:
+    excerpt = "desenvolvi a API em Python"  # 5 words
+    assert short_excerpt_cap([excerpt], min_evidence_words_for_level=5) == 4
+    assert short_excerpt_cap([excerpt], min_evidence_words_for_level=6) == 1
+
+
+@pytest.mark.parametrize(
+    ("excerpt", "words"),
+    [
+        ("desenvolvi  a\nAPI", 3),  # spaces of any kind separate
+        ("full-stack Node.js C#", 3),  # punctuation inside the word does not separate
+        ("Python \N{EN DASH} Django \N{BULLET} Flask", 3),  # stray punctuation does not count
+        ("de 2019 a 2023", 4),  # digits count
+        ("apresentei a [NOME] o projeto [LINK_1]", 4),  # markers do not count
+        ("[NOME], [EMAIL] e [TELEFONE]", 1),  # only the "e" is left
+        ("e-mail:[EMAIL]", 1),
+        ("", 0),
+        ("  \N{EM DASH}  ", 0),
+        ("[CARGO] não é marcador da RN-204", 6),  # only RN-204's markers are removed
+        ("dev[NOME]bot", 1),  # a marker stuck between letters does not split the word
+        ("[ENDERECO] [DOCUMENTO] [NASCIMENTO] [LINK_12]", 0),
+        ("[LINK_\N{ARABIC-INDIC DIGIT THREE}]", 1),  # the anonymizer only generates ASCII digits
+        ("a\x1cb", 1),  # an information separator is not a space
+        ("a\N{ZERO WIDTH SPACE}b", 1),  # nor is the zero-width space
+    ],
+)
+def test_rn303_counts_words_of_the_normalized_text_provisional(excerpt: str, words: int) -> None:
+    assert count_words(excerpt) == words
+
+
+def test_rn303_several_pieces_of_evidence_the_best_counts_provisional() -> None:
+    excerpts = ["Python", "desenvolvi a API de pagamentos em Python com testes automatizados"]
+    assert short_excerpt_cap(excerpts, min_evidence_words_for_level=MIN_WORDS) == 4
+    assert short_excerpt_cap(excerpts[:1], min_evidence_words_for_level=MIN_WORDS) == 1
+
+
+def test_rn303_no_evidence_is_an_error() -> None:
+    with pytest.raises(ValueError, match="RN-303"):
+        short_excerpt_cap([], min_evidence_words_for_level=MIN_WORDS)
+
+
+@given(st.lists(texts, min_size=1, max_size=4), st.integers(1, 12))
+def test_rn303_property_cap_is_1_or_4(excerpts: list[str], minimum: int) -> None:
+    cap = short_excerpt_cap(excerpts, min_evidence_words_for_level=minimum)
+    assert cap in (1, 4)
+    assert (cap == 4) == (max(count_words(e) for e in excerpts) >= minimum)
+
+
+@given(texts)
+def test_rn303_property_count_does_not_change_with_normalization(excerpt: str) -> None:
+    assert count_words(excerpt) == count_words(normalize_text(excerpt))
+
+
+LIST_WITH_LINK = "Habilidades: Python, Django, SQL, Docker [LINK_1]"
+
+
+@pytest.mark.parametrize(
+    ("excerpt", "words"),
+    [
+        ("Python, Django, SQL, Docker [LINK_1]", 4),
+        ("Python, Django, SQL, Docker [LINK_1", 4),  # cuts the "]"
+        ("Python, Django, SQL, Docker [L", 4),
+        ("Habilidades: Python, Django, SQL, Docker [LINK_", 5),
+        ("NK_1]", 0),
+    ],
+)
+def test_rn303_marker_piece_at_the_edge_does_not_count_provisional(
+    excerpt: str, words: int
+) -> None:
+    """Q-01-12: verification accepts cutting a marker at the edge; the piece is not a word."""
+    start, end = _positions(LIST_WITH_LINK, excerpt)
+    assert verify_excerpt(LIST_WITH_LINK, excerpt, start, end)
+    assert count_words(excerpt) == words
+    assert short_excerpt_cap([excerpt], min_evidence_words_for_level=5) == (4 if words >= 5 else 1)
+
+
+def test_rn303_marker_piece_at_the_start_does_not_count_provisional() -> None:
+    source = "[NOME] [EMAIL] Python Django SQL Docker AWS"
+    excerpt = "ME] [EMAIL] Python Django SQL Docker AWS"
+    start, end = _positions(source, excerpt)
+    assert verify_excerpt(source, excerpt, start, end)
+    assert count_words(excerpt) == 5
+
+
+def test_rn303_excerpt_of_only_a_marker_caps_at_1_provisional() -> None:
+    """Q-01-12: if an excerpt that is only a marker counts as evidence, it supports at most 1."""
+    assert count_words("[NOME]") == 0
+    assert short_excerpt_cap(["[NOME]"], min_evidence_words_for_level=MIN_WORDS) == 1
+
+
+def test_rn303_the_best_evidence_counts_not_the_sum_provisional() -> None:
+    excerpts = ["Python, Django, SQL", "Docker, Kubernetes, AWS"]  # 3 + 3 words
+    assert short_excerpt_cap(excerpts, min_evidence_words_for_level=MIN_WORDS) == 1
+
+
+@pytest.mark.parametrize("minimum", [0, -1])
+def test_rn303_minimum_words_below_1_is_an_error(minimum: int) -> None:
+    with pytest.raises(ValueError, match="RN-303"):
+        short_excerpt_cap(["[NOME]"], min_evidence_words_for_level=minimum)
+
+
+# ---------------------------------------------------------------- RN-305 and RN-509 (01.8)
+
+SOURCES = {
+    "message-1": TextSource(origin=EvidenceOrigin.CONVERSATION, text=factories.SYNTHETIC_MESSAGE),
+    "resume-session-1": TextSource(
+        origin=EvidenceOrigin.RESUME, text=factories.SYNTHETIC_SENTENCES[0]
+    ),
+}
+
+
+def test_rn305_complete_work_example_supports_a_level() -> None:
+    assert example_supports_level(factories.example())
+    assert reason_not_to_support(factories.conversation_evidence(), SOURCES) is None
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        ExampleContext.WORK,
+        ExampleContext.INTERNSHIP,
+        ExampleContext.VOLUNTEERING,
+        ExampleContext.PERSONAL_PROJECT,
+    ],
+)
+def test_rn305_each_accepted_context_supports(context: ExampleContext) -> None:
+    concrete = factories.example(context=context)
+    assert example_supports_level(concrete)
+    evidence = factories.conversation_evidence(concrete_example=concrete)
+    assert reason_not_to_support(evidence, SOURCES) is None
+
+
+@pytest.mark.parametrize("context", [ExampleContext.COURSE, ExampleContext.OTHER])
+def test_rn305_course_or_other_does_not_support(context: ExampleContext) -> None:
+    concrete = factories.example(context=context)
+    assert not example_supports_level(concrete)
+    evidence = factories.conversation_evidence(concrete_example=concrete)
+    assert reason_not_to_support(evidence, SOURCES) is DiscardReason.INSUFFICIENT_EXAMPLE
+
+
+@pytest.mark.parametrize("field", ["situation", "action", "result"])
+@pytest.mark.parametrize("empty", ["", "   ", "\n\t", "\N{NO-BREAK SPACE}"])
+def test_rn305_empty_or_only_spaces_field_does_not_support(field: str, empty: str) -> None:
+    concrete = factories.example(**{field: empty})
+    assert not example_supports_level(concrete)
+    evidence = factories.conversation_evidence(concrete_example=concrete)
+    assert reason_not_to_support(evidence, SOURCES) is DiscardReason.INSUFFICIENT_EXAMPLE
+
+
+def test_rn305_conversation_without_an_example_does_not_support() -> None:
+    without_example = dataclasses.replace(factories.conversation_evidence(), example=None)
+    assert not example_supports_level(None)
+    assert reason_not_to_support(without_example, SOURCES) is DiscardReason.INSUFFICIENT_EXAMPLE
+
+
+def test_rn305_resume_needs_no_example() -> None:
+    assert reason_not_to_support(factories.resume_evidence(), SOURCES) is None
+
+
+def test_rn302_unknown_source_discards_the_evidence() -> None:
+    for evidence in (factories.resume_evidence(), factories.conversation_evidence()):
+        other_source = dataclasses.replace(evidence, source_id="missing-source")
+        reason = reason_not_to_support(other_source, SOURCES)
+        assert reason is DiscardReason.UNKNOWN_SOURCE
+    assert reason_not_to_support(factories.resume_evidence(), {}) is (DiscardReason.UNKNOWN_SOURCE)
+
+
+def test_rn302_excerpt_that_does_not_match_discards_the_evidence() -> None:
+    evidence = factories.resume_evidence(excerpt="migração do Sistema Fictício Alfa")
+    shifted = dataclasses.replace(evidence, start=evidence.start + 1, end=evidence.end + 1)
+    assert shifted.end < len(factories.SYNTHETIC_SENTENCES[0])
+    invented = dataclasses.replace(evidence, excerpt="liderei a migração do sistema fictício")
+    for invalid in (shifted, invented):
+        assert reason_not_to_support(invalid, SOURCES) is DiscardReason.INVALID_EXCERPT
+
+
+def test_rn302_invalid_excerpt_comes_before_insufficient_example() -> None:
+    """One reason per piece of evidence, in order: source, excerpt, example."""
+    course = factories.conversation_evidence(concrete_example=factories.example(context="COURSE"))
+    invalid = dataclasses.replace(course, excerpt="trecho que a pessoa não escreveu")
+    assert reason_not_to_support(invalid, SOURCES) is DiscardReason.INVALID_EXCERPT
+    without_source = dataclasses.replace(invalid, source_id="missing-source")
+    assert reason_not_to_support(without_source, SOURCES) is DiscardReason.UNKNOWN_SOURCE
+
+
+def test_rn305_message_excerpt_labeled_resume_does_not_skip_the_example() -> None:
+    """Only the source says whether the evidence comes from the resume; its label is not enough."""
+    sentence = "migrei o processamento para filas de mensagens"
+    start = factories.SYNTHETIC_MESSAGE.index(sentence)
+    labeled_resume = Evidence(
+        id="ev-wrong-label",
+        origin=EvidenceOrigin.RESUME,
+        excerpt=sentence,
+        source_id="message-1",
+        start=start,
+        end=start + len(sentence),
+    )
+    assert reason_not_to_support(labeled_resume, SOURCES) is DiscardReason.UNKNOWN_SOURCE
+    conversation_in_resume = dataclasses.replace(
+        factories.conversation_evidence(factories.SYNTHETIC_SENTENCES[0]),
+        source_id="resume-session-1",
+    )
+    assert reason_not_to_support(conversation_in_resume, SOURCES) is (DiscardReason.UNKNOWN_SOURCE)
+
+
+def test_reason_not_to_support_refuses_input_of_another_type() -> None:
+    with pytest.raises(ValueError, match="Evidence"):
+        reason_not_to_support("ev-cv-1", SOURCES)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="sources"):
+        reason_not_to_support(factories.resume_evidence(), ["text"])  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="TextSource"):
+        reason_not_to_support(
+            factories.resume_evidence(),
+            {"resume-session-1": factories.SYNTHETIC_SENTENCES[0]},  # type: ignore[dict-item]
+        )
+    with pytest.raises(ValueError, match="OTHER"):
+        TextSource(origin="OTHER", text="x")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="text"):
+        TextSource(origin=EvidenceOrigin.CONVERSATION, text=None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="ConcreteExample"):
+        example_supports_level("example")  # type: ignore[arg-type]
+
+
+def _answer(**changes: object) -> StructuredAnswer:
+    values: dict[str, object] = {
+        "competency_id": "COMP-FIC-A",
+        "excerpt": "migrei o processamento para filas de mensagens",
+        "has_example": True,
+        "example": factories.example(),
+        "proposed_level": 3,
+        "indicator_id": "IND-FIC-A-3",
+        "knowledge_claim": KnowledgeClaim.YES,
+    }
+    values.update(changes)
+    return StructuredAnswer(**values)  # type: ignore[arg-type]
+
+
+def test_rn509_invalid_excerpt_in_the_message_counts_as_no_example() -> None:
+    message = factories.SYNTHETIC_MESSAGE
+    assert answer_excerpt_in_message(_answer(), message) is not None
+    for excerpt in ("liderei a migração do sistema fictício", "", "   ", "—"):
+        assert answer_excerpt_in_message(_answer(excerpt=excerpt), message) is None
+
+
+def test_rn509_excerpt_is_located_by_the_code_at_the_first_occurrence() -> None:
+    """Q-01-1 (A), issue #2: the LLM returns only the excerpt; the code locates it in the message,
+    at the first occurrence, and the returned position verifies (RN-302)."""
+    message = "Usei filas no Sistema Fictício Alfa. Depois usei filas no Sistema Fictício Beta."
+    assert answer_excerpt_in_message(_answer(excerpt="usei FILAS"), message) == (0, 10)
+    varied = _answer(excerpt="MIGREI  o processamento\npara filas de mensagens")
+    start_end = answer_excerpt_in_message(varied, factories.SYNTHETIC_MESSAGE)
+    assert start_end is not None
+    assert verify_excerpt(factories.SYNTHETIC_MESSAGE, varied.excerpt, *start_end)
+
+
+def test_rn509_without_a_declared_or_structured_example_there_is_no_example() -> None:
+    message = factories.SYNTHETIC_MESSAGE
+    assert answer_excerpt_in_message(_answer(has_example=False), message) is None
+    assert answer_excerpt_in_message(_answer(example=None), message) is None
+
+
+def test_answer_excerpt_refuses_input_of_another_type() -> None:
+    with pytest.raises(ValueError, match="StructuredAnswer"):
+        answer_excerpt_in_message("answer", factories.SYNTHETIC_MESSAGE)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="message"):
+        answer_excerpt_in_message(_answer(), None)  # type: ignore[arg-type]
+
+
+def test_discard_reasons_are_the_plan_ones() -> None:
+    assert [reason.name for reason in DiscardReason] == [
+        "INVALID_EXCERPT",
+        "UNKNOWN_SOURCE",
+        "INSUFFICIENT_EXAMPLE",
+        "INVALID_INDICATOR",
+    ]

@@ -1,14 +1,14 @@
-"""Parâmetros configuráveis (docs/regras-de-negocio.md, seção 13).
+"""Configurable parameters (docs/regras-de-negocio.md, section 13).
 
-Cada parâmetro entra aqui quando a regra que o usa for implementada, com o valor
-inicial da seção 13 e sobrescrita por variável de ambiente. Nunca fixe esses
-valores no código das regras.
+Each parameter enters here when the rule that uses it is implemented, with section 13's initial
+value, overridable by an environment variable. Never hard-code these values in rule code.
 
-O campo de `Parametros` é o nome da seção 13 em minúsculas, e a variável de ambiente é o
-nome em maiúsculas (ex.: `teto_perguntas` e `TETO_PERGUNTAS`). O domínio não importa este
-módulo: quem compõe a aplicação lê `carregar_parametros(os.environ)` e passa cada valor às
-funções do domínio como argumento nomeado. `tests/test_config.py` confere que os valores
-iniciais são os da tabela da seção 13.
+A `Parameters` field is the English name of the section 13 parameter in lowercase, and the
+environment variable is the same name in uppercase (e.g. `max_questions` and `MAX_QUESTIONS`).
+docs/glossary.md maps each one to the name used in the rules. The domain does not import this
+module: whoever composes the application reads `load_parameters(os.environ)` and passes each
+value to the domain functions as a keyword argument. `tests/test_config.py` checks that the
+initial values are the ones in the section 13 table.
 """
 
 import re
@@ -16,129 +16,127 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 from types import MappingProxyType
 
-from gradus.dominio.modelos import Importancia
+from gradus.domain.models import Importance
 
 
-class ParametroInvalido(ValueError):
-    """Valor de parâmetro fora do formato ou da faixa aceita. A mensagem traz o nome."""
+class InvalidParameter(ValueError):
+    """A parameter value outside the accepted format or range. The message carries the name."""
 
-    def __init__(self, nome: str, valor: object, motivo: str) -> None:
-        super().__init__(f"{nome}={valor!r}: {motivo}")
-        self.nome = nome
+    def __init__(self, name: str, value: object, reason: str) -> None:
+        super().__init__(f"{name}={value!r}: {reason}")
+        self.name = name
 
 
-def _pesos_iniciais() -> Mapping[Importancia, int]:
+def _initial_weights() -> Mapping[Importance, int]:
     return MappingProxyType(
-        {Importancia.ESSENCIAL: 3, Importancia.IMPORTANTE: 2, Importancia.DESEJAVEL: 1}
+        {Importance.ESSENTIAL: 3, Importance.IMPORTANT: 2, Importance.DESIRABLE: 1}
     )
 
 
-_PODEM_SER_ZERO = frozenset({"max_aprofundamentos"})
+_MAY_BE_ZERO = frozenset({"max_follow_ups"})
 
 
 @dataclass(frozen=True, kw_only=True)
-class Parametros:
-    """Parâmetros da seção 13 usados até agora, com os valores iniciais do documento.
+class Parameters:
+    """Section 13 parameters used so far, with the document's initial values.
 
-    A regra que usa cada um está na tabela da seção 13; o ID não é repetido aqui porque a
-    rastreabilidade conta toda menção em `src/` como implementação da regra.
+    The rule that uses each one is in the section 13 table; the ID is not repeated here because
+    traceability counts every mention in `src/` as an implementation of the rule.
     """
 
-    min_palavras_evidencia_nivel: int = 6
-    max_prazo_meses: int = 60
-    max_horas_semana: int = 40
-    teto_perguntas: int = 15
-    max_aprofundamentos: int = 1
-    horizonte_semanas: int = 13
-    peso_importancia: Mapping[Importancia, int] = field(default_factory=_pesos_iniciais)
-    min_horas_item: int = 4
-    max_itens_simultaneos: int = 2
-    min_competencias_matriz: int = 8
-    max_competencias_matriz: int = 15
+    min_evidence_words_for_level: int = 6
+    max_deadline_months: int = 60
+    max_weekly_hours: int = 40
+    max_questions: int = 15
+    max_follow_ups: int = 1
+    horizon_weeks: int = 13
+    importance_weight: Mapping[Importance, int] = field(default_factory=_initial_weights)
+    min_item_hours: int = 4
+    max_concurrent_items: int = 2
+    min_matrix_competencies: int = 8
+    max_matrix_competencies: int = 15
 
     def __post_init__(self) -> None:
-        for campo in fields(self):
-            valor = getattr(self, campo.name)
-            nome = campo.name.upper()
-            if campo.name == "peso_importancia":
-                object.__setattr__(self, campo.name, _validar_pesos(nome, valor))
+        for parameter in fields(self):
+            value = getattr(self, parameter.name)
+            name = parameter.name.upper()
+            if parameter.name == "importance_weight":
+                object.__setattr__(self, parameter.name, _validate_weights(name, value))
                 continue
-            minimo = 0 if campo.name in _PODEM_SER_ZERO else 1
-            if not _inteiro_valido(valor, minimo):
-                raise ParametroInvalido(
-                    nome, valor, f"precisa ser um inteiro maior ou igual a {minimo}"
+            minimum = 0 if parameter.name in _MAY_BE_ZERO else 1
+            if not _valid_int(value, minimum):
+                raise InvalidParameter(
+                    name, value, f"must be an integer greater than or equal to {minimum}"
                 )
-        if self.min_competencias_matriz > self.max_competencias_matriz:
-            raise ParametroInvalido(
-                "MAX_COMPETENCIAS_MATRIZ",
-                self.max_competencias_matriz,
-                "precisa ser maior ou igual a MIN_COMPETENCIAS_MATRIZ "
-                f"({self.min_competencias_matriz})",
+        if self.min_matrix_competencies > self.max_matrix_competencies:
+            raise InvalidParameter(
+                "MAX_MATRIX_COMPETENCIES",
+                self.max_matrix_competencies,
+                "must be greater than or equal to MIN_MATRIX_COMPETENCIES "
+                f"({self.min_matrix_competencies})",
             )
 
 
-def _inteiro_valido(valor: object, minimo: int) -> bool:
-    return isinstance(valor, int) and not isinstance(valor, bool) and valor >= minimo
+def _valid_int(value: object, minimum: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
 
 
-def _validar_pesos(nome: str, pesos: object) -> Mapping[Importancia, int]:
-    """Confere os pesos e devolve uma cópia imutável com chaves `Importancia`."""
-    if not isinstance(pesos, Mapping):
-        raise ParametroInvalido(nome, pesos, "precisa ser um peso para cada importância")
+def _validate_weights(name: str, weights: object) -> Mapping[Importance, int]:
+    """Checks the weights and returns an immutable copy keyed by `Importance`."""
+    if not isinstance(weights, Mapping):
+        raise InvalidParameter(name, weights, "must be one weight for each importance")
     try:
-        normalizados = {Importancia(chave): peso for chave, peso in pesos.items()}
+        normalized = {Importance(key): weight for key, weight in weights.items()}
     except ValueError:
-        raise ParametroInvalido(nome, pesos, "tem importância que não existe") from None
-    if len(normalizados) != len(pesos) or set(normalizados) != set(Importancia):
-        raise ParametroInvalido(nome, pesos, "precisa ter um peso para cada importância")
-    if not all(_inteiro_valido(peso, 1) for peso in normalizados.values()):
-        raise ParametroInvalido(nome, pesos, "cada peso precisa ser um inteiro maior que zero")
-    return MappingProxyType(normalizados)
+        raise InvalidParameter(name, weights, "has an importance that does not exist") from None
+    if len(normalized) != len(weights) or set(normalized) != set(Importance):
+        raise InvalidParameter(name, weights, "must have one weight for each importance")
+    if not all(_valid_int(weight, 1) for weight in normalized.values()):
+        raise InvalidParameter(name, weights, "each weight must be an integer greater than zero")
+    return MappingProxyType(normalized)
 
 
-_INTEIRO = re.compile(r"-?[0-9]{1,9}")
-_ESPACOS_EM_VOLTA = " \t\r\n"
+_INTEGER = re.compile(r"-?[0-9]{1,9}")
+_SURROUNDING_SPACES = " \t\r\n"
 
 
-def _ler_inteiro(nome: str, texto: str) -> int:
-    """Só dígitos ASCII, até 9: `int()` aceitaria "1_5" e dígitos de outras escritas."""
-    limpo = texto.strip(_ESPACOS_EM_VOLTA)
-    if not _INTEIRO.fullmatch(limpo):
-        raise ParametroInvalido(nome, texto, "não é um número inteiro")
-    return int(limpo)
+def _read_int(name: str, text: str) -> int:
+    """ASCII digits only, up to 9: `int()` would accept "1_5" and digits from other scripts."""
+    clean = text.strip(_SURROUNDING_SPACES)
+    if not _INTEGER.fullmatch(clean):
+        raise InvalidParameter(name, text, "is not an integer")
+    return int(clean)
 
 
-def _ler_pesos(nome: str, texto: str) -> Mapping[Importancia, int]:
-    """Formato `ESSENCIAL=3,IMPORTANTE=2,DESEJAVEL=1`, com os nomes da especificação."""
-    pesos: dict[Importancia, int] = {}
-    for item in texto.split(","):
-        chave, separador, valor = item.partition("=")
-        chave = chave.strip()
-        if not separador or chave not in Importancia.__members__:
-            raise ParametroInvalido(
-                nome, texto, "use o formato ESSENCIAL=3,IMPORTANTE=2,DESEJAVEL=1"
-            )
-        importancia = Importancia[chave]
-        if importancia in pesos:
-            raise ParametroInvalido(nome, texto, f"{chave} aparece mais de uma vez")
-        pesos[importancia] = _ler_inteiro(nome, valor)
-    return pesos
+def _read_weights(name: str, text: str) -> Mapping[Importance, int]:
+    """Format `ESSENTIAL=3,IMPORTANT=2,DESIRABLE=1`, with the `Importance` names."""
+    weights: dict[Importance, int] = {}
+    for item in text.split(","):
+        key, separator, value = item.partition("=")
+        key = key.strip()
+        if not separator or key not in Importance.__members__:
+            raise InvalidParameter(name, text, "use the format ESSENTIAL=3,IMPORTANT=2,DESIRABLE=1")
+        importance = Importance[key]
+        if importance in weights:
+            raise InvalidParameter(name, text, f"{key} appears more than once")
+        weights[importance] = _read_int(name, value)
+    return weights
 
 
-def carregar_parametros(ambiente: Mapping[str, str]) -> Parametros:
-    """Lê os parâmetros do ambiente (nome em maiúsculas); os ausentes ficam com o valor inicial.
+def load_parameters(environment: Mapping[str, str]) -> Parameters:
+    """Reads the parameters from the environment (uppercase name); missing ones keep the default.
 
-    Valor inválido gera `ParametroInvalido` com o nome do parâmetro, para a aplicação não
-    subir com um parâmetro errado.
+    An invalid value raises `InvalidParameter` with the parameter's name, so the application does
+    not start with a wrong parameter.
     """
-    valores: dict[str, object] = {}
-    for campo in fields(Parametros):
-        nome = campo.name.upper()
-        if nome not in ambiente:
+    values: dict[str, object] = {}
+    for parameter in fields(Parameters):
+        name = parameter.name.upper()
+        if name not in environment:
             continue
-        texto = ambiente[nome]
-        if campo.name == "peso_importancia":
-            valores[campo.name] = _ler_pesos(nome, texto)
+        text = environment[name]
+        if parameter.name == "importance_weight":
+            values[parameter.name] = _read_weights(name, text)
         else:
-            valores[campo.name] = _ler_inteiro(nome, texto)
-    return Parametros(**valores)  # type: ignore[arg-type]
+            values[parameter.name] = _read_int(name, text)
+    return Parameters(**values)  # type: ignore[arg-type]
