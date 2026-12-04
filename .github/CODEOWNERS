@@ -1,5 +1,6 @@
 # Files that change a rule, curated data or the agents' behavior require the author's review.
 /docs/regras-de-negocio.md   @Ryan-R-C
+/docs/business-rules.md      @Ryan-R-C
 /docs/glossary.md            @Ryan-R-C
 /docs/glossary.pt-BR.md      @Ryan-R-C
 /CLAUDE.md                   @Ryan-R-C

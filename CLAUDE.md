@@ -10,7 +10,7 @@ Cada competência atribuída aponta o trecho do currículo ou da conversa que a 
 
 A manchete do portfólio é um número: **zero competências atribuídas sem evidência**, comparado com um LLM sozinho.
 
-- **Especificação:** `docs/regras-de-negocio.md`. As regras têm IDs `RN-xxx`; implemente exatamente o que está lá.
+- **Especificação:** `docs/regras-de-negocio.md` (tradução em inglês: `docs/business-rules.md`; em caso de diferença, vale a versão em português). As regras têm IDs `RN-xxx`; implemente exatamente o que está lá.
 - **Decisões de produto:** https://claude.ai/artifact/P3VykNyLfNvZ9VhiCX4apQ (aba "Questões detalhadas"; respostas marcadas "Padrão — revisar" podem mudar).
 
 ## Regras de ouro
@@ -37,7 +37,7 @@ Clean Architecture: as dependências apontam sempre para dentro, e o CI confere 
 
 A conversa é uma máquina de estados (`Session.stage`), com as transições no domínio. Cada cargo novo é um arquivo de matriz, sem mudar código.
 
-## Stack (confirmada em 01/12/2026; ver `docs/adr/0001-stack-e-arquitetura.md`)
+## Stack (confirmada em 01/12/2026; ver `docs/adr/0001-stack-and-architecture.pt-BR.md`)
 
 | Parte | Escolha |
 | --- | --- |
@@ -66,7 +66,7 @@ gradus-ai-career-planner/
 │   └── agents/                     # planejador-etapa, revisor-rn, guardiao-privacidade
 ├── .github/                        # CI, @claude, templates de issue e PR, CODEOWNERS
 ├── docs/
-│   ├── regras-de-negocio.md
+│   ├── regras-de-negocio.md        # a fonte das regras; tradução em business-rules.md
 │   ├── glossary.md                 # nomes das RN (pt) ↔ nomes no código (en); também em .pt-BR.md
 │   ├── plano/                      # plano de desenvolvimento por etapa (gerado por /planejar)
 │   └── adr/                        # uma decisão de arquitetura por arquivo
@@ -192,7 +192,7 @@ O escopo é grande; construa uma fatia vertical primeiro e depois amplie.
 
 ## Fluxo autônomo
 
-O trabalho segue o plano em `docs/plano/` e anda sem supervisão. Detalhes em `docs/adr/0002-desenvolvimento-por-agentes.md`.
+O trabalho segue o plano em `docs/plano/` e anda sem supervisão. Detalhes em `docs/adr/0002-agent-driven-development.pt-BR.md`.
 
 - **Sem plano, não há código.** Se `docs/plano/README.md` não existir, rode `/planejar` antes de tudo.
 - **Uma tarefa, um branch, um PR.** Use `/proxima-tarefa`. Branch `etapa-NN/<id>-<slug>` a partir de `origin/main`. Nunca faça push na `main` nem merge de PR: o autor revisa e faz o merge.

@@ -1,31 +1,39 @@
 # Gradus
 
-Plano de carreira com IA em que **nenhuma competência é atribuída sem evidência**.
-A pessoa envia o currículo, conta como se vê, define aonde quer chegar e recebe um plano de
-90 dias. Cada competência atribuída aponta o trecho do currículo ou da conversa que a sustenta,
-e cada lacuna vira uma ação: ajuste no currículo, prova a construir ou trilha de estudo.
+[Português](README.pt-BR.md)
 
-> Em construção. O README de portfólio, com os números da avaliação contra um LLM sozinho,
-> chega na etapa 14 do plano.
+AI career planning in which **no competency is assigned without evidence**.
+The person uploads their resume, says how they see themselves, sets where they want to get to
+and receives a 90-day plan. Every assigned competency points to the excerpt of the resume or of
+the conversation that supports it, and every gap becomes an action: a resume adjustment, a proof
+to build or a study track.
 
-## Onde está cada coisa
+> Work in progress. The portfolio README, with the evaluation numbers against an LLM alone,
+> comes in stage 14 of the plan.
+
+## Where things are
 
 | | |
 | --- | --- |
-| Especificação (regras `RN-xxx`) | [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) |
-| Plano de desenvolvimento | [`docs/plano/`](docs/plano/) |
-| Decisões de arquitetura | [`docs/adr/`](docs/adr/) |
-| Guia para agentes (e pessoas) | [`CLAUDE.md`](CLAUDE.md) |
+| Specification (`RN-xxx` rules) | [`docs/business-rules.md`](docs/business-rules.md) (English translation) and [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) (the source, in Portuguese) |
+| Rule names in the code | [`docs/glossary.md`](docs/glossary.md) |
+| Development plan (in Portuguese) | [`docs/plano/`](docs/plano/) |
+| Architecture decisions | [`docs/adr/`](docs/adr/) |
+| Guide for agents (and people), in Portuguese | [`CLAUDE.md`](CLAUDE.md) |
 
-## Como o desenvolvimento funciona
+## How development works
 
-O código é escrito principalmente pelo Claude Code, seguindo o plano e as regras de ouro do
-`CLAUDE.md`. Cada tarefa vira um PR com testes que citam a regra implementada; o CI confere
-testes, lint, tipos e os contratos da Clean Architecture; dúvidas sobre as regras viram issues
-`duvida-rn` para o autor decidir. Detalhes em
-[`docs/adr/0002-desenvolvimento-por-agentes.md`](docs/adr/0002-desenvolvimento-por-agentes.md).
+The code is written mostly by Claude Code, following the plan and the golden rules in
+`CLAUDE.md`. Each task becomes a PR with tests that cite the rule they implement; CI checks the
+tests, lint, types and the Clean Architecture contracts; questions about the rules become
+`duvida-rn` issues for the author to decide. Details in
+[`docs/adr/0002-agent-driven-development.md`](docs/adr/0002-agent-driven-development.md).
 
-## Rodar localmente
+The code is written in English; the rules are written in Portuguese, with an English
+translation, and the [glossary](docs/glossary.md) links the names of one to the other. README,
+ADRs, glossary and rules exist in both languages.
+
+## Run locally
 
 ```bash
 docker compose up -d db
