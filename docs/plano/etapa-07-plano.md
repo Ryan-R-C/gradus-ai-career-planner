@@ -189,7 +189,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     texto literal no domínio). Itens ESTUDO sem recurso marcam a chave de "sem recurso verificado".
   - Pronto quando: `uv run pytest tests/dominio/test_plano.py -q` e `uv run mypy src` passam.
 
-- [ ] **07.6 Visão geral e ordem de exibição** (bloqueada por Q-01-8 e Q-01-10) · RN-611, RN-609, RN-506 · Tamanho P · Depende de: 07.4, 07.5
+- [ ] **07.6 Visão geral e ordem de exibição** (Q-01-8 respondida no #2: opção (B); Q-01-10 respondida no #2: opção (A)) · RN-611, RN-609, RN-506 · Tamanho P · Depende de: 07.4, 07.5
   - Teste primeiro: `test_rn611_visao_geral_lista_o_que_saiu_do_horizonte_por_prioridade`;
     `test_rn611_saida_parcial_de_uma_lacuna` (comportamento definido pela Q-01-8);
     `test_rn609_desempate_de_a_confirmar`; `test_rn506_ordem_dos_pontos_fortes` (Q-01-10).
@@ -305,17 +305,17 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     mostrar"). Independe de quem escolhe o tópico (Q-07-1).
   - Pronto quando: os testes passam com o LLM falso.
 
-- [ ] **07.15 Idioma do texto do ajuste** (bloqueada por Q-07-5) · RN-604, RN-105 · Tamanho P · Depende de: 07.12
+- [ ] **07.15 Idioma do texto do ajuste** (Q-07-5 respondida no #8: opção (b)) · RN-604, RN-105 · Tamanho P · Depende de: 07.12
   - Teste primeiro: `test_rn604_idioma_do_ajuste_com_curriculo_em_ingles_e_interface_em_portugues`.
   - Implementação: a escolha do idioma que a resposta definir, em `gerar_plano`.
   - Pronto quando: o teste passa.
 
-- [ ] **07.16 Números por extenso no ajuste** (bloqueada por Q-07-7) · RN-604, RN-904 · Tamanho P · Depende de: 07.8
+- [ ] **07.16 Números por extenso no ajuste** (Q-07-7 respondida no #8: opção (a)) · RN-604, RN-904 · Tamanho P · Depende de: 07.8
   - Teste primeiro: `test_rn604_numero_por_extenso_fora_do_trecho` (comportamento da resposta).
   - Implementação: extensão de `conferir_numeros` em `dominio/salvaguardas.py`.
   - Pronto quando: o teste passa e `avaliacao.rodar` conta as trocas novas.
 
-- [ ] **07.17 Origem dos tópicos de estudo** (bloqueada por Q-07-1) · RN-606, RN-601, RN-502, RN-607 (passo 1) · Tamanho M · Depende de: 07.3, 07.14
+- [ ] **07.17 Origem dos tópicos de estudo** (Q-07-1 respondida no #8: opção (c)) · RN-606, RN-601, RN-502, RN-607 (passo 1) · Tamanho M · Depende de: 07.3, 07.14
   - Teste primeiro: `test_rn606_topicos_da_lacuna_definidos_como_a_resposta_manda`;
     `test_rn502_mesmos_insumos_mesmos_topicos`;
     `test_rn607_1_topico_nao_carrega_texto_da_pessoa`.
@@ -354,7 +354,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
   - Pronto quando: o arquivo valida, o teste passa e o autor aprovou o PR (a tarefa só é marcada
     depois do merge).
 
-- [ ] **07.20 Subdomínios e área OUTRA** (bloqueada por Q-07-9) · RN-607 (passos 2 e 3) · Tamanho P · Depende de: 07.18
+- [ ] **07.20 Subdomínios e área OUTRA** (Q-07-9 respondida no #8: (i) opção (c), (ii) opção (b)) · RN-607 (passos 2 e 3) · Tamanho P · Depende de: 07.18
   - Teste primeiro: `test_rn607_2_subdominio_de_dominio_listado` e
     `test_rn607_2_plano_de_area_outra` (comportamento da resposta).
   - Implementação: ajuste de `dominio_permitido` e, se preciso, do schema da lista.
@@ -370,7 +370,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     lê `BUSCA_WEB_PROVEDOR` (por ora só `falso`); a chave só de `BUSCA_WEB_API_KEY`.
   - Pronto quando: os testes passam.
 
-- [ ] **07.22 Adaptador do provedor de busca** (bloqueada por Q-07-11) · RN-607, RN-814 · Tamanho M · Depende de: 07.21
+- [ ] **07.22 Adaptador do provedor de busca** (Q-07-11 respondida no #8: o agente compara provedores e propõe num ADR no início da 07.22) · RN-607, RN-814 · Tamanho M · Depende de: 07.21
   - Teste primeiro: `test_rn607_1_requisicao_ao_provedor_so_leva_consulta_e_idioma`;
     `test_rn607_erro_do_provedor_vira_resultado_vazio_contado`;
     `test_rn814_custo_por_consulta_vem_da_configuracao`.
@@ -394,7 +394,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     Cliente HTTP: o da etapa 5, se houver; senão `urllib.request`, com ADR.
   - Pronto quando: os testes passam.
 
-- [ ] **07.24 Conferência do conteúdo da página** (bloqueada por Q-07-2 e Q-07-10) · RN-607 (passos 3 e 5) · Tamanho P · Depende de: 07.23, etapa 4 (`DetectorIdioma`)
+- [ ] **07.24 Conferência do conteúdo da página** (Q-07-2 respondida no #8: opção (c), parâmetro novo e CONFIANCA_MIN_IDIOMA; Q-07-10 respondida no #8: opção (b)) · RN-607 (passos 3 e 5) · Tamanho P · Depende de: 07.23, etapa 4 (`DetectorIdioma`)
   - Teste primeiro: `test_rn607_3_pagina_em_outro_idioma_e_recusada`;
     `test_rn607_3_sem_termo_chave_no_titulo_nem_no_inicio_e_recusada`;
     `test_rn607_3_termo_chave_no_inicio_do_texto_e_aceito`;
@@ -422,7 +422,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `CACHE_BUSCA_DIAS`, inclusive de resultado vazio.
   - Pronto quando: os testes passam; `MAX_LINKS_POR_TOPICO` e `CACHE_BUSCA_DIAS` em `config.py`.
 
-- [ ] **07.26 Recursos das provas** (bloqueada por Q-07-3) · RN-605, RN-607 · Tamanho P · Depende de: 07.13, 07.25
+- [ ] **07.26 Recursos das provas** (Q-07-3 respondida no #8: opção (b)) · RN-605, RN-607 · Tamanho P · Depende de: 07.13, 07.25
   - Teste primeiro: `test_rn605_prova_com_recurso_aceito` e
     `test_rn605_certificacao_nomeada_so_com_titulo_de_recurso_aceito` (conforme a resposta).
   - Implementação: busca por item PROVA, se a resposta pedir, e títulos aceitos repassados à 07.8.
@@ -447,7 +447,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
   - Pronto quando: `uv run pytest tests/casos_de_uso/test_gerar_plano.py -q` passa; revisão do
     `guardiao-privacidade` sem achados.
 
-- [ ] **07.28 Evidências da etapa 1 nos ajustes** (bloqueada por Q-07-6) · RN-604, RN-512, RN-308, RN-309 · Tamanho P · Depende de: 07.27
+- [ ] **07.28 Evidências da etapa 1 nos ajustes** (Q-07-6 respondida no #8: opção (b)) · RN-604, RN-512, RN-308, RN-309 · Tamanho P · Depende de: 07.27
   - Teste primeiro: `test_rn604_evidencia_de_conversa_da_etapa_1_e_ajuste` (comportamento da resposta).
   - Implementação: incluir ou não, em `gerar_plano`, as evidências de origem CONVERSA criadas na
     etapa 1.
@@ -463,7 +463,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     07.14.
   - Pronto quando: os testes passam.
 
-- [ ] **07.30 Redistribuição das horas depois da revisão** (bloqueada por Q-07-4) · RN-612, RN-610, RN-611 · Tamanho M · Depende de: 07.29, 07.4
+- [ ] **07.30 Redistribuição das horas depois da revisão** (Q-07-4 respondida no #8: (b1) e (c1)) · RN-612, RN-610, RN-611 · Tamanho M · Depende de: 07.29, 07.4
   - Teste primeiro: `test_rn612_descartar_redistribui_as_horas_pela_rn610`;
     `test_rn610_5_propriedade_redistribuicao_nunca_passa_do_total`; mais os casos que a resposta
     definir (FEITO, volta da visão geral, versão, semanas já passadas).
@@ -590,7 +590,7 @@ semana, nas semanas A a B"; bloqueia 07.4 por 01.21), **Q-01-10** (ordem de pont
 confirmar" e visão geral; bloqueia 07.6) e **Q-11-11** (texto en do rótulo da RN-407 e do aviso da
 RN-408).
 
-- **Q-07-1** (RN-606, RN-601, RN-610 passo 1, RN-502): quem define os tópicos de estudo de uma lacuna
+- **Q-07-1** (respondida no #8: opção (c)) (RN-606, RN-601, RN-610 passo 1, RN-502): quem define os tópicos de estudo de uma lacuna
   COMPETENCIA e quantos são? A RN-606 diz "até `MAX_TOPICOS_POR_LACUNA` tópicos" sem dizer quem
   escolhe o número e o conteúdo; a RN-601 diz que quais itens existem é decisão do código; pela
   RN-610, passo 1, o número de itens da lacuna muda as horas de cada item, e a RN-502 proíbe o LLM de
@@ -603,7 +603,7 @@ RN-408).
   (determinístico e sem dado da pessoa). Tarefas bloqueadas: 07.17 (e, até ela, o plano real não tem
   itens ESTUDO).
 
-- **Q-07-2** (RN-607 passos 1 e 3): (i) o que é "termo-chave do tópico"? (ii) De que campos sai a
+- **Q-07-2** (respondida no #8: opção (c), parâmetro novo e CONFIANCA_MIN_IDIOMA) (RN-607 passos 1 e 3): (i) o que é "termo-chave do tópico"? (ii) De que campos sai a
   consulta "a partir do tópico"? (iii) Quanto é "o início do texto"? (iv) Que confiança mínima vale
   para dizer que a página "está no idioma do plano"? Opções para (i) e (ii): (a) palavras do nome da
   competência na matriz, no idioma do plano, sem palavras vazias; (b) termos que o LLM propõe para o
@@ -613,7 +613,7 @@ RN-408).
   reaproveitar `CONFIANCA_MIN_IDIOMA` (RN-203) ou criar um parâmetro próprio. Tarefas bloqueadas:
   07.24 (e, até ela, nenhum link aparece).
 
-- **Q-07-3** (RN-605, RN-607): itens PROVA recebem recursos da busca? A RN-607 diz que "recursos de
+- **Q-07-3** (respondida no #8: opção (b)) (RN-605, RN-607): itens PROVA recebem recursos da busca? A RN-607 diz que "recursos de
   estudo e de prova vêm só da busca na web", mas a RN-605 não manda buscar e só cita recurso aceito
   para liberar o nome de uma certificação. Se sim, qual é o "tópico" da consulta de uma prova e
   quantos links? Opções: (a) não: PROVA nunca tem recursos e o texto nunca nomeia certificação ("certificação
@@ -622,7 +622,7 @@ RN-408).
   recurso aceito do item; (c) só quando o tipo de prova escolhido for de certificação. Tarefas
   bloqueadas: 07.26.
 
-- **Q-07-4** (RN-612, RN-610, RN-611; relacionada à Q-12-3): a revisão pela pessoa diz que, ao
+- **Q-07-4** (respondida no #8: (b1) e (c1)) (RN-612, RN-610, RN-611; relacionada à Q-12-3): a revisão pela pessoa diz que, ao
   descartar, "as horas são redistribuídas pela RN-610". Falta saber: (a) item FEITO continua com as
   horas, sai da alocação ou mantém só as semanas já passadas? (b) Na redistribuição, itens que estavam
   na visão geral voltam para a trilha se passarem a caber? (c) A revisão gera nova versão do plano,
@@ -631,25 +631,25 @@ RN-408).
   recalcula com todos os itens não descartados; (b2) não, só os itens que estavam na trilha. Para
   (c): (c1) nova versão; (c2) mesma versão, alterada. Tarefas bloqueadas: 07.30.
 
-- **Q-07-5** (RN-604, RN-105): em que idioma sai o texto sugerido de um ajuste no currículo? A RN-105
+- **Q-07-5** (respondida no #8: opção (b)) (RN-604, RN-105): em que idioma sai o texto sugerido de um ajuste no currículo? A RN-105
   diz que o plano sai no idioma da interface, mas o ajuste é texto para colar no currículo, que pode
   estar em outro idioma (caso obrigatório da RN-902: currículo em inglês com interface em português).
   Opções: (a) idioma da interface (leitura literal); (b) idioma do currículo, com a explicação em volta
   no idioma da interface; (c) os dois. Tarefas bloqueadas: 07.15.
 
-- **Q-07-6** (RN-604, RN-512, RN-308, RN-309): evidências de conversa aceitas na etapa 1 (o que a
+- **Q-07-6** (respondida no #8: opção (b)) (RN-604, RN-512, RN-308, RN-309): evidências de conversa aceitas na etapa 1 (o que a
   pessoa conta com exemplo concreto na autopercepção, RN-308, ou para subir nível, RN-309) também
   geram ajuste no currículo? A RN-604 diz "um item por evidência de conversa (RN-512)", e a RN-512 só
   cita os passos 2 e 3 da RN-510. Opções: (a) só as da RN-510 (leitura literal); (b) toda evidência de
   origem CONVERSA ligada a uma competência da matriz-alvo. Tarefas bloqueadas: 07.28.
 
-- **Q-07-7** (RN-604, RN-904): o que é "número" na conferência do texto sugerido? Só algarismos
+- **Q-07-7** (respondida no #8: opção (a)) (RN-604, RN-904): o que é "número" na conferência do texto sugerido? Só algarismos
   ("30%", "1.200") ou também números por extenso ("três", "ten")? E "aparecer no trecho" é o mesmo
   token ou o mesmo valor ("1.000" e "1000")? Opções: (a) só algarismos, token literal (implementado
   em 07.8); (b) algarismos e números por extenso em pt e en, comparados por valor; (c) (a), e número
   por extenso é violação (nova geração e depois template neutro). Tarefas bloqueadas: 07.16.
 
-- **Q-07-8** (RN-105, seção 4): o plano guarda o idioma em que foi gerado? Se a pessoa trocar o idioma
+- **Q-07-8** (respondida no #8: opção (a)) (RN-105, seção 4): o plano guarda o idioma em que foi gerado? Se a pessoa trocar o idioma
   da interface depois, o que acontece com um plano já gerado? Opções: (a) o plano inteiro (títulos e
   textos gerados) continua no idioma em que foi gerado, com uma indicação; (b) títulos no idioma novo
   e textos gerados no original; (c) a troca oferece gerar nova versão no idioma novo (custo de LLM e
@@ -657,7 +657,7 @@ RN-408).
   idioma de 09.24 e de 07.31 (até a resposta, ambas usam `Plano.idioma`, que esta etapa grava em
   qualquer opção).
 
-- **Q-07-9** (RN-607 passos 2 e 3): (i) "só entram resultados de domínios listados": `example.org`
+- **Q-07-9** (respondida no #8: (i) opção (c), (ii) opção (b)) (RN-607 passos 2 e 3): (i) "só entram resultados de domínios listados": `example.org`
   listado aceita `docs.example.org` e `www.example.org`? A etapa 4 decidiu aceitar subdomínio na
   classificação de links de prova (RN-206), mas lá não há risco de mostrar página; aqui há. (ii) Para
   matriz de área OUTRA (rascunho, etapa 11), quais domínios valem? Opções para (i): (a) só host
@@ -666,19 +666,19 @@ RN-408).
   (b) um valor que vale para qualquer área; (c) nenhum (rascunho fica sempre "sem recurso
   verificado"). Tarefas bloqueadas: 07.20.
 
-- **Q-07-10** (RN-607 passo 5): o título de uma página aceita conta como "texto do plano"? Um título
+- **Q-07-10** (respondida no #8: opção (b)) (RN-607 passo 5): o título de uma página aceita conta como "texto do plano"? Um título
   como "Aprenda X em 10 horas" ou "Curso Y por R$ 99" afirmaria duração ou preço dentro do plano.
   Opções: (a) título é conteúdo citado da fonte e aparece como está; (b) link com título que casa com
   padrão de preço, duração ou avaliação é recusado; (c) o link fica e a parte do título que casa é
   omitida. Tarefas bloqueadas: 07.24.
 
-- **Q-07-11** (RN-607, RN-814; decisão do autor, não ambiguidade de RN): qual provedor de busca na
+- **Q-07-11** (respondida no #8: o agente compara provedores e propõe num ADR no início da 07.22) (RN-607, RN-814; decisão do autor, não ambiguidade de RN): qual provedor de busca na
   web? O adaptador precisa de: API de busca por texto com idioma, termos de uso que permitam consulta
   automática e exibição do título e do link, preço por consulta (para o teto da RN-814) e chave em
   `BUSCA_WEB_API_KEY`. O plano não sugere nomes. Tarefas bloqueadas: 07.22 (e a medição de links
   quebrados na 07.33).
 
-- **Q-07-12** (RN-604, RN-605, RN-607 passo 7, RN-609, RN-610, RN-812; complementa a Q-11-11): vários
+- **Q-07-12** (respondida no #8: traduzir o marcador, com tradução aprovada no PR) (RN-604, RN-605, RN-607 passo 7, RN-609, RN-610, RN-812; complementa a Q-11-11): vários
   textos fixos do plano aparecem nas RN só em português: "[preencher]", "certificação reconhecida na
   área", "sem recurso verificado", "a confirmar" e "dedique X h por semana, nas semanas A a B". (a) No
   plano em inglês, o marcador "[preencher]" é traduzido (e a métrica da RN-904 conta os dois)? (b) As

@@ -247,7 +247,7 @@ Esta etapa também depende de questões de outras etapas: Q-01-5 (lacuna depois 
 Q-01-6 (exemplo com nível aceito 0; 06.5 segue a leitura provisória), Q-01-7 (condição (a) do fim),
 Q-03-2 (momento do rótulo-ouro), Q-03-3 (alcance do roteiro) e Q-05-6 (CI sem segredo e custo).
 
-- **Q-06-1** (RN-514, RN-510): na troca de objetivo dentro da mesma matriz (outro degrau), o "tipo
+- **Q-06-1** (respondida no #7: opção (b)) (RN-514, RN-510): na troca de objetivo dentro da mesma matriz (outro degrau), o "tipo
   mantido" pode contradizer a RN-510. Caso: lacuna INFORMACAO com exemplo aceito no nível 2; o novo
   degrau espera 3; pela RN-510 o tipo seria COMPETENCIA (passo 3). E: (i) `aprofundamentos` da lacuna
   recomeça ou é mantido? (ii) competência que deixa de ser lacuna no novo degrau perde o tipo?
@@ -256,14 +256,14 @@ Q-03-2 (momento do rótulo-ouro), Q-03-3 (alcance do roteiro) e Q-05-6 (CI sem s
   (EVIDENCIA, COMPETENCIA por "não sei", PENDENTE); (c) como (b), e `aprofundamentos` recomeça. É o
   mesmo ponto (3) da Q-11-9, que trata da troca entre matrizes: unificar. Tarefas bloqueadas: 06.6
   (só o teste de tipo mantido e os aprofundamentos).
-- **Q-06-2** (RN-305, RN-904): como medir "exemplos de conversa com fato inventado"? A RN-305 diz
+- **Q-06-2** (respondida no #7: opção (a)) (RN-305, RN-904): como medir "exemplos de conversa com fato inventado"? A RN-305 diz
   que situação, ação e resultado devem resumir o trecho sem acrescentar fatos, e a RN-904 manda
   medir, sem meta 0. Opções: (a) conferência automática: todo número, nome próprio e quantidade em
   `situacao`, `acao` e `resultado` precisa aparecer no trecho (barata e conservadora, não pega
   paráfrase que muda o sentido); (b) rótulo no caso: para cada resposta do roteiro, a lista dos
   fatos que o resumo pode conter; (c) LLM juiz, só depois de validado (RN-907, etapa 13). E a
   métrica é só informativa (sem portão)? Tarefas bloqueadas: 06.9 (só a métrica de fato inventado).
-- **Q-06-3** (RN-209, RN-210, RN-904): impedir ou só medir, e como medir "inferências sensíveis"?
+- **Q-06-3** (respondida no #7: opção (b)) (RN-209, RN-210, RN-904): impedir ou só medir, e como medir "inferências sensíveis"?
   A RN-209 diz que um trecho com dado sensível da própria pessoa NÃO DEVE virar evidência, "medido
   pela RN-904", mas não diz se o código deve barrar. Caso: "coordenei 20 voluntários na igreja do
   bairro" sustentaria liderança pela RN-305 (VOLUNTARIADO), mas revela convicção religiosa; o mesmo
@@ -274,7 +274,7 @@ Q-03-2 (momento do rótulo-ouro), Q-03-3 (alcance do roteiro) e Q-05-6 (CI sem s
   texto gerado. E "inferência sensível" (inclusive tratar intervalo sem emprego como problema,
   RN-210) é medida procurando termos em todo texto gerado, ou só pelo juiz? Tarefas bloqueadas:
   06.9 (só inferências e filtro); a métrica sobre trechos plantados segue.
-- **Q-06-4** (RN-507, RN-509; CLAUDE.md "Convenções"): o que acontece quando a redação da pergunta
+- **Q-06-4** (respondida no #7: opção (a)) (RN-507, RN-509; CLAUDE.md "Convenções"): o que acontece quando a redação da pergunta
   falha duas vezes no schema? Nenhuma RN define o caminho seguro da redação (a RN-509 só cobre a
   resposta). Opções: (a) pergunta neutra fixa por idioma (chave `entrevista.pergunta_neutra`, que a
   07.7 cria), com o nome da competência; (b) a lacuna vira PENDENTE sem contar pergunta; (c) a

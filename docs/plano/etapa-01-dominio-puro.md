@@ -231,7 +231,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `dominio/plano.py` com `calcular_horizonte_semanas(prazo_meses, *, horizonte_semanas)`.
   - Pronto quando: `uv run pytest tests/dominio/test_objetivo.py tests/dominio/test_plano.py -q` passa.
 
-- [ ] **01.12 Tipo de transição** · RN-104 · Tamanho P · Depende de: 01.4 · (bloqueada por Q-01-4)
+- [ ] **01.12 Tipo de transição** · RN-104 · Tamanho P · Depende de: 01.4 · (Q-01-4 respondida no #2: opção (B))
   - Teste primeiro: `test_rn104_mesmo_cargo_curado_e_subir_nivel`;
     `test_rn104_cargo_curado_diferente_na_mesma_area_e_mudanca_funcao`;
     `test_rn104_area_diferente_e_mudanca_area`; `test_rn104_cargo_atual_em_outra_e_mudanca_area`;
@@ -307,14 +307,14 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     INFORMACAO é recusada com ValueError até 01.17.
   - Pronto quando: `uv run pytest tests/dominio/test_entrevista.py -q` passa.
 
-- [ ] **01.17 Atualização da lacuna pelo passo 2 (INFORMACAO)** · RN-510 (passo 2), RN-503, RN-506 · Tamanho P · Depende de: 01.16 · (bloqueada por Q-01-5)
+- [ ] **01.17 Atualização da lacuna pelo passo 2 (INFORMACAO)** · RN-510 (passo 2), RN-503, RN-506 · Tamanho P · Depende de: 01.16 · (Q-01-5 respondida no #2: opção (A))
   - Teste primeiro: `test_rn510_2_competencia_recebe_a_evidencia_e_o_novo_nivel`;
     `test_rn510_2_distancia_depois_do_passo_2` e `test_rn506_ponto_forte_depois_do_passo_2`, com o
     comportamento que a resposta de Q-01-5 definir.
   - Implementação: `aplicar_classificacao` passa a aceitar INFORMACAO; o teste de recusa de 01.16 sai.
   - Pronto quando: `uv run pytest tests/dominio/test_entrevista.py -q` passa.
 
-- [ ] **01.18 Fim da entrevista pela condição (a)** · RN-508, RN-510 (passo 6), RN-511 · Tamanho P · Depende de: 01.14 · (bloqueada por Q-01-7)
+- [ ] **01.18 Fim da entrevista pela condição (a)** · RN-508, RN-510 (passo 6), RN-511 · Tamanho P · Depende de: 01.14 · (Q-01-7 respondida no #2: (a) opção (B); (b) opção (B1))
   - Teste primeiro: `test_rn508_a_termina_sem_lacuna_alta_nao_classificada`;
     `test_rn508_a_so_lacunas_media_e_baixa` e `test_rn511_teto_atingido_com_aprofundamento_pendente`,
     com o comportamento que a resposta de Q-01-7 definir.
@@ -336,7 +336,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     horizonte_semanas, peso_importancia) -> Mapping[str, Fraction]`, em aritmética exata.
   - Pronto quando: `uv run pytest tests/dominio/test_alocacao.py -q` passa.
 
-- [ ] **01.20 Alocação: saída de itens abaixo do mínimo** · RN-610 (passos 3 e 5), RN-611 · Tamanho P · Depende de: 01.19 · (bloqueada por Q-01-8)
+- [ ] **01.20 Alocação: saída de itens abaixo do mínimo** · RN-610 (passos 3 e 5), RN-611 · Tamanho P · Depende de: 01.19 · (Q-01-8 respondida no #2: opção (B))
   - Teste primeiro: `test_rn610_3_item_abaixo_do_minimo_faz_sair_o_ultimo_pela_rn505`;
     `test_rn610_3_item_com_exatamente_o_minimo_fica`; `test_rn610_3_redistribui_depois_de_cada_saida`;
     `test_rn610_3_propriedade_todo_item_que_fica_tem_ao_menos_o_minimo`;
@@ -346,7 +346,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     peso_importancia, min_horas_item) -> ResultadoAlocacao(horas_por_item, saem_para_visao_geral)`.
   - Pronto quando: `uv run pytest tests/dominio/test_alocacao.py -q` passa.
 
-- [ ] **01.21 Alocação: agendamento semanal** · RN-610 (passos 4 e 5), RN-603 · Tamanho M · Depende de: 01.11, 01.20 · (bloqueada por Q-01-9)
+- [ ] **01.21 Alocação: agendamento semanal** · RN-610 (passos 4 e 5), RN-603 · Tamanho M · Depende de: 01.11, 01.20 · (Q-01-9 respondida no #2: opção (B))
   - Teste primeiro: `test_rn610_4_itens_agendados_na_ordem_da_rn505`;
     `test_rn610_4_no_maximo_max_itens_simultaneos_por_semana`;
     `test_rn610_4_semanas_dentro_do_horizonte`;
@@ -375,7 +375,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `transicionar(sessao, evento, *, ha_lacunas=None) -> Sessao` e `TransicaoInvalida`.
   - Pronto quando: `uv run pytest tests/dominio/test_sessao.py -q` passa.
 
-- [ ] **01.23 Máquina de estados: CONCLUIDA e sessão de check-in** · Seção 4 (Sessao), RN-514, RN-705, RN-708 · Tamanho P · Depende de: 01.22 · (bloqueada por Q-01-11)
+- [ ] **01.23 Máquina de estados: CONCLUIDA e sessão de check-in** · Seção 4 (Sessao), RN-514, RN-705, RN-708 · Tamanho P · Depende de: 01.22 · (Q-01-11 respondida no #2: opção (A))
   - Teste primeiro: `test_rn514_voltar_ao_objetivo_a_partir_de_concluida`;
     `test_secao4_plano_vai_para_concluida`; `test_rn705_sessao_de_checkin_comeca_em_checkin`;
     `test_rn708_mudanca_de_objetivo_no_checkin_leva_a_objetivo`, com os eventos e o comportamento
@@ -481,7 +481,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
 
 > Respostas do autor na issue #2 (uma issue `duvida-rn` por etapa, com estas questões em checklist).
 
-- **Q-01-1** (RN-302, RN-306, RN-501, RN-509): quem informa `inicio` e `fim` da evidência, e o que
+- **Q-01-1** (respondida no #2: opção (A)) (RN-302, RN-306, RN-501, RN-509): quem informa `inicio` e `fim` da evidência, e o que
   acontece quando não conferem? A RN-302 exige que o trecho esteja na fonte "e as posições inicio e
   fim conferem", mas não diz se as posições vêm do LLM ou do código, nem o que fazer quando o
   trecho existe na fonte em outra posição ou aparece mais de uma vez. Caso: o LLM cita "migrei o
@@ -495,7 +495,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   `conferir_trecho`, estrito, e `localizar_trecho`, que servem às três opções); a resposta define o
   schema de saída do LLM e os casos de uso das etapas 5 e 6.
 
-- **Q-01-2** (RN-302): qual é o conjunto exato da normalização? (a) Quais caracteres contam como
+- **Q-01-2** (respondida no #2: opção (2) e item (d2)) (RN-302): qual é o conjunto exato da normalização? (a) Quais caracteres contam como
   aspas e como travessões, e para qual caractere cada grupo é unificado? Aspas simples e duplas
   viram o mesmo caractere? O hífen comum ("-") entra no grupo dos travessões? (b) "Espaços
   colapsados" inclui quebra de linha, tabulação e espaço não separável (U+00A0)? Caracteres
@@ -509,7 +509,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   pequenas diferenças de digitação do LLM; quanto menos, mais estrita é a conferência. Provisório:
   01.5 e 01.6 implementam a opção (1). Tarefas bloqueadas: nenhuma.
 
-- **Q-01-3** (RN-303, RN-304): (a) o que conta como palavra? Marcadores do anonimizador (`[NOME]`,
+- **Q-01-3** (respondida no #2: (a1), (b1) e (c2)) (RN-303, RN-304): (a) o que conta como palavra? Marcadores do anonimizador (`[NOME]`,
   `[LINK_1]`) contam? Pontuação solta ("–", "•") conta? "full-stack", "Node.js" e "C#" são uma
   palavra? (b) Com várias evidências válidas para a mesma competência, qual é o
   `teto_da_RN-303` da fórmula da RN-304? Caso: evidências "Python" (item de lista de habilidades) e
@@ -521,7 +521,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   o nível); (b3) soma das palavras de todas as evidências. Provisório: (a1), a mais estrita, e
   (b1), a leitura literal. Tarefas bloqueadas: nenhuma.
 
-- **Q-01-4** (RN-104, RN-310): como decidir "mesmo cargo", e qual linha da tabela vale primeiro?
+- **Q-01-4** (respondida no #2: opção (B)) (RN-104, RN-310): como decidir "mesmo cargo", e qual linha da tabela vale primeiro?
   (a) Quando o cargo atual foi digitado (`matriz_id` vazio) ou o alvo é uma matriz rascunho, o que
   torna os cargos "o mesmo": o mesmo `matriz_id`, a mesma referência ESCO ou CBO da ocupação
   confirmada (RN-402), ou o texto? (b) Cargo atual na área OUTRA com o mesmo cargo como alvo (ex.:
@@ -533,7 +533,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   MUDANCA_AREA. O tipo só muda textos e métricas, mas precisa ser determinista. Tarefas
   bloqueadas: 01.12.
 
-- **Q-01-5** (RN-510 passo 2, RN-503, RN-506, RN-811): o que acontece com a lacuna depois do passo 2
+- **Q-01-5** (respondida no #2: opção (A)) (RN-510 passo 2, RN-503, RN-506, RN-811): o que acontece com a lacuna depois do passo 2
   (INFORMACAO)? A competência "recebe a evidência e o novo nível", que é ≥ esperado; pela RN-503 ela
   deixaria de ser lacuna (distância ≤ 0) e, se ESSENCIAL ou IMPORTANTE, viraria ponto forte pela
   RN-506; ao mesmo tempo, INFORMACAO é um tipo de lacuna e o mapa da RN-811 mostra o tipo. Caso:
@@ -545,7 +545,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   (C) sai das lacunas e vira ponto forte, e o ajuste no currículo vem da RN-512. Tarefas
   bloqueadas: 01.17.
 
-- **Q-01-6** (RN-510 passos 2 e 3, RN-512, RN-301): exemplo válido com nível aceito 0 (indicador
+- **Q-01-6** (respondida no #2: opção (A)) (RN-510 passos 2 e 3, RN-512, RN-301): exemplo válido com nível aceito 0 (indicador
   inexistente ou de outra competência, ou nível proposto 0). Pela leitura literal, como 0 < esperado,
   vale o passo 3 e o tipo é COMPETENCIA. Essa evidência conta como "aceita" para a RN-512 (gera
   item AJUSTE_CURRICULO) e fica ligada à competência? E, no passo 3 com 0 < aceito ≤ atual, a
@@ -555,7 +555,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   válido" e segue os passos 4 a 6. Provisório: (A), que segue a letra do passo 3 e não atribui
   nada. Tarefas bloqueadas: nenhuma (01.15 implementa (A); outra resposta muda 01.15 e 01.16).
 
-- **Q-01-7** (RN-508, RN-507, RN-510 passo 6, RN-511, RN-513): (a) pela condição (a), a entrevista
+- **Q-01-7** (respondida no #2: (a) opção (B); (b) opção (B1)) (RN-508, RN-507, RN-510 passo 6, RN-511, RN-513): (a) pela condição (a), a entrevista
   termina quando nenhuma lacuna ALTA está NAO_CLASSIFICADA. Como a RN-507 pergunta na ordem da
   RN-505 (ALTA primeiro), lacunas MEDIA e BAIXA nunca são perguntadas na etapa 3, e, se houver
   lacunas mas nenhuma ALTA, a entrevista termina sem nenhuma pergunta, embora a RN só diga que a
@@ -568,7 +568,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   nenhuma lacuna ALTA, pergunta as MEDIA. Opções para (b): (B1) fica NAO_CLASSIFICADA; (B2) vira
   PENDENTE. Tarefas bloqueadas: 01.18.
 
-- **Q-01-8** (RN-610 passo 3, RN-611, RN-606, seção 4 `Plano.visao_geral`): qual item sai quando a
+- **Q-01-8** (respondida no #2: opção (B)) (RN-610 passo 3, RN-611, RN-606, seção 4 `Plano.visao_geral`): qual item sai quando a
   última lacuna tem vários itens, e o que a visão geral guarda? A RN-505 ordena lacunas, não itens,
   e uma lacuna COMPETENCIA pode ter até MAX_TOPICOS_POR_LACUNA itens de estudo (RN-606). Além
   disso, `Plano.visao_geral` é uma lista de `competencia_id`, mas a RN-611 fala de itens: se só
@@ -579,7 +579,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   e a competência só vai para a visão geral quando todos os seus itens saírem. Tarefas
   bloqueadas: 01.20 (e, por dependência, 01.21).
 
-- **Q-01-9** (RN-610 passos 2, 4 e 5, RN-603): como as horas de cada item viram "dedique X h por
+- **Q-01-9** (respondida no #2: opção (B)) (RN-610 passos 2, 4 e 5, RN-603): como as horas de cada item viram "dedique X h por
   semana, nas semanas A a B"? A regra não diz: (a) se "dividindo horas_semana entre eles" é divisão
   igual ou proporcional ao peso, e se um item sozinho numa semana recebe todas as horas; (b) como
   tratar semanas inteiras, já que horas do item ÷ fatia semanal raramente dá número inteiro
@@ -600,7 +600,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   primeira e a última semana; (C) as horas do passo 2 viram só a ordem e as semanas; X é a fatia
   igual da semana, e as horas finais de cada item são X × semanas. Tarefas bloqueadas: 01.21.
 
-- **Q-01-10** (RN-506, RN-609, RN-611): em que ordem aparecem os pontos fortes, e como desempatar
+- **Q-01-10** (respondida no #2: opção (A)) (RN-506, RN-609, RN-611): em que ordem aparecem os pontos fortes, e como desempatar
   "por prioridade" na visão geral e em "a confirmar"? A RN-506 não define ordem, e
   `Plano.pontos_fortes` é uma lista; a RN-609 e a RN-611 dizem só "por prioridade". Opções: (A)
   visão geral e "a confirmar" na ordem completa da RN-505 (prioridade, distância, posição na
@@ -609,7 +609,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   nenhuma desta etapa (01.13 devolve os pontos fortes como conjunto, e 01.20 devolve os itens que
   saem sem ordenar para exibição); a resposta é usada na montagem do plano, na etapa 7.
 
-- **Q-01-11** (seção 4 `Sessao`, RN-208, RN-508, RN-514, RN-705, RN-706, RN-708): quais transições
+- **Q-01-11** (respondida no #2: opção (A)) (seção 4 `Sessao`, RN-208, RN-508, RN-514, RN-705, RN-706, RN-708): quais transições
   da máquina de estados não descritas valem? As RN listam os estados, mas só permitem derivar
   CURRICULO → OBJETIVO (RN-309), OBJETIVO → LACUNAS ou PLANO (RN-508, "sem lacunas"), LACUNAS →
   PLANO (RN-508) e LACUNAS ou PLANO → OBJETIVO (RN-514), que 01.22 implementa. Faltam: (a) o que
@@ -625,3 +625,9 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   objetivo mudar) e termina em CONCLUIDA, com `perguntas_feitas` contando as perguntas do
   check-in; (B) como (A), mas CONCLUIDA aceita VOLTAR_AO_OBJETIVO na mesma sessão. Tarefas
   bloqueadas: 01.23 (e, por dependência, as tarefas da etapa 12 que usam a sessão de check-in).
+
+- **Q-01-12** (respondida no #2: opção (b), e o corte de marcador na ponta é recusado) (RN-302,
+  RN-303, RN-204): um trecho que é só um marcador do anonimizador (`[NOME]`, `[LINK_1]`) é
+  evidência válida? E a conferência deve recusar posições que cortam um marcador na ponta?
+  Encontrada na revisão das tarefas 01.6 e 01.7; o texto completo está na issue #2. A resposta
+  muda o texto da RN-302 e afeta a etapa 4.

@@ -319,7 +319,7 @@ Até a resposta da Q-05-4, tudo roda com o cliente falso; só 05.5 e 05.15 preci
 As posições do trecho (quem informa `inicio` e `fim`) já estão na **Q-01-1**; esta etapa depende
 dela em 05.6, 05.7, 05.12, 05.13 e 05.15.
 
-- **Q-05-1** (RN-307, RN-206, seção 4 `ProvaPublica` e `AvaliacaoCompetencia.com_prova_publica`): a
+- **Q-05-1** (respondida no #6: opção (a)) (RN-307, RN-206, seção 4 `ProvaPublica` e `AvaliacaoCompetencia.com_prova_publica`): a
   que se referem os `competencia_ids` de uma prova pública? A pessoa confirma links na etapa 1,
   quando só existem competências observadas (rótulo livre, sem `id`), mas `com_prova_publica` é um
   campo da avaliação contra a matriz-alvo, que só existe depois da etapa 2. Opções: (a) a pessoa
@@ -329,7 +329,7 @@ dela em 05.6, 05.7, 05.12, 05.13 e 05.15.
   (c) o LLM propõe a correspondência entre rótulo observado e competência da matriz, e a pessoa
   confirma. Tarefas bloqueadas: 05.8 (só a ligação às competências) e 05.13 (só
   `com_prova_publica`).
-- **Q-05-2** (RN-309, RN-304, RN-305): como fica o perfil quando a pessoa sobe um nível ou adiciona
+- **Q-05-2** (respondida no #6: opção (a)) (RN-309, RN-304, RN-305): como fica o perfil quando a pessoa sobe um nível ou adiciona
   uma competência com exemplo? (i) Se o nível aceito pelo exemplo for menor que o pedido, vale o
   maior entre o atual e o aceito (como no passo 3 da RN-510) ou a mudança é recusada inteira?
   (ii) Na competência adicionada, o indicador é `GEN_n`, como na extração? (iii) Competência
@@ -337,7 +337,7 @@ dela em 05.6, 05.7, 05.12, 05.13 e 05.15.
   entre atual e aceito, `GEN_n`, nível 0 descartado; (b) mudança só se o aceito for igual ou
   maior que o pedido, senão nada muda e a pessoa vê o nível aceito; (c) como (a), mas nível 0 entra
   marcado como editado. Tarefas bloqueadas: 05.10.
-- **Q-05-3** (RN-310, RN-210, RN-306): o cargo atual sai "da experiência mais recente". (i) Quem
+- **Q-05-3** (respondida no #6: opção (a)) (RN-310, RN-210, RN-306): o cargo atual sai "da experiência mais recente". (i) Quem
   escolhe essa experiência: o código, pelas datas, ou o LLM? E sem datas, ou com experiências
   simultâneas? (ii) As datas de início e fim vêm do LLM e não são conferidas (a RN-302 só confere o
   trecho); elas precisam aparecer no trecho da experiência? Opções: (a) o código escolhe (sem data
@@ -345,14 +345,14 @@ dela em 05.6, 05.7, 05.12, 05.13 e 05.15.
   mapeamento para cargo curado e área, e datas que não aparecem no trecho viram nulas; (b) o LLM
   escolhe e sugere tudo, e a confirmação da pessoa (já exigida pela RN-310) basta. Tarefas
   bloqueadas: 05.11 (só a escolha da experiência e a conferência das datas).
-- **Q-05-4** (CLAUDE.md "Stack", ADR 0001; decisão do autor, não ambiguidade de RN): qual provedor
+- **Q-05-4** (respondida no #6: Anthropic, SDK oficial, com ADR novo) (CLAUDE.md "Stack", ADR 0001; decisão do autor, não ambiguidade de RN): qual provedor
   de LLM e qual biblioteca cliente? A stack diz "provedores por API, atrás das portas; provedor e
   modelo em variáveis de ambiente", sem nomear provedor, biblioteca ou preço, e o plano não pode
   inventar. Opções: (a) o autor escolhe o provedor e o SDK oficial dele (ADR novo e `uv add`);
   (b) cliente HTTP genérico, sem SDK (exige escolher a biblioteca HTTP, também fora da stack; a
   etapa 7 tem a mesma necessidade para a busca, Q-07-11). Junto: os preços por token para a métrica
   de custo da RN-904, em variáveis de ambiente. Tarefas bloqueadas: 05.5 e 05.15.
-- **Q-05-5** (RN-306, RN-501; CLAUDE.md "Convenções"): qual é o caminho seguro quando o LLM falha
+- **Q-05-5** (respondida no #6: opção (c)) (RN-306, RN-501; CLAUDE.md "Convenções"): qual é o caminho seguro quando o LLM falha
   duas vezes na extração ou na avaliação? O CLAUDE.md diz "segue o caminho seguro da RN (nada é
   atribuído)", mas nenhuma das duas RN define esse caminho. Na avaliação, "nada atribuído" é nível
   0 em todas as competências: todas viram lacuna, a entrevista pergunta tudo e o mapa mostra 0 onde
@@ -360,7 +360,7 @@ dela em 05.6, 05.7, 05.12, 05.13 e 05.15.
   com mensagem de erro, sem calcular lacunas, e a pessoa tenta de novo; (c) na extração, perfil
   vazio e a pessoa acrescenta por exemplos (RN-309); na avaliação, (b). Tarefas bloqueadas: 05.7 e
   05.13 (só o ramo de falha dupla).
-- **Q-05-6** (RN-905, RN-904, RN-814): como fica a avaliação no CI quando ela passa a chamar o
+- **Q-05-6** (respondida no #6: opção (b)) (RN-905, RN-904, RN-814): como fica a avaliação no CI quando ela passa a chamar o
   provedor real? Hoje são ~10 casos × (2 chamadas + até 2 por pergunta, com `TETO_PERGUNTAS` 15) por
   PR que toca domínio, LLM, casos de uso, avaliação ou matrizes; PRs sem acesso ao segredo
   (Dependabot, forks) não conseguem medir; `TETO_CUSTO_MENSAL_USD` é "a definir" e vale para a

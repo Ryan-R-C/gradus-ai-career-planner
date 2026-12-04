@@ -337,7 +337,7 @@ em paralelo.
 
 > Respostas do autor na issue #5 (uma issue `duvida-rn` por etapa, com estas questões em checklist).
 
-- **Q-04-1** (RN-204, RN-904): só o nome da pessoa ou todo nome de pessoa? A tabela diz "Nome da
+- **Q-04-1** (respondida no #5: opção (b)) (RN-204, RN-904): só o nome da pessoa ou todo nome de pessoa? A tabela diz "Nome da
   pessoa", mas currículos trazem nomes de terceiros (referências com contato, gestores,
   orientador) e instituições com nome de pessoa (ex.: "Escola Estadual Fulano de Tal"), que pela
   RN-204 ficam. Opções: (a) trocar só o nome da pessoa dona do currículo; terceiros e instituições
@@ -346,7 +346,7 @@ em paralelo.
   (c) trocar nome de pessoa fora de nome de organização ou instituição (depende do reconhecimento
   de organização, que é frágil). E: nome de terceiro conta na métrica "dados pessoais que chegaram
   ao LLM"? Tarefas bloqueadas: 04.12 (só terceiros) e 04.15 (só a contagem de terceiros).
-- **Q-04-2** (RN-204): até onde vai "em qualquer lugar do texto"? Casos concretos: sobrenome que é
+- **Q-04-2** (respondida no #5: opção (c)) (RN-204): até onde vai "em qualquer lugar do texto"? Casos concretos: sobrenome que é
   também cidade ou empresa (sobrenome "Santos" e a cidade de Santos, que pela RN-204 fica);
   primeiro nome que é cidade ("Vitória"); partes que são palavras comuns ("Rosa", "Paz");
   iniciais ("F. de Tal"); handle sem link ("@fulanodetal"); nome colado. Opções: (a) trocar toda
@@ -355,23 +355,23 @@ em paralelo.
   de entidades marcar pessoa; (c) a opção (b) mais handles e formas coladas derivadas do nome. E a
   métrica conta parte isolada do nome como vazamento? Tarefas bloqueadas: 04.12 (partes isoladas,
   homônimos, iniciais e handles) e 04.15 (contagem de partes isoladas).
-- **Q-04-3** (RN-207, RN-803): como reconhecer o nome da pessoa em mensagens quando o currículo
+- **Q-04-3** (respondida no #5: opções (a) e (c)) (RN-207, RN-803): como reconhecer o nome da pessoa em mensagens quando o currículo
   não está mais na sessão (entrevista retomada depois, check-in)? O anonimizador aprende o nome no
   currículo, e o mapa de marcadores não pode ser guardado. Opções: (a) fora da sessão do
   currículo, só o reconhecimento de entidades (primeiro nome sozinho pode escapar); (b) guardar na
   conta uma forma não reversível das partes do nome (ex.: hash com sal) para reconhecê-las, o que
   exige mudar a RN-803; (c) aviso para a pessoa não escrever o próprio nome, mais a métrica.
   Tarefas bloqueadas: nenhuma nas etapas 4 a 6 (tudo acontece numa sessão); afeta as etapas 8 e 12.
-- **Q-04-4** (RN-202): como contar páginas de DOCX e de texto colado? DOCX não tem paginação
+- **Q-04-4** (respondida no #5: opção (a)) (RN-202): como contar páginas de DOCX e de texto colado? DOCX não tem paginação
   confiável sem renderizar, e texto colado não tem página. Opções: (a) limite de páginas só para
   PDF; DOCX e texto só pelo limite de caracteres; (b) estimar páginas pelos caracteres; (c) usar o
   número de páginas gravado nos metadados do DOCX (pode faltar ou estar desatualizado). Tarefas
   bloqueadas: 04.4 (só a checagem de páginas de DOCX e texto).
-- **Q-04-5** (RN-201): o que é "PDF sem texto extraível"? Opções: (a) nenhum caractere visível no
+- **Q-04-5** (respondida no #5: opção (b)) (RN-201): o que é "PDF sem texto extraível"? Opções: (a) nenhum caractere visível no
   documento; (b) menos que N caracteres por página (parâmetro novo na seção 13); (c) qualquer
   página sem texto já recusa (escaneamento parcial). Tarefas bloqueadas: 04.5 (só o limiar; PDF sem
   nenhum caractere é recusado em qualquer leitura).
-- **Q-04-6** (RN-204, RN-209): estado civil, filhos, nacionalidade, gênero, deficiência e
+- **Q-04-6** (respondida no #5: opção (b)) (RN-204, RN-209): estado civil, filhos, nacionalidade, gênero, deficiência e
   religião aparecem com frequência no cabeçalho de currículos (ex.: "brasileira, casada, 2
   filhos"), não estão na tabela da RN-204 e chegariam ao LLM. A RN-209 proíbe perguntar ou inferir
   esses dados, mas não diz se o texto deve chegar ao LLM. Opções: (a) a tabela é fechada: ficam no
