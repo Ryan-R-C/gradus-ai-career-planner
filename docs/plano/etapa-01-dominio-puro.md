@@ -240,7 +240,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Implementação: em `objetivo.py`, `derivar_tipo_transicao(cargo_atual, matriz_alvo) -> TipoTransicao`.
   - Pronto quando: `uv run pytest tests/dominio/test_objetivo.py -k rn104 -q` passa.
 
-- [ ] **01.13 Lacunas, prioridade, ordem e pontos fortes** · RN-503, RN-504, RN-505, RN-506, RN-410, RN-502 · Tamanho M · Depende de: 01.4
+- [x] **01.13 Lacunas, prioridade, ordem e pontos fortes** · RN-503, RN-504, RN-505, RN-506, RN-410, RN-502 · Tamanho M · Depende de: 01.4
   - Teste primeiro: `test_rn503_e_lacuna_quando_esperado_maior_que_atual`;
     `test_rn503_atual_igual_ou_acima_do_esperado_nao_e_lacuna`;
     `test_rn503_competencia_sem_avaliacao_conta_como_nivel_0`;
@@ -254,7 +254,8 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn502_propriedade_lacunas_nao_dependem_da_ordem_das_avaliacoes`.
   - Implementação: `dominio/lacunas.py` com `calcular_lacunas(matriz, degrau_id, avaliacoes) ->
     MapaLacunas(matriz_id, matriz_versao, degrau_id, lacunas)`, `ordenar_lacunas(lacunas, matriz)`
-    e `pontos_fortes(matriz, degrau_id, avaliacoes) -> frozenset[str]`.
+    e `pontos_fortes(matriz, mapa, avaliacoes) -> frozenset[str]` (recebe o mapa, e não o
+    `degrau_id`, para excluir as lacunas INFORMACAO pela Q-01-5 (A); ver "Decisões técnicas").
   - Pronto quando: `uv run pytest tests/dominio/test_lacunas.py -q` passa.
 
 - [ ] **01.14 Próxima pergunta e fim da entrevista por teto, pedido ou falta de lacunas** · RN-507, RN-508, RN-511 · Tamanho P · Depende de: 01.2, 01.13
@@ -419,6 +420,14 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   especificação, invariantes locais em `__post_init__`. Entram só as entidades que as regras desta
   etapa usam; as outras entram com as suas etapas. A seção 4 não dá `matriz_id` à `Lacuna`; a
   RN-410 é atendida por um contêiner `MapaLacunas` com `matriz_id`, `matriz_versao` e `degrau_id`.
+- **Lacunas e pontos fortes (01.13).** `pontos_fortes` recebe o `MapaLacunas`: o degrau é o do
+  mapa, o mapa precisa ser da mesma matriz e versão (RN-410), e competência que está no mapa não
+  é ponto forte, porque pela Q-01-5 (A) a lacuna INFORMACAO continua lacuna. Avaliação repetida
+  da mesma competência é recusada (o adaptador da etapa 5 trata repetição na saída do LLM como
+  schema inválido), e competência sem avaliação fica no nível 0 (RN-301). Para as próximas
+  tarefas: a 01.16 recebe a matriz e confere `matriz_id` e `matriz_versao` do mapa antes de
+  reordenar; e um recálculo do mapa com avaliações novas (RN-514, check-in) precisa preservar as
+  lacunas INFORMACAO, que `calcular_lacunas` sozinho não recria.
 - **Integridade da matriz (01.4).** Além dos IDs únicos, a `Matriz` recusa: chave de
   `Degrau.nivel_esperado` que não é competência da matriz (a completude de cada degrau é da
   RN-403, etapa 2); indicador com ID `GEN_1` a `GEN_4`, reservados pela seção 2.1; e `ordem` de
