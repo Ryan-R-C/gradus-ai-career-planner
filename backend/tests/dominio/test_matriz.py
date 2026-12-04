@@ -134,6 +134,18 @@ def test_rn403_curada_sem_referencia_esco_ou_sem_cbo_e_erro(
     assert _validar(_rascunho(matriz)) == ()
 
 
+def test_rn403_curada_sem_degrau_e_erro() -> None:
+    """Q-02-6 (#3), opção (A): todo cargo curado tem ao menos um degrau (RN-102, RN-401)."""
+    matriz = dataclasses.replace(fabricas.matriz_curada_completa(), degraus=())
+    assert _validar(matriz) == (_erro(E.DEGRAU_AUSENTE, "degraus"),)
+    assert _validar(_rascunho(matriz)) == ()
+
+
+def test_rn403_curada_com_um_degrau_so_e_valida() -> None:
+    matriz = fabricas.matriz_curada_completa()
+    assert _validar(dataclasses.replace(matriz, degraus=matriz.degraus[:1])) == ()
+
+
 def test_rn403_curada_sem_tipo_de_prova_e_erro() -> None:
     matriz = dataclasses.replace(fabricas.matriz_curada_completa(), tipos_prova=())
     assert _validar(matriz) == (_erro(E.TIPO_PROVA_AUSENTE, "tipos_prova"),)
@@ -326,15 +338,10 @@ def test_rn404_todos_os_erros_sao_listados_de_uma_vez() -> None:
     sem_4 = dataclasses.replace(
         fabricas.competencia("A", niveis=(1, 2, 3)), referencia_esco="esco-ficticio:nao-existe"
     )
-    primeiro = matriz.degraus[0]
-    incompleto = dataclasses.replace(
-        primeiro,
-        nivel_esperado={c: n for c, n in primeiro.nivel_esperado.items() if c != "COMP-FIC-G"},
-    )
     matriz = dataclasses.replace(
         matriz,
         competencias=(sem_4, *matriz.competencias[1:]),
-        degraus=(incompleto, matriz.degraus[1]),
+        degraus=(),
         referencias=(CBO,),
         tipos_prova=(),
         curadoria=None,
@@ -342,8 +349,8 @@ def test_rn404_todos_os_erros_sao_listados_de_uma_vez() -> None:
     assert _validar(matriz) == (
         _erro(E.INDICADOR_AUSENTE, "competencias", "COMP-FIC-A", "indicadores", "4"),
         _erro(E.CODIGO_INEXISTENTE, "competencias", "COMP-FIC-A", "referencia_esco"),
-        _erro(E.NIVEL_ESPERADO_AUSENTE, "degraus", "DEG-FIC-1", "nivel_esperado", "COMP-FIC-G"),
         _erro(E.NUMERO_DE_COMPETENCIAS, "competencias"),
+        _erro(E.DEGRAU_AUSENTE, "degraus"),
         _erro(E.CURADORIA_AUSENTE, "curadoria"),
         _erro(E.REFERENCIA_ESCO_AUSENTE, "referencias"),
         _erro(E.TIPO_PROVA_AUSENTE, "tipos_prova"),

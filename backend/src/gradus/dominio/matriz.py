@@ -40,6 +40,7 @@ class CodigoErroMatriz(StrEnum):
     NIVEL_ESPERADO_AUSENTE = "NIVEL_ESPERADO_AUSENTE"
     CODIGO_INEXISTENTE = "CODIGO_INEXISTENTE"
     NUMERO_DE_COMPETENCIAS = "NUMERO_DE_COMPETENCIAS"
+    DEGRAU_AUSENTE = "DEGRAU_AUSENTE"
     CURADORIA_AUSENTE = "CURADORIA_AUSENTE"
     CURADORIA_SEM_FONTES = "CURADORIA_SEM_FONTES"
     REFERENCIA_ESCO_AUSENTE = "REFERENCIA_ESCO_AUSENTE"
@@ -138,6 +139,8 @@ def _regras_da_curada(
 
     if not min_competencias <= len(matriz.competencias) <= max_competencias:
         erro(CodigoErroMatriz.NUMERO_DE_COMPETENCIAS, "competencias")
+    if not matriz.degraus:
+        erro(CodigoErroMatriz.DEGRAU_AUSENTE, "degraus")
     if matriz.curadoria is None:
         erro(CodigoErroMatriz.CURADORIA_AUSENTE, "curadoria")
     elif not matriz.curadoria.fontes:
@@ -166,9 +169,9 @@ def validar_matriz(
     competência em todo degrau e códigos ESCO e CBO existentes na cópia local: as referências
     da matriz como ocupação e a `referencia_esco` de cada competência como habilidade ESCO.
 
-    Só da curada: de `min_competencias` a `max_competencias` competências, bloco de curadoria
-    com fontes, ao menos uma referência ESCO e uma CBO e ao menos um tipo de prova. A lista de
-    requisitos formais pode ser vazia.
+    Só da curada: de `min_competencias` a `max_competencias` competências, ao menos um degrau
+    (Q-02-6, #3), bloco de curadoria com fontes, ao menos uma referência ESCO e uma CBO e ao
+    menos um tipo de prova. A lista de requisitos formais pode ser vazia.
 
     Ordem: competências na ordem da matriz, depois degraus, depois referências, depois as
     regras da curada. Lista vazia é matriz válida.

@@ -78,8 +78,8 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     continuar puro. `ErroMatriz` tem um código (enum) e o caminho do campo, sem texto livre.
     Regras comuns a CURADA e RASCUNHO: textos em pt e en, indicador em cada nível de 1 a 4, nível
     esperado de toda competência em todo degrau, IDs conhecidos, versão, códigos ESCO e CBO
-    existentes. Só CURADA: número de competências entre MIN e MAX, bloco `curadoria`, ao menos uma
-    referência ESCO e uma CBO, ao menos um tipo de prova. Regras próprias do rascunho (RN-406,
+    existentes. Só CURADA: número de competências entre MIN e MAX, ao menos um degrau (Q-02-6),
+    bloco `curadoria`, ao menos uma referência ESCO e uma CBO, ao menos um tipo de prova. Regras próprias do rascunho (RN-406,
     RN-407, requisitos vazios da RN-408) ficam para a etapa 11. `config.py` ganha
     `MIN_COMPETENCIAS_MATRIZ` (8) e `MAX_COMPETENCIAS_MATRIZ` (15).
   - Pronto quando: `uv run pytest tests/dominio/test_matriz.py tests/test_config.py -q` passa e
@@ -356,10 +356,12 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   o PR seria aberto como rascunho); (B) o agente preenche com o responsável por `/dados/` no
   CODEOWNERS e a data do PR, e o merge confirma; (C) campo novo `revisada_por`. Tarefas
   bloqueadas: 02.11 (só o bloco `curadoria`).
-- **Q-02-6** (RN-403, RN-102, RN-401): uma matriz curada pode ter zero degraus? A RN-403 só
+- **Q-02-6** (respondida no #3: opção (A)) (RN-403, RN-102, RN-401): uma matriz curada pode ter
+  zero degraus? A RN-403 só
   diz "para cada degrau, o nível esperado de cada competência" e não exige degrau. Mas a RN-102
   dá a todo cargo curado ao menos um degrau ("Único" inclusive), e a RN-401 torna o degrau-alvo
   obrigatório. Opções: (A) a validação da curada exige ao menos um degrau, com um código de erro
   novo; (B) fica como está: zero degraus é válido, e cada matriz curada terá degraus pela curadoria.
-  Hoje `validar_matriz` (02.1) segue (B), a leitura literal, e nenhum teste fixa esse caso.
+  Desde a resposta no #3, `validar_matriz` segue (A), com os testes `test_rn403_curada_sem_degrau_e_erro`
+  e `test_rn403_curada_com_um_degrau_so_e_valida`.
   Tarefas bloqueadas: nenhuma.
