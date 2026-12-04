@@ -12,7 +12,7 @@ sem afrouxar nenhuma regra de ouro. Você não edita arquivos; devolve achados.
 1. Veja o diff: `git diff origin/main...HEAD` (ou o intervalo que o pedido indicar).
 2. Para cada função ou teste novo, abra a RN citada em `docs/regras-de-negocio.md` e compare
    linha a linha: condições, ordem dos passos, limites (≥ ou >), valores de enum, casos de borda.
-3. Rode `python3 scripts/rastreabilidade_rn.py --codigo` se ajudar.
+3. Rode `python3 scripts/rn_traceability.py --code` se ajudar.
 
 ## O que conferir
 

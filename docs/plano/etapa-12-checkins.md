@@ -44,7 +44,7 @@ e-mail só com o link para entrar.
 - Etapa 6: perguntas e classificação da etapa 3, reaproveitadas pela RN-705; RN-514.
 - Etapa 7: geração do plano, alocação (RN-610), revisão pela pessoa (RN-612), filtro da RN-808.
 - Etapa 8: conta persistida (os campos `intervalo_checkin_semanas` e `lembrete_email` entram na
-  12.10, não na etapa 8); porta `EnvioEmail` e adaptador;
+  12.10, não na etapa 8); porta `EmailSender` e adaptador;
   link mágico; o mecanismo de tarefa periódica da RN-805 (aviso e exclusão por inatividade), se a
   etapa 8 já o tiver definido.
 - Etapa 9: frontend, i18n e checagem de acessibilidade.
@@ -52,11 +52,11 @@ e-mail só com o link para entrar.
 
 ## Entregáveis
 
-- `backend/src/gradus/dominio/checkin.py` (novo): data sugerida, status, mudanças do check-in,
+- `backend/src/gradus/domain/checkin.py` (novo): data sugerida, status, mudanças do check-in,
   decisão de nova versão.
-- `backend/src/gradus/casos_de_uso/fazer_checkin.py`; `backend/src/gradus/casos_de_uso/enviar_lembretes.py` (novo).
-- `backend/src/gradus/adaptadores/persistencia/`: tabelas de check-in e histórico, migração Alembic.
-- `backend/src/gradus/adaptadores/email/`: modelo do lembrete em pt-BR e en.
+- `backend/src/gradus/use_cases/do_checkin.py`; `backend/src/gradus/use_cases/enviar_lembretes.py` (novo).
+- `backend/src/gradus/adapters/persistence/`: tabelas de check-in e histórico, migração Alembic.
+- `backend/src/gradus/adapters/email/`: modelo do lembrete em pt-BR e en.
 - `backend/src/gradus/api/`: rotas de check-in, histórico e preferências; comando de disparo dos lembretes.
 - `backend/src/gradus/config.py`: `INTERVALOS_CHECKIN_SEMANAS`, `INTERVALO_CHECKIN_PADRAO`, `TETO_PERGUNTAS_CHECKIN`.
 - `dados/termos_proibidos.yaml`: seção de termos de culpa e urgência (pt e en).
@@ -73,7 +73,7 @@ Cada tarefa vira um branch `etapa-12/<slug>` e um PR. Ordem de execução de cim
     `test_rn701_data_sugerida_e_base_mais_intervalo` (Hypothesis: para qualquer data-base e intervalo
     permitido, a diferença é exatamente o intervalo em semanas);
     `test_rn701_checkin_antes_da_data_sugerida_e_aceito`.
-  - Implementação: `dominio/checkin.py`: `validar_intervalo(intervalo, permitidos)` e
+  - Implementação: `domain/checkin.py`: `validar_intervalo(intervalo, permitidos)` e
     `data_sugerida(base, intervalo_semanas)`; parâmetros em `config.py`.
   - Bloqueio: Q-12-1 (só qual data é a base, escolhida no caso de uso).
   - Pronto quando: `uv run pytest -k rn701` passa; `uv run mypy src` passa.
@@ -85,8 +85,8 @@ Cada tarefa vira um branch `etapa-12/<slug>` e um PR. Ordem de execução de cim
     `test_rn704_nivel_sobe_so_com_evidencia_aceita_pelas_rn302_a_rn305`;
     `test_rn707_atraso_do_checkin_nao_muda_niveis_lacunas_nem_itens` (Hypothesis sobre a data do
     check-in depois da data sugerida; horizonte e semanas ficam de fora até a Q-12-4).
-  - Implementação: `dominio/checkin.py`: `aplicar_status(...)` e `aplicar_evidencia_nova(...)`, que
-    delega a `dominio/evidencia.py`.
+  - Implementação: `domain/checkin.py`: `aplicar_status(...)` e `aplicar_evidencia_nova(...)`, que
+    delega a `domain/evidence.py`.
   - Pronto quando: os testes passam.
 
 - [ ] **12.3 Quando o check-in gera nova versão** · RN-706 · Tamanho P · Depende de: 12.2
@@ -95,7 +95,7 @@ Cada tarefa vira um branch `etapa-12/<slug>` e um PR. Ordem de execução de cim
     `test_rn706_mudanca_de_nivel_gera_nova_versao_do_perfil_e_do_plano`;
     `test_rn706_mudanca_de_matriz_gera_nova_versao`;
     `test_rn706_mudanca_so_de_status_e_a_versao_do_perfil`.
-  - Implementação: `dominio/checkin.py`: `mudancas_do_checkin(...)` e `versoes_a_gerar(mudancas)`.
+  - Implementação: `domain/checkin.py`: `mudancas_do_checkin(...)` e `versoes_a_gerar(mudancas)`.
   - Bloqueio: Q-12-3 (só `test_rn706_mudanca_so_de_status_e_a_versao_do_perfil`).
   - Pronto quando: os testes passam.
 
@@ -106,7 +106,7 @@ Cada tarefa vira um branch `etapa-12/<slug>` e um PR. Ordem de execução de cim
     `test_rn307_link_de_prova_publica_no_checkin_nao_sobe_nivel`;
     `test_rn704_pedido_de_exemplo_so_para_item_feito_de_prova_ou_estudo`;
     `test_rn814_checkin_pausa_com_teto_de_custo_e_nao_conta_como_analise`.
-  - Implementação: `casos_de_uso/fazer_checkin.py` com portas falsas; sessão em CHECKIN até CONCLUIDA;
+  - Implementação: `use_cases/do_checkin.py` com portas falsas; sessão em CHECKIN até CONCLUIDA;
     link confirmado pela pessoa vira prova pública só como reforço.
   - Bloqueio: Q-12-6 (só a reclassificação da lacuna e o AJUSTE_CURRICULO a partir de evidência nova).
   - Pronto quando: os testes passam; revisão do `guardiao-privacidade` sem achados.
@@ -115,7 +115,7 @@ Cada tarefa vira um branch `etapa-12/<slug>` e um PR. Ordem de execução de cim
   - Teste primeiro: `test_rn705_checkin_pergunta_no_maximo_teto_perguntas_checkin` (Hypothesis sobre
     as respostas); `test_rn705_so_pergunta_lacunas_pendente_ou_nao_classificada`;
     `test_rn705_aprofundamento_conta_no_teto`; `test_rn705_pessoa_pode_pular_ou_encerrar`.
-  - Implementação: reaproveitar `dominio/entrevista.py` com teto e conjunto de lacunas elegíveis como
+  - Implementação: reaproveitar `domain/interview.py` com teto e conjunto de lacunas elegíveis como
     parâmetros.
   - Bloqueio: Q-12-5 (ordem entre PENDENTE e NAO_CLASSIFICADA e aprofundamentos já usados).
   - Pronto quando: os testes passam.
@@ -125,7 +125,7 @@ Cada tarefa vira um branch `etapa-12/<slug>` e um PR. Ordem de execução de cim
     `test_rn706_versao_anterior_continua_consultavel`;
     `test_rn610_5_nova_versao_nunca_passa_do_total_disponivel` (Hypothesis);
     `test_rn502_mesmo_checkin_gera_a_mesma_versao`; `test_rn603_horizonte_da_nova_versao`.
-  - Implementação: montagem da nova versão em `dominio/plano.py` e `casos_de_uso/fazer_checkin.py`; o
+  - Implementação: montagem da nova versão em `domain/plan.py` e `use_cases/do_checkin.py`; o
     LLM só redige o texto de itens novos, como na etapa 7.
   - Bloqueio: Q-12-3 (o que passa de uma versão para a outra) e Q-12-4 (horizonte e semanas).
   - Pronto quando: os testes passam.
@@ -165,8 +165,8 @@ Cada tarefa vira um branch `etapa-12/<slug>` e um PR. Ordem de execução de cim
     perfil nem plano); `test_rn702_email_traz_so_o_link_para_entrar`;
     `test_rn702_envio_e_idempotente_no_mesmo_ciclo`;
     `test_rn707_texto_do_lembrete_sem_termos_de_culpa_ou_urgencia`; `test_rn804_log_do_lembrete_sem_email`.
-  - Implementação: `casos_de_uso/enviar_lembretes.py` (portas `Relogio`, `RepositorioContas` e
-    `EnvioEmail`); modelo do e-mail em `adaptadores/email/`, montado só com idioma e link; registro do
+  - Implementação: `use_cases/enviar_lembretes.py` (portas `Clock`, `AccountRepository` e
+    `EmailSender`); modelo do e-mail em `adapters/email/`, montado só com idioma e link; registro do
     último ciclo lembrado para não repetir.
   - Bloqueio: Q-12-1 (quando e quantas vezes enviar) e Q-12-2 (qual link e se há link de descadastro).
   - Pronto quando: os testes passam; revisão do `guardiao-privacidade` sem achados.
@@ -197,8 +197,8 @@ Cada tarefa vira um branch `etapa-12/<slug>` e um PR. Ordem de execução de cim
 
 ## Decisões técnicas
 
-- **Módulo novo `dominio/checkin.py`** para data sugerida, status e decisão de nova versão; a
-  entrevista do check-in reaproveita `dominio/entrevista.py` com parâmetros.
+- **Módulo novo `domain/checkin.py`** para data sugerida, status e decisão de nova versão; a
+  entrevista do check-in reaproveita `domain/interview.py` com parâmetros.
 - **E-mail montado só com idioma e link.** A função não recebe perfil, plano nem nome: a garantia da
   RN-702 é estrutural, e o teste de propriedade confere.
 - **Idempotência do lembrete** por um registro do último ciclo lembrado na conta. É um campo a mais

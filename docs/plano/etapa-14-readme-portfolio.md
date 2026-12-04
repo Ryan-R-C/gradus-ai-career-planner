@@ -33,16 +33,16 @@ sai sem a nota do juiz e diz que ele ainda não foi validado.
 - Etapa 13: linha de base (13.3), juiz validado ou marcado como não validado (13.10), workflow da
   rodada completa (13.11).
 - Etapas 10 e 11: conjunto completo de casos.
-- Etapa 6: formato do relatório em `backend/avaliacao/relatorios/`.
+- Etapa 6: formato do relatório em `backend/evaluation/reports/`.
 - Etapa 7: `dados/termos_proibidos.yaml`.
 
 ## Entregáveis
 
-- `backend/avaliacao/relatorios/<data>.json`, ao lado do `<data>.md`, com todas as métricas, a
+- `backend/evaluation/reports/<data>.json`, ao lado do `<data>.md`, com todas as métricas, a
   composição, as versões e a situação do juiz.
-- `scripts/numeros_readme.py` (só biblioteca padrão, como `rastreabilidade_rn.py`), com os modos
+- `scripts/numeros_readme.py` (só biblioteca padrão, como `rn_traceability.py`), com os modos
   `--relatorio <arquivo>` e `--verificar`.
-- Relatório de referência commitado em `backend/avaliacao/relatorios/`.
+- Relatório de referência commitado em `backend/evaluation/reports/`.
 - `README.md` (e `README.en.md`, se o autor confirmar; ver "Decisões técnicas").
 - `.github/workflows/ci.yml`: passo que roda `python3 scripts/numeros_readme.py --verificar`.
 
@@ -55,9 +55,9 @@ Cada tarefa vira um branch `etapa-14/<slug>` e um PR. Ordem de execução de cim
     quando houver, para a linha de base); `test_rn908_relatorio_json_tem_data_e_versoes`;
     `test_rn907_relatorio_json_marca_se_o_juiz_foi_validado`;
     `test_rn902_relatorio_json_tem_a_composicao_do_conjunto`.
-  - Implementação: `avaliacao/rodar.py` grava o JSON ao lado do Markdown, a partir dos mesmos dados
+  - Implementação: `evaluation/run.py` grava o JSON ao lado do Markdown, a partir dos mesmos dados
     (se a etapa 6 já grava JSON, a tarefa só acrescenta os campos que faltam e os testes).
-  - Pronto quando: `uv run python -m avaliacao.rodar --linha-de-base` grava `<data>.md` e `<data>.json`
+  - Pronto quando: `uv run python -m evaluation.run --baseline` grava `<data>.md` e `<data>.json`
     com os mesmos números; os testes passam.
 
 - [ ] **14.2 Gerador do bloco de números do README** · RN-904, RN-906, RN-907, RN-908 · Tamanho M · Depende de: 14.1
@@ -77,9 +77,9 @@ Cada tarefa vira um branch `etapa-14/<slug>` e um PR. Ordem de execução de cim
 - [ ] **14.3 Rodada de referência** · RN-906, RN-907, RN-908, RN-905 · Tamanho P · Depende de: 14.1, 13.11 · O autor autoriza o custo antes da execução
   - Teste primeiro: `test_rn908_relatorio_de_referencia_tem_versoes_completas` (roda sobre o arquivo
     commitado: todas as versões da RN-908 presentes e nenhuma métrica de meta 0 acima de 0).
-  - Implementação: rodar `avaliacao.rodar --linha-de-base` (pelo workflow da 13.11 ou localmente,
+  - Implementação: rodar `evaluation.run --baseline` (pelo workflow da 13.11 ou localmente,
     com chave de LLM no ambiente) sobre o conjunto completo e commitar o `.md` e o `.json` em
-    `backend/avaliacao/relatorios/`. Se a chave não estiver disponível, a tarefa para e pede ao autor.
+    `backend/evaluation/reports/`. Se a chave não estiver disponível, a tarefa para e pede ao autor.
   - Pronto quando: o relatório de referência está commitado e o teste passa.
 
 - [ ] **14.4 Texto do README de portfólio** · RN-901, RN-902, RN-906, RN-907, RN-101, RN-808 · Tamanho M · Depende de: 14.2, 14.3
@@ -106,7 +106,7 @@ Cada tarefa vira um branch `etapa-14/<slug>` e um PR. Ordem de execução de cim
 
 - **Números só por script.** O bloco do README cita o arquivo do relatório que o gerou; esse caminho
   é o "pino" da rodada de referência, e trocar de rodada é um PR que regenera o bloco.
-- **Relatório de referência versionado** em `backend/avaliacao/relatorios/`, para o número do README
+- **Relatório de referência versionado** em `backend/evaluation/reports/`, para o número do README
   ser reproduzível e auditável.
 - **README conta como relatório para a RN-907:** com o juiz não validado, não aparece nota, só a frase
   de que ele ainda não foi validado.

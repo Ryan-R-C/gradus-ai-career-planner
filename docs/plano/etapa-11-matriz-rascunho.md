@@ -46,30 +46,30 @@ matriz curada, usam só a matriz do alvo e têm casos de teste próprios no conj
 
 - Etapa 10: busca nas cópias locais (10.1, de que dependem 11.1 a 11.7); as seis matrizes curadas
   (10.15), para os casos de mudança de área (11.13).
-- Etapa 2: validador de matriz, porta `Referencias` e cópias locais. A ESCO precisa trazer habilidades
-  e a ligação ocupação–habilidade; se não trouxer, a 11.3 estende `baixar_referencias.py` (RN-405).
+- Etapa 2: validador de matriz, porta `References` e cópias locais. A ESCO precisa trazer habilidades
+  e a ligação ocupação–habilidade; se não trouxer, a 11.3 estende `download_references.py` (RN-405).
 - Etapa 4: anonimizador.
 - Etapa 5: adaptador de LLM com schema, nova tentativa e versão de prompt.
 - Etapa 5: avaliação contra a matriz (RN-501, tarefa 05.13).
 - Etapa 6: máquina de estados na etapa OBJETIVO, RN-514 dentro da mesma matriz (06.6),
-  `avaliacao.rodar` completo.
+  `evaluation.run` completo.
 - Etapa 7: template do plano, RN-605, exportação (RN-613), filtro de termos proibidos (RN-808).
 - Etapa 8: persistência por conta, exclusão, "baixar meus dados" e limites da demo.
 - Etapa 9: telas de objetivo, lacunas, entrevista, plano e exportação; i18n; checagem de acessibilidade.
 
 ## Entregáveis
 
-- `backend/src/gradus/casos_de_uso/definir_objetivo.py`: sugestão e confirmação de ocupação.
-- `backend/src/gradus/casos_de_uso/gerar_matriz_rascunho.py` e `editar_matriz_rascunho.py` (novos).
-- `backend/src/gradus/dominio/matriz.py`: regras do rascunho (RN-406, RN-407, RN-408).
-- `backend/src/gradus/adaptadores/llm/prompts/`: `reordenar_ocupacoes`, `matriz_rascunho` e
+- `backend/src/gradus/use_cases/set_goal.py`: sugestão e confirmação de ocupação.
+- `backend/src/gradus/use_cases/gerar_matriz_rascunho.py` e `editar_matriz_rascunho.py` (novos).
+- `backend/src/gradus/domain/matrix.py`: regras do rascunho (RN-406, RN-407, RN-408).
+- `backend/src/gradus/adapters/llm/prompts/`: `reordenar_ocupacoes`, `matriz_rascunho` e
   `indicadores_competencia_adicionada`, versionados.
-- `backend/src/gradus/adaptadores/persistencia/`: tabela do rascunho por conta e migração Alembic.
+- `backend/src/gradus/adapters/persistence/`: tabela do rascunho por conta e migração Alembic.
 - `backend/src/gradus/config.py`: `MAX_OCUPACOES_SUGERIDAS`, `MAX_TENTATIVAS_RASCUNHO`,
   `MIN_CASOS_MUDANCA_AREA`, `MIN_CASOS_RASCUNHO` (os que ainda não existirem).
 - `dados/tipos_prova_padrao.yaml`.
 - `frontend/src/`: telas de cargo em texto livre e de edição do rascunho; chaves em `pt-BR.json` e `en.json`.
-- `backend/avaliacao/dados/`: casos de mudança de área e de rascunho.
+- `backend/evaluation/data/`: casos de mudança de área e de rascunho.
 
 ## Tarefas
 
@@ -81,7 +81,7 @@ Cada tarefa vira um branch `etapa-11/<slug>` e um PR. Ordem de execução de cim
     (LLM falso que devolve código fora da lista, ou omite um: o código descarta a reordenação e mantém
     a ordem lexical); `test_rn207_cargo_digitado_passa_pelo_anonimizador_antes_do_llm`;
     `test_rn205_falha_do_anonimizador_nao_chama_llm_na_sugestao`.
-  - Implementação: `definir_objetivo.sugerir_ocupacoes(texto, idioma)`, com a busca da 10.1;
+  - Implementação: `set_goal.sugerir_ocupacoes(texto, idioma)`, com a busca da 10.1;
     `MAX_OCUPACOES_SUGERIDAS` em `config.py`; prompt `reordenar_ocupacoes` que recebe só o texto
     anonimizado e os resultados e devolve, por schema, a ordem dos códigos e uma explicação curta,
     filtrada pela RN-808.
@@ -92,7 +92,7 @@ Cada tarefa vira um branch `etapa-11/<slug>` e um PR. Ordem de execução de cim
     OBJETIVO); `test_rn402_ocupacao_fora_das_sugestoes_e_recusada`;
     `test_rn402_ocupacao_com_mesmas_referencias_usa_matriz_curada`;
     `test_rn103_ocupacao_sem_cargo_curado_segue_para_rascunho`.
-  - Implementação: `definir_objetivo.confirmar_ocupacao(codigo)`; as sugestões mostradas ficam no
+  - Implementação: `set_goal.confirmar_ocupacao(codigo)`; as sugestões mostradas ficam no
     estado da sessão; a resolução para matriz curada usa as `referencias` das matrizes de `dados/matrizes/`.
   - Bloqueio: Q-11-1 (só a regra de equivalência e o teste correspondente).
   - Pronto quando: os testes passam com portas falsas.
@@ -105,7 +105,7 @@ Cada tarefa vira um branch `etapa-11/<slug>` e um PR. Ordem de execução de cim
   - Implementação: prompt `matriz_rascunho` versionado; schema Pydantic da saída (competências com
     nome e descrição pt/en, importância, indicadores 1 a 4, `referencia_esco` ou marca transversal,
     degraus e nível esperado), sem campo de requisitos formais; temperatura 0. Se a cópia local não
-    tiver habilidades e ligação ocupação–habilidade, estender `backend/scripts/baixar_referencias.py`
+    tiver habilidades e ligação ocupação–habilidade, estender `backend/scripts/download_references.py`
     e rodá-lo (nunca editar `dados/referencias/` à mão).
   - Bloqueio: Q-11-2 (ocupação só da CBO), Q-11-6 (degraus do rascunho).
   - Pronto quando: os testes passam com LLM falso.
@@ -117,8 +117,8 @@ Cada tarefa vira um branch `etapa-11/<slug>` e um PR. Ordem de execução de cim
     `test_rn406_apos_ultima_falha_mostra_erro_e_sugere_cargo_curado`;
     `test_rn408_rascunho_sempre_sem_requisitos_formais`;
     `test_rn404_rascunho_valido_tem_fonte_rascunho_e_curadoria_vazia`.
-  - Implementação: `dominio/matriz.validar_rascunho(matriz, codigos_esco_existentes)`, pura (o caso de
-    uso passa o conjunto de códigos lido da porta `Referencias`); laço de tentativas em
+  - Implementação: `domain/matriz.validar_rascunho(matriz, codigos_esco_existentes)`, pura (o caso de
+    uso passa o conjunto de códigos lido da porta `References`); laço de tentativas em
     `gerar_matriz_rascunho`; o código monta `requisitos_formais = []`, `curadoria = None` e
     `fonte = RASCUNHO`. Descartes contados nas métricas, sem texto.
   - Bloqueio: Q-11-3 (marca de dimensão transversal e ligação com a ocupação), Q-11-4 (contagem das
@@ -138,7 +138,7 @@ Cada tarefa vira um branch `etapa-11/<slug>` e um PR. Ordem de execução de cim
     `test_rn407_nenhum_caminho_grava_rascunho_em_dados_matrizes` (teste de arquitetura: o adaptador de
     matrizes curadas não tem método de escrita); `test_rn410_plano_com_rascunho_registra_matriz_id_e_versao`;
     `test_rn805_excluir_conta_apaga_rascunhos`; `test_rn806_baixar_meus_dados_inclui_rascunhos`.
-  - Implementação: tabela do rascunho por conta e migração Alembic; `RepositorioMatrizes` devolve a
+  - Implementação: tabela do rascunho por conta e migração Alembic; `MatrixRepository` devolve a
     curada do YAML e o rascunho do banco, sempre filtrando pela conta.
   - Pronto quando: `uv run alembic upgrade head` aplica a migração; os testes passam.
 
@@ -149,7 +149,7 @@ Cada tarefa vira um branch `etapa-11/<slug>` e um PR. Ordem de execução de cim
     `test_rn407_remover_competencia_e_mudar_importancia_e_nivel_esperado`;
     `test_rn503_editar_nivel_esperado_recalcula_lacunas`;
     `test_rn407_edicao_respeita_limites_de_competencias`.
-  - Implementação: `casos_de_uso/editar_matriz_rascunho.py`; prompt `indicadores_competencia_adicionada`
+  - Implementação: `use_cases/editar_matriz_rascunho.py`; prompt `indicadores_competencia_adicionada`
     (recebe o nome e a descrição anonimizados); o código valida o schema e revalida o rascunho.
   - Bloqueio: Q-11-8 (limites após edição e versão do rascunho).
   - Pronto quando: os testes passam.
@@ -208,7 +208,7 @@ Cada tarefa vira um branch `etapa-11/<slug>` e um PR. Ordem de execução de cim
     indicador do alvo e um em que não sustenta; rótulo-ouro e persona como no protocolo da etapa 10;
     revisão do autor.
   - Bloqueio: Q-11-12 (só a contagem, se casos puderem valer em mais de uma categoria).
-  - Pronto quando: `uv run pytest -k rn902` passa; `uv run python -m avaliacao.rodar` sem meta 0
+  - Pronto quando: `uv run pytest -k rn902` passa; `uv run python -m evaluation.run` sem meta 0
     acima de 0; autor fez o merge.
 
 - [ ] **11.14 Casos com cargo-alvo sem matriz curada** · RN-901, RN-902, RN-903, RN-406 · Tamanho G (mesmo motivo da 11.13, com `MIN_CASOS_RASCUNHO`) · Depende de: 11.4, 11.6, etapa 3
@@ -223,9 +223,9 @@ Cada tarefa vira um branch `etapa-11/<slug>` e um PR. Ordem de execução de cim
   - Teste primeiro: `test_rn904_relatorio_separa_mudanca_de_area_e_rascunho`;
     `test_rn908_relatorio_registra_versao_do_prompt_do_rascunho`;
     `test_rn904_tentativas_e_falhas_do_rascunho_contadas_sem_texto`.
-  - Implementação: `avaliacao/rodar.py` inclui os casos novos em todas as métricas da RN-904, com
+  - Implementação: `evaluation/run.py` inclui os casos novos em todas as métricas da RN-904, com
     quebra por categoria; para rascunho, registra versão do prompt e código da ocupação.
-  - Pronto quando: `uv run python -m avaliacao.rodar` grava relatório com as categorias novas e nenhuma
+  - Pronto quando: `uv run python -m evaluation.run` grava relatório com as categorias novas e nenhuma
     métrica de meta 0 acima de 0.
 
 ## Decisões técnicas
@@ -238,9 +238,9 @@ Cada tarefa vira um branch `etapa-11/<slug>` e um PR. Ordem de execução de cim
 - **Identificador do rascunho** gerado pelo código (prefixo `RASCUNHO_` e UUID), nunca pelo LLM;
   versão inteira crescente, conforme a Q-11-8.
 - **Validação pura no domínio**, recebendo o conjunto de códigos ESCO existentes; o caso de uso faz a
-  leitura pela porta `Referencias`.
+  leitura pela porta `References`.
 - **Casos de uso novos** `gerar_matriz_rascunho` e `editar_matriz_rascunho`, chamados por
-  `definir_objetivo`.
+  `set_goal`.
 - **Toda resposta da API que carrega matriz informa a `fonte`**, para o frontend rotular sem lógica própria.
 
 ## Riscos

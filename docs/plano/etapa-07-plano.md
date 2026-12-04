@@ -5,8 +5,8 @@
 
 ## Objetivo
 
-Ao fim da etapa, o caso de uso `gerar_plano` transforma o resultado da entrevista (etapa 6) num
-`Plano` completo: requisitos formais, mapa de lacunas, pontos fortes, ajustes no currículo, provas,
+Ao fim da etapa, o caso de uso `generate_plan` transforma o resultado da entrevista (etapa 6) num
+`Plan` completo: requisitos formais, mapa de lacunas, pontos fortes, ajustes no currículo, provas,
 trilha de estudo com horas, "a confirmar", visão geral e aviso fixo. A estrutura, os itens, as horas
 e os links são decididos por código determinístico; o LLM só redige campos de texto, sob
 salvaguardas. Os recursos vêm só da busca na web, em domínios da lista mantida à mão, e são
@@ -18,7 +18,7 @@ conferidos antes de aparecer. Há revisão pela pessoa e exportação em Markdow
 | RN | O que esta etapa entrega | Completa? |
 | --- | --- | --- |
 | RN-105 | Textos gerados, consulta de busca e recursos no idioma da interface; trechos de evidência no idioma original | parcial (interface na etapa 9; Q-07-5, Q-07-8) |
-| RN-208 | `gerar_plano` descarta o texto anonimizado do currículo da `MemoriaSessao` | parcial (retenção entre requisições na etapa 8, Q-08-1) |
+| RN-208 | `generate_plan` descarta o texto anonimizado do currículo da `MemoriaSessao` | parcial (retenção entre requisições na etapa 8, Q-08-1) |
 | RN-210 | Prompts de redação do plano não recebem datas nem intervalos | parcial (regra geral nas etapas 4 a 6) |
 | RN-401 | Tipo de empresa só entra na redação, depois do anonimizador | parcial (validação na etapa 1, formulário na 9) |
 | RN-407 | Rótulo de matriz rascunho no template e nas exportações (chave de tradução) | parcial (rascunho na etapa 11; texto en na Q-11-11) |
@@ -52,15 +52,15 @@ conferidos antes de aparecer. Há revisão pela pessoa e exportação em Markdow
 
 ## Depende de
 
-- Etapa 1: entidades e enums (`modelos.py`), lacunas, prioridade e ordem (RN-505), pontos fortes
+- Etapa 1: entidades e enums (`models.py`), lacunas, prioridade e ordem (RN-505), pontos fortes
   (RN-506), horizonte (01.11), classificação que devolve as evidências aceitas nos passos 2 e 3
-  (01.15), alocação (`distribuir_horas`, `alocar_horas` e `agendar`, 01.19 a 01.21), `Parametros`
-  em `config.py` e porta `Relogio`.
+  (01.15), alocação (`distribuir_horas`, `alocar_horas` e `agendar`, 01.19 a 01.21), `Parameters`
+  em `config.py` e porta `Clock`.
 - Etapa 2: matriz validada (competências, importância, indicadores, `tipos_prova`,
   `requisitos_formais`) e a matriz TEC_DEV.
 - Etapa 3: casos sintéticos e executor (07.33).
-- Etapa 4: `MemoriaSessao`, anonimizador (tipo de empresa), porta `DetectorIdioma` com o adaptador
-  lingua (idioma da página) e `avaliacao.rodar` com códigos de saída.
+- Etapa 4: `MemoriaSessao`, anonimizador (tipo de empresa), porta `LanguageDetector` com o adaptador
+  lingua (idioma da página) e `evaluation.run` com códigos de saída.
 - Etapa 5: porta `LLM`, validação por schema com uma nova tentativa, prompts versionados.
 - Etapa 6: entrevista de ponta a ponta (lacunas classificadas e evidências de conversa) e o script
   de avaliação no CI.
@@ -71,26 +71,26 @@ Etapas de outros lotes que dependem desta: 10 (domínios de ENFERMAGEM em
 
 ## Entregáveis
 
-- `backend/src/gradus/dominio/modelos.py`: `Plano`, `ItemPlano`, `Recurso`, `Topico` e extensões
+- `backend/src/gradus/domain/models.py`: `Plan`, `PlanItem`, `Resource`, `Topico` e extensões
   (ver Decisões técnicas).
-- `backend/src/gradus/dominio/plano.py`: "a confirmar", pontos fortes, requisitos, itens, horas,
+- `backend/src/gradus/domain/plan.py`: "a confirmar", pontos fortes, requisitos, itens, horas,
   montagem e seções do template, revisão (RN-601 a RN-612).
-- `backend/src/gradus/dominio/salvaguardas.py` (novo): números (RN-604), URL, preço, duração e
+- `backend/src/gradus/domain/salvaguardas.py` (novo): números (RN-604), URL, preço, duração e
   avaliação (RN-607, passo 5), termos proibidos (RN-808), nome de certificação (RN-605).
-- `backend/src/gradus/dominio/recursos.py` (novo): domínio permitido, termo-chave e limite de links
+- `backend/src/gradus/domain/recursos.py` (novo): domínio permitido, termo-chave e limite de links
   (RN-607).
-- `backend/src/gradus/portas/`: `busca_web.py` (`BuscaWeb`), `verificador_link.py`
-  (`VerificadorLink`), `cache_busca.py` (`CacheBusca`), `catalogo_textos.py` (`CatalogoTextos`),
+- `backend/src/gradus/ports/`: `busca_web.py` (`WebSearch`), `verificador_link.py`
+  (`LinkChecker`), `cache_busca.py` (`CacheBusca`), `catalogo_textos.py` (`CatalogoTextos`),
   `listas.py` (`ListaDominiosPermitidos`, `ListaTermosProibidos`), `conversor_pdf.py` (`ConversorPdf`).
-- `backend/src/gradus/casos_de_uso/`: `redigir.py`, `buscar_recursos.py`, `gerar_plano.py`,
-  `revisar_plano.py`, `exportar_plano.py`.
-- `backend/src/gradus/adaptadores/busca_web/`: `falso.py`, `fabrica.py`, `verificador_http.py`,
+- `backend/src/gradus/use_cases/`: `redigir.py`, `buscar_recursos.py`, `generate_plan.py`,
+  `revisar_plano.py`, `export_plan.py`.
+- `backend/src/gradus/adapters/web_search/`: `falso.py`, `fabrica.py`, `verificador_http.py`,
   `cache_memoria.py` e o adaptador do provedor (07.22).
-- `backend/src/gradus/adaptadores/listas/`: leitura e validação dos YAML de domínios e de termos,
-  com `__main__.py` (`uv run python -m gradus.adaptadores.listas`).
-- `backend/src/gradus/adaptadores/textos/catalogo_json.py`.
-- `backend/src/gradus/adaptadores/exportacao/pdf_weasyprint.py`.
-- `backend/src/gradus/adaptadores/llm/prompts/`: `redigir_ajuste_curriculo`, `redigir_prova`,
+- `backend/src/gradus/adapters/listas/`: leitura e validação dos YAML de domínios e de termos,
+  com `__main__.py` (`uv run python -m gradus.adapters.listas`).
+- `backend/src/gradus/adapters/textos/catalogo_json.py`.
+- `backend/src/gradus/adapters/exportacao/pdf_weasyprint.py`.
+- `backend/src/gradus/adapters/llm/prompts/`: `redigir_ajuste_curriculo`, `redigir_prova`,
   `redigir_topico_estudo` (e o de origem dos tópicos, se a Q-07-1 pedir), no formato versionado da
   etapa 5.
 - `backend/src/gradus/config.py`: `MAX_AJUSTES_CURRICULO`, `MAX_TOPICOS_POR_LACUNA`,
@@ -99,11 +99,11 @@ Etapas de outros lotes que dependem desta: 10 (domínios de ENFERMAGEM em
 - `dados/dominios_permitidos.yaml` e `dados/termos_proibidos.yaml`.
 - `frontend/src/i18n/pt-BR.json` e `frontend/src/i18n/en.json`: chaves `plano.*`, `exportacao.*`,
   `plano.item_neutro.*`, `entrevista.pergunta_neutra`.
-- `backend/avaliacao/rodar.py` e o executor: plano ao fim de cada caso e as métricas novas.
+- `backend/evaluation/run.py` e o executor: plano ao fim de cada caso e as métricas novas.
 - `.github/workflows/ci.yml` (validação das listas, dependências de sistema do WeasyPrint) e
-  `.github/workflows/avaliacao.yml` (caminhos novos).
+  `.github/workflows/evaluation.yml` (caminhos novos).
 - ADR: textos fixos do backend; cliente HTTP da busca (se ainda não houver um da etapa 5).
-- Testes em `backend/tests/dominio/`, `backend/tests/casos_de_uso/` e `backend/tests/adaptadores/`.
+- Testes em `backend/tests/domain/`, `backend/tests/use_cases/` e `backend/tests/adapters/`.
 
 ## Tarefas
 
@@ -114,14 +114,14 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
 - [ ] **07.1 Entidades do plano** · Seção 4, RN-602, RN-410, RN-604 · Tamanho P · Depende de: etapa 1 (01.4)
   - Teste primeiro: `test_rn602_item_sem_competencia_id_e_invalido`;
     `test_rn410_plano_exige_matriz_id_matriz_versao_e_perfil_versao`;
-    `test_rn604_item_ajuste_fica_na_semana_1_sem_horas` (invariante de `ItemPlano`);
+    `test_rn604_item_ajuste_fica_na_semana_1_sem_horas` (invariante de `PlanItem`);
     `test_rn607_recurso_tem_url_titulo_dominio_idioma_e_data`.
-  - Implementação: em `dominio/modelos.py`, `Plano`, `ItemPlano`, `Recurso` (seção 4) e `Topico`
+  - Implementação: em `domain/models.py`, `Plan`, `PlanItem`, `Resource` (seção 4) e `Topico`
     (competência, posição e os campos que a Q-07-1 e a Q-07-2 fecharem), como dataclasses congeladas
     com os enums `TipoItem` (AJUSTE_CURRICULO, PROVA, ESTUDO), `StatusItem` e `SituacaoRequisito`;
-    extensões: `Plano.idioma`, `Plano.versoes_prompt`, `Plano.itens_fora_do_horizonte`,
-    `ItemPlano.tipo_prova_id`, `ItemPlano.texto_neutro`. Horas em `Fraction`, como a alocação.
-  - Pronto quando: `uv run pytest tests/dominio/test_modelos.py -q` e `uv run mypy src` passam.
+    extensões: `Plan.idioma`, `Plan.versoes_prompt`, `Plan.itens_fora_do_horizonte`,
+    `PlanItem.tipo_prova_id`, `PlanItem.texto_neutro`. Horas em `Fraction`, como a alocação.
+  - Pronto quando: `uv run pytest tests/domain/test_models.py -q` e `uv run mypy src` passam.
 
 - [ ] **07.2 "A confirmar", pontos fortes e requisitos formais** · RN-609, RN-513, RN-506, RN-608, RN-408 · Tamanho M · Depende de: 07.1, etapa 2
   - Teste primeiro: `test_rn609_pendente_e_nao_classificada_vao_para_a_confirmar`;
@@ -134,10 +134,10 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn608_situacao_nao_e_deduzida_do_curriculo` (perfil com evidência que cita o requisito
     continua NAO_INFORMADO); `test_rn408_requisito_formal_nunca_vira_lacuna_nem_item`;
     `test_rn408_matriz_rascunho_sem_requisitos_e_com_aviso`.
-  - Implementação: em `dominio/plano.py`, `competencias_a_confirmar(mapa_lacunas)`,
+  - Implementação: em `domain/plan.py`, `competencias_a_confirmar(mapa_lacunas)`,
     `pontos_fortes_do_plano(...)`, `requisitos_do_plano(matriz)`,
     `marcar_requisito(plano, requisito_id, situacao)` e `mostra_aviso_requisitos_rascunho(matriz)`.
-  - Pronto quando: `uv run pytest tests/dominio/test_plano.py -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_plan.py -q` passa.
 
 - [ ] **07.3 Itens do plano: ajustes, provas e estudo** · RN-604, RN-512, RN-605, RN-606, RN-602, RN-502 · Tamanho M · Depende de: 07.1, etapa 1 (01.15)
   - Teste primeiro: `test_rn604_um_ajuste_por_evidencia_de_conversa_aceita`;
@@ -151,13 +151,13 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     estudo: as evidências da avaliação, quando houver);
     `test_rn502_propriedade_mesmas_entradas_mesmos_itens` (Hypothesis, inclusive com a entrada
     embaralhada).
-  - Implementação: em `dominio/plano.py`, `itens_ajuste(evidencias_aceitas, mapa_lacunas, *,
+  - Implementação: em `domain/plan.py`, `itens_ajuste(evidencias_aceitas, mapa_lacunas, *,
     max_ajustes_curriculo)`, `itens_prova(mapa_lacunas, avaliacoes)` e
     `itens_estudo(mapa_lacunas, topicos, avaliacoes, *, max_topicos_por_lacuna)`. Os tópicos entram
     como dado já pronto (a origem é a 07.17); os campos de texto ficam vazios. As evidências que
     entram em `itens_ajuste` são as que a classificação da etapa 1 devolve como aceitas (leitura
-    provisória da Q-01-6). Parâmetros como argumentos nomeados, vindos de `Parametros`.
-  - Pronto quando: `uv run pytest tests/dominio/test_plano.py -q` passa; `MAX_AJUSTES_CURRICULO` e
+    provisória da Q-01-6). Parâmetros como argumentos nomeados, vindos de `Parameters`.
+  - Pronto quando: `uv run pytest tests/domain/test_plan.py -q` passa; `MAX_AJUSTES_CURRICULO` e
     `MAX_TOPICOS_POR_LACUNA` em `config.py` com os valores iniciais da seção 13 e sobrescrita por
     variável de ambiente.
 
@@ -169,11 +169,11 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     planos inteiros, com os valores que o plano mostra);
     `test_rn611_itens_que_saem_ficam_sem_horas_e_fora_da_trilha`;
     `test_rn612_itens_feito_e_descartado_nao_entram_na_alocacao`.
-  - Implementação: em `dominio/plano.py`, `para_itens_alocaveis(itens, mapa_lacunas)` (converte
+  - Implementação: em `domain/plan.py`, `para_itens_alocaveis(itens, mapa_lacunas)` (converte
     para `ItemAlocavel`) e `agendar_itens(itens, *, horas_semana, horizonte_semanas, ...)`, que
     chama `alocar_horas` e `agendar` da etapa 1 e preenche `horas_semana`, `semana_inicio` e
-    `semana_fim`; os itens que saem vão para `Plano.itens_fora_do_horizonte`.
-  - Pronto quando: `uv run pytest tests/dominio/test_plano.py -q` passa.
+    `semana_fim`; os itens que saem vão para `Plan.itens_fora_do_horizonte`.
+  - Pronto quando: `uv run pytest tests/domain/test_plan.py -q` passa.
 
 - [ ] **07.5 Montagem do plano por template** · RN-601, RN-602, RN-410, RN-407, RN-408, RN-502, RN-807 · Tamanho M · Depende de: 07.2, 07.3
   - Teste primeiro: `test_rn601_secoes_na_ordem_do_template` (aviso de rascunho, requisitos, mapa de
@@ -183,18 +183,18 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn410_plano_registra_matriz_id_matriz_versao_e_perfil_versao`;
     `test_rn807_secao_final_e_sempre_o_aviso_fixo`;
     `test_rn502_propriedade_mesma_entrada_mesmo_plano_sem_textos`.
-  - Implementação: em `dominio/plano.py`, `montar_plano(...) -> Plano`, que recebe o agendamento
+  - Implementação: em `domain/plan.py`, `montar_plano(...) -> Plan`, que recebe o agendamento
     como função (`agendar_itens` da 07.4 em produção; um falso nos testes, para esta tarefa não
     esperar a Q-01-9), e `secoes(plano) -> tuple[Secao, ...]`, com chaves de texto fixo (nenhum
     texto literal no domínio). Itens ESTUDO sem recurso marcam a chave de "sem recurso verificado".
-  - Pronto quando: `uv run pytest tests/dominio/test_plano.py -q` e `uv run mypy src` passam.
+  - Pronto quando: `uv run pytest tests/domain/test_plan.py -q` e `uv run mypy src` passam.
 
 - [ ] **07.6 Visão geral e ordem de exibição** (Q-01-8 respondida no #2: opção (B); Q-01-10 respondida no #2: opção (A)) · RN-611, RN-609, RN-506 · Tamanho P · Depende de: 07.4, 07.5
   - Teste primeiro: `test_rn611_visao_geral_lista_o_que_saiu_do_horizonte_por_prioridade`;
     `test_rn611_saida_parcial_de_uma_lacuna` (comportamento definido pela Q-01-8);
     `test_rn609_desempate_de_a_confirmar`; `test_rn506_ordem_dos_pontos_fortes` (Q-01-10).
-  - Implementação: preencher `Plano.visao_geral` a partir de `itens_fora_do_horizonte` e ordenar as
-    três listas como as respostas definirem; ajustar o tipo de `visao_geral` em `modelos.py` se a
+  - Implementação: preencher `Plan.overview` a partir de `itens_fora_do_horizonte` e ordenar as
+    três listas como as respostas definirem; ajustar o tipo de `visao_geral` em `models.py` se a
     Q-01-8 mudar o contrato.
   - Pronto quando: os testes passam.
 
@@ -208,7 +208,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn610_frase_de_horas_tem_x_a_e_b_nos_dois_idiomas`.
   - Implementação: ADR "Textos fixos do backend" (fonte única em `frontend/src/i18n/`); porta
     `CatalogoTextos.texto(chave, idioma, **parametros) -> str`; adaptador
-    `adaptadores/textos/catalogo_json.py`, com o caminho em `config.py`; chaves `plano.*`
+    `adapters/textos/catalogo_json.py`, com o caminho em `config.py`; chaves `plano.*`
     (títulos das seções, "dedique X h por semana, nas semanas A a B", "sem recurso verificado",
     "[preencher]", "a confirmar", "certificação reconhecida na área", rótulo da RN-407, aviso da
     RN-408, aviso da RN-807), `exportacao.*` e os templates neutros `plano.item_neutro.*`. As versões
@@ -226,11 +226,11 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn808_termo_proibido_casa_sem_diferenciar_caixa_e_acento`;
     `test_rn808_casa_palavra_inteira_e_nao_pedaco_de_palavra`;
     `test_rn605_nome_de_certificacao_fora_dos_titulos_aceitos_e_violacao`.
-  - Implementação: `dominio/salvaguardas.py` com `conferir_numeros(texto, trecho) -> (texto, trocas)`
+  - Implementação: `domain/salvaguardas.py` com `conferir_numeros(texto, trecho) -> (texto, trocas)`
     (algarismos, comparação literal do token normalizado; números por extenso na 07.16) e
     `violacoes(texto, *, termos, padroes, titulos_aceitos) -> tuple[TipoViolacao, ...]`, que devolve
     só tipos, nunca o texto. As listas entram como argumento.
-  - Pronto quando: `uv run pytest tests/dominio/test_salvaguardas.py -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_salvaguardas.py -q` passa.
 
 - [ ] **07.9 Lista de termos proibidos: estrutura, validação e porta** · RN-808, RN-607 (passo 5), RN-605 · Tamanho P · Depende de: 07.8
   - Teste primeiro: `test_rn808_lista_valida_carrega_com_versao`;
@@ -240,10 +240,10 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     categorias `promessa`, `mercado`, `depreciativo`, `preco_duracao_avaliacao`, `tempo_de_aprendizado`
     e `certificacao`, cada entrada com `termo` ou `padrao` e `justificativa`; conteúdo inicial só com
     os exemplos da própria RN-808 ("garantido", "fraco", "ruim"); a etapa 12 acrescenta a seção de
-    culpa e urgência. Porta `ListaTermosProibidos`; adaptador em `adaptadores/listas/`;
-    `uv run python -m gradus.adaptadores.listas` valida; passo novo no job Backend do `ci.yml`,
+    culpa e urgência. Porta `ListaTermosProibidos`; adaptador em `adapters/listas/`;
+    `uv run python -m gradus.adapters.listas` valida; passo novo no job Backend do `ci.yml`,
     como o das matrizes. Se a etapa 6 já tiver criado o arquivo, esta tarefa só ajusta a estrutura.
-  - Pronto quando: `uv run python -m gradus.adaptadores.listas` sai com 0 e o passo roda no CI.
+  - Pronto quando: `uv run python -m gradus.adapters.listas` sai com 0 e o passo roda no CI.
 
 - [ ] **07.10 Lista de termos proibidos: conteúdo proposto** · RN-808, RN-607 (passo 5), RN-610 · Tamanho P · Depende de: 07.9
   - Teste primeiro: `test_rn808_textos_fixos_dos_arquivos_de_traducao_nao_casam_com_a_lista`
@@ -262,11 +262,11 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn607_5_texto_com_url_cai_no_template_neutro_depois_de_uma_nova_geracao`;
     `test_rn604_numero_trocado_por_preencher_sem_nova_geracao`;
     `test_rn904_contagens_de_nova_geracao_neutro_e_preencher_sem_texto`.
-  - Implementação: `casos_de_uso/redigir.py` com `redigir_campos(gerar, conferir, neutro)`: schema
+  - Implementação: `use_cases/redigir.py` com `redigir_campos(gerar, conferir, neutro)`: schema
     (uma nova tentativa, como na etapa 5) → números (troca por `[preencher]`, sem nova geração) →
     violações (uma nova geração; depois, template neutro do catálogo, com `texto_neutro=True`) →
     contagens para as métricas, sem texto.
-  - Pronto quando: `uv run pytest tests/casos_de_uso/test_redigir.py -q` passa.
+  - Pronto quando: `uv run pytest tests/use_cases/test_redigir.py -q` passa.
 
 ### Redação dos itens
 
@@ -280,7 +280,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn604_versao_do_prompt_registrada_no_plano`.
   - Implementação: prompt versionado `redigir_ajuste_curriculo` (entrada: competência e indicador do
     nível esperado vindos da matriz, trecho e exemplo, tipo de empresa anonimizado, idioma; saída:
-    texto sugerido com tamanho máximo no schema); função em `casos_de_uso/gerar_plano.py` que usa
+    texto sugerido com tamanho máximo no schema); função em `use_cases/generate_plan.py` que usa
     `redigir_campos`. O idioma é argumento: até a Q-07-5, quem chama passa o idioma do plano
     (leitura literal da RN-105), e a escolha final fica na 07.15.
   - Pronto quando: os testes passam com o LLM falso.
@@ -307,13 +307,13 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
 
 - [ ] **07.15 Idioma do texto do ajuste** (Q-07-5 respondida no #8: opção (b)) · RN-604, RN-105 · Tamanho P · Depende de: 07.12
   - Teste primeiro: `test_rn604_idioma_do_ajuste_com_curriculo_em_ingles_e_interface_em_portugues`.
-  - Implementação: a escolha do idioma que a resposta definir, em `gerar_plano`.
+  - Implementação: a escolha do idioma que a resposta definir, em `generate_plan`.
   - Pronto quando: o teste passa.
 
 - [ ] **07.16 Números por extenso no ajuste** (Q-07-7 respondida no #8: opção (a)) · RN-604, RN-904 · Tamanho P · Depende de: 07.8
   - Teste primeiro: `test_rn604_numero_por_extenso_fora_do_trecho` (comportamento da resposta).
-  - Implementação: extensão de `conferir_numeros` em `dominio/salvaguardas.py`.
-  - Pronto quando: o teste passa e `avaliacao.rodar` conta as trocas novas.
+  - Implementação: extensão de `conferir_numeros` em `domain/salvaguardas.py`.
+  - Pronto quando: o teste passa e `evaluation.run` conta as trocas novas.
 
 - [ ] **07.17 Origem dos tópicos de estudo** (Q-07-1 respondida no #8: opção (c)) · RN-606, RN-601, RN-502, RN-607 (passo 1) · Tamanho M · Depende de: 07.3, 07.14
   - Teste primeiro: `test_rn606_topicos_da_lacuna_definidos_como_a_resposta_manda`;
@@ -338,10 +338,10 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
   - Implementação: `dados/dominios_permitidos.yaml` com `versao` e `dominios: []` (vazio até a
     07.19); cada entrada com `dominio` (host em minúsculas), `areas` (TECNOLOGIA, ENFERMAGEM, OUTRA),
     `idiomas` (PT, EN), `justificativa` e `conferido_em`. Porta `ListaDominiosPermitidos`; leitura e
-    validação em `adaptadores/listas/`, no mesmo comando da 07.9. Em `dominio/recursos.py`,
+    validação em `adapters/listas/`, no mesmo comando da 07.9. Em `domain/recursos.py`,
     `dominio_permitido(host, lista, *, area, idioma)`: leitura provisória mais estrita da Q-07-9
     (host idêntico), marcada na docstring.
-  - Pronto quando: os testes passam e `uv run python -m gradus.adaptadores.listas` valida os dois
+  - Pronto quando: os testes passam e `uv run python -m gradus.adapters.listas` valida os dois
     arquivos no CI.
 
 - [ ] **07.19 Lista de domínios: proposta para TECNOLOGIA** · RN-607 (passo 2) · Tamanho P · Depende de: 07.18
@@ -364,9 +364,9 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
   - Teste primeiro: `test_rn607_provedor_escolhido_pela_variavel_de_ambiente`;
     `test_rn607_provedor_desconhecido_falha_ao_iniciar`;
     `test_rn607_1_adaptador_falso_registra_as_consultas_recebidas`.
-  - Implementação: `portas/busca_web.py` com `BuscaWeb.buscar(consulta, idioma, max_resultados) ->
-    list[ResultadoBusca(url, titulo)]`; `adaptadores/busca_web/falso.py` (resultados fixos com nomes
-    reservados, inclusive fora da lista, para provar o filtro); `adaptadores/busca_web/fabrica.py`
+  - Implementação: `ports/busca_web.py` com `BuscaWeb.buscar(consulta, idioma, max_resultados) ->
+    list[ResultadoBusca(url, titulo)]`; `adapters/web_search/falso.py` (resultados fixos com nomes
+    reservados, inclusive fora da lista, para provar o filtro); `adapters/web_search/fabrica.py`
     lê `BUSCA_WEB_PROVEDOR` (por ora só `falso`); a chave só de `BUSCA_WEB_API_KEY`.
   - Pronto quando: os testes passam.
 
@@ -386,21 +386,21 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn607_3_url_sem_https_e_recusada`;
     `test_rn607_3_titulo_e_inicio_do_texto_extraidos_do_html`;
     `test_rn607_3_sem_conferencia_de_conteudo_nenhum_link_e_aceito`.
-  - Implementação: `portas/verificador_link.py` (`verificar(url, *, area, idioma) -> LinkVerificado |
-    Recusa(motivo)`); `adaptadores/busca_web/verificador_http.py`: só `https`, redirecionamentos
+  - Implementação: `ports/verificador_link.py` (`verificar(url, *, area, idioma) -> LinkVerificado |
+    Recusa(motivo)`); `adapters/web_search/verificador_http.py`: só `https`, redirecionamentos
     seguidos um a um e conferidos com `dominio_permitido`, só 2xx no fim, leitura limitada, `<title>`
     e texto visível com `html.parser`; transporte injetável; User-Agent genérico. Até a 07.24, todo
     link termina em `Recusa(VERIFICACAO_INCOMPLETA)`: nenhum link aparece sem as três conferências.
     Cliente HTTP: o da etapa 5, se houver; senão `urllib.request`, com ADR.
   - Pronto quando: os testes passam.
 
-- [ ] **07.24 Conferência do conteúdo da página** (Q-07-2 respondida no #8: opção (c), parâmetro novo e CONFIANCA_MIN_IDIOMA; Q-07-10 respondida no #8: opção (b)) · RN-607 (passos 3 e 5) · Tamanho P · Depende de: 07.23, etapa 4 (`DetectorIdioma`)
+- [ ] **07.24 Conferência do conteúdo da página** (Q-07-2 respondida no #8: opção (c), parâmetro novo e CONFIANCA_MIN_IDIOMA; Q-07-10 respondida no #8: opção (b)) · RN-607 (passos 3 e 5) · Tamanho P · Depende de: 07.23, etapa 4 (`LanguageDetector`)
   - Teste primeiro: `test_rn607_3_pagina_em_outro_idioma_e_recusada`;
     `test_rn607_3_sem_termo_chave_no_titulo_nem_no_inicio_e_recusada`;
     `test_rn607_3_termo_chave_no_inicio_do_texto_e_aceito`;
     `test_rn607_5_titulo_com_preco_duracao_ou_avaliacao` (comportamento da Q-07-10).
-  - Implementação: em `dominio/recursos.py`, `contem_termo_chave(titulo, inicio, termos)` com a
-    normalização da etapa 1; idioma com `DetectorIdioma`; tamanho do "início do texto" e limiar de
+  - Implementação: em `domain/recursos.py`, `contem_termo_chave(titulo, inicio, termos)` com a
+    normalização da etapa 1; idioma com `LanguageDetector`; tamanho do "início do texto" e limiar de
     idioma conforme a resposta (parâmetros novos entram na seção 13 antes do código). Remove a
     recusa `VERIFICACAO_INCOMPLETA`.
   - Pronto quando: os testes passam.
@@ -415,10 +415,10 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn607_6_cache_expira_depois_de_cache_busca_dias`;
     `test_rn607_7_topico_sem_link_aceito_fica_sem_recurso_verificado`;
     `test_rn105_recursos_no_idioma_do_plano`.
-  - Implementação: `portas/cache_busca.py` e `adaptadores/busca_web/cache_memoria.py`;
-    `casos_de_uso/buscar_recursos.py`: consulta montada só com campos do `Topico` e da matriz, no
+  - Implementação: `ports/cache_busca.py` e `adapters/web_search/cache_memoria.py`;
+    `use_cases/buscar_recursos.py`: consulta montada só com campos do `Topico` e da matriz, no
     idioma do plano; filtro pela lista; verificação na ordem do provedor até
-    `MAX_LINKS_POR_TOPICO` aceitos; `consultado_em` pela porta `Relogio`; cache por
+    `MAX_LINKS_POR_TOPICO` aceitos; `consultado_em` pela porta `Clock`; cache por
     `CACHE_BUSCA_DIAS`, inclusive de resultado vazio.
   - Pronto quando: os testes passam; `MAX_LINKS_POR_TOPICO` e `CACHE_BUSCA_DIAS` em `config.py`.
 
@@ -439,17 +439,17 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn512_evidencias_dos_passos_2_e_3_viram_ajustes`;
     `test_rn502_duas_geracoes_com_as_mesmas_entradas_tem_mesma_estrutura_horas_e_links`;
     `test_rn908_versoes_dos_prompts_registradas_no_plano`.
-  - Implementação: `casos_de_uso/gerar_plano.py`: `montar_plano` (com `agendar_itens` da 07.4) →
+  - Implementação: `use_cases/generate_plan.py`: `montar_plano` (com `agendar_itens` da 07.4) →
     redação (07.12 a 07.14) → recursos dos tópicos (07.25) → versões dos prompts → descarte do texto
-    do currículo na `MemoriaSessao` → `Plano` (sem gravar; persistência na 08.13). Os tópicos vêm de
+    do currículo na `MemoriaSessao` → `Plan` (sem gravar; persistência na 08.13). Os tópicos vêm de
     uma função injetada; até a 07.17, só a falsa dos testes existe e o plano real sai sem itens
     ESTUDO, por isso a 09.29 exige a 07.17.
-  - Pronto quando: `uv run pytest tests/casos_de_uso/test_gerar_plano.py -q` passa; revisão do
+  - Pronto quando: `uv run pytest tests/use_cases/test_gerar_plano.py -q` passa; revisão do
     `guardiao-privacidade` sem achados.
 
 - [ ] **07.28 Evidências da etapa 1 nos ajustes** (Q-07-6 respondida no #8: opção (b)) · RN-604, RN-512, RN-308, RN-309 · Tamanho P · Depende de: 07.27
   - Teste primeiro: `test_rn604_evidencia_de_conversa_da_etapa_1_e_ajuste` (comportamento da resposta).
-  - Implementação: incluir ou não, em `gerar_plano`, as evidências de origem CONVERSA criadas na
+  - Implementação: incluir ou não, em `generate_plan`, as evidências de origem CONVERSA criadas na
     etapa 1.
   - Pronto quando: o teste passa.
 
@@ -458,8 +458,8 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn612_novo_texto_muda_so_campos_de_texto` (tipo, competência, evidências, horas, semanas,
     recursos e `tipo_prova_id` ficam); `test_rn612_novo_texto_passa_pelas_mesmas_salvaguardas`;
     `test_rn704_marcar_feito_nao_sobe_nivel`.
-  - Implementação: em `dominio/plano.py`, `marcar_item(plano, item_id, status)`;
-    `casos_de_uso/revisar_plano.py` com `pedir_novo_texto(plano, item_id)`, reaproveitando 07.11 a
+  - Implementação: em `domain/plan.py`, `marcar_item(plano, item_id, status)`;
+    `use_cases/revisar_plano.py` com `pedir_novo_texto(plano, item_id)`, reaproveitando 07.11 a
     07.14.
   - Pronto quando: os testes passam.
 
@@ -467,7 +467,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
   - Teste primeiro: `test_rn612_descartar_redistribui_as_horas_pela_rn610`;
     `test_rn610_5_propriedade_redistribuicao_nunca_passa_do_total`; mais os casos que a resposta
     definir (FEITO, volta da visão geral, versão, semanas já passadas).
-  - Implementação: `redistribuir(plano, ...)` em `dominio/plano.py`, chamado por `revisar_plano`.
+  - Implementação: `redistribuir(plano, ...)` em `domain/plan.py`, chamado por `revisar_plano`.
   - Pronto quando: os testes passam.
 
 - [ ] **07.31 Exportação em Markdown e HTML** · RN-613, RN-807, RN-407, RN-601, RN-610, RN-607 (passos 4 e 7) · Tamanho M · Depende de: 07.7, 07.27
@@ -477,7 +477,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn601_exportacao_segue_a_ordem_do_template`;
     `test_rn613_texto_da_pessoa_escapado_no_html` (trecho com `<script>` sai escapado);
     `test_rn610_exportacao_mostra_dedique_x_h_nas_semanas_a_a_b`.
-  - Implementação: `casos_de_uso/exportar_plano.py` com `exportar_markdown(plano)` e
+  - Implementação: `use_cases/export_plan.py` com `exportar_markdown(plano)` e
     `exportar_html(plano)`, só com a biblioteca padrão (`html.escape`) e o `CatalogoTextos`, no
     idioma do plano; nada gravado em disco.
   - Pronto quando: os testes passam.
@@ -487,8 +487,8 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     diretório temporário); `test_rn807_aviso_fixo_exato_no_texto_extraido_do_pdf` (pypdf; espaços
     normalizados antes de comparar); `test_rn407_rotulo_de_rascunho_no_pdf`.
   - Implementação: `uv add weasyprint`; porta `ConversorPdf`;
-    `adaptadores/exportacao/pdf_weasyprint.py` (HTML da 07.31 → bytes); `exportar_pdf` em
-    `exportar_plano.py`; no job Backend do `ci.yml`, as dependências de sistema que a documentação
+    `adapters/exportacao/pdf_weasyprint.py` (HTML da 07.31 → bytes); `exportar_pdf` em
+    `export_plan.py`; no job Backend do `ci.yml`, as dependências de sistema que a documentação
     oficial de instalação do WeasyPrint indica (conferidas lá, não de memória).
   - Pronto quando: os testes passam no CI.
 
@@ -500,13 +500,13 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn904_rodada_sai_com_codigo_1_com_link_fora_da_lista`;
     `test_rn904_links_quebrados_nao_medidos_sem_provedor_real`;
     `test_rn908_relatorio_registra_versao_da_lista_de_dominios_e_dos_prompts_do_plano`.
-  - Implementação: o executor gera o plano ao fim de cada caso; `avaliacao/rodar.py` acrescenta
+  - Implementação: o executor gera o plano ao fim de cada caso; `evaluation/run.py` acrescenta
     links fora da lista (meta 0), links quebrados (só com provedor real; senão "não medido"), números
     trocados por `[preencher]` e textos que caíram no template neutro (informativo); busca falsa por
-    padrão. `avaliacao.yml` ganha os caminhos `backend/src/gradus/adaptadores/busca_web/**`,
-    `backend/src/gradus/adaptadores/listas/**`, `dados/dominios_permitidos.yaml` e
+    padrão. `evaluation.yml` ganha os caminhos `backend/src/gradus/adapters/web_search/**`,
+    `backend/src/gradus/adapters/listas/**`, `dados/dominios_permitidos.yaml` e
     `dados/termos_proibidos.yaml`.
-  - Pronto quando: `uv run python -m avaliacao.rodar` grava o relatório com as métricas novas e
+  - Pronto quando: `uv run python -m evaluation.run` grava o relatório com as métricas novas e
     nenhuma meta 0 acima de 0.
 
 - [ ] **07.34 RN-808 nas perguntas e mensagens geradas das etapas 1 e 3** · RN-808, RN-507, RN-308 · Tamanho P · Depende de: 07.11, etapa 6
@@ -515,17 +515,17 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn808_mensagem_gerada_da_etapa_1_passa_pelo_filtro`.
   - Implementação: `redigir_campos` nos textos que o LLM redige nas etapas 1 e 3; chave
     `entrevista.pergunta_neutra`. Se a etapa 6 já aplicar a RN-808, a tarefa só acrescenta os testes.
-  - Pronto quando: os testes passam e `avaliacao.rodar` não piora.
+  - Pronto quando: os testes passam e `evaluation.run` não piora.
 
 ## Decisões técnicas
 
-- **Estrutura primeiro, texto depois.** O domínio monta o `Plano` inteiro (itens, ordem, horas,
+- **Estrutura primeiro, texto depois.** O domínio monta o `Plan` inteiro (itens, ordem, horas,
   seções) sem nenhuma porta; o caso de uso só preenche campos de texto e recursos. O LLM nunca recebe
   URL, nunca escolhe item, nunca vê horas.
-- **Extensões do contrato mínimo da seção 4:** `Plano.idioma` (idioma em que foi gerado; ver Q-07-8),
-  `Plano.versoes_prompt` (convenção "a versão fica registrada no resultado"),
-  `Plano.itens_fora_do_horizonte` (provisório até a Q-01-8), `ItemPlano.tipo_prova_id` (para o
-  código conferir a escolha e manter na revisão) e `ItemPlano.texto_neutro` (métrica). Nada disso
+- **Extensões do contrato mínimo da seção 4:** `Plan.idioma` (idioma em que foi gerado; ver Q-07-8),
+  `Plan.versoes_prompt` (convenção "a versão fica registrada no resultado"),
+  `Plan.itens_fora_do_horizonte` (provisório até a Q-01-8), `PlanItem.tipo_prova_id` (para o
+  código conferir a escolha e manter na revisão) e `PlanItem.texto_neutro` (métrica). Nada disso
   guarda texto da pessoa.
 - **Textos fixos do backend** (exportação, templates neutros, e-mails da etapa 8) vêm da mesma fonte
   da interface, `frontend/src/i18n/{pt-BR,en}.json`, lida pela porta `CatalogoTextos`. Uma fonte
@@ -654,7 +654,7 @@ RN-408).
   textos gerados) continua no idioma em que foi gerado, com uma indicação; (b) títulos no idioma novo
   e textos gerados no original; (c) a troca oferece gerar nova versão no idioma novo (custo de LLM e
   de busca, recursos em outro idioma). Também vale para a exportação. Tarefas bloqueadas: a parte de
-  idioma de 09.24 e de 07.31 (até a resposta, ambas usam `Plano.idioma`, que esta etapa grava em
+  idioma de 09.24 e de 07.31 (até a resposta, ambas usam `Plan.idioma`, que esta etapa grava em
   qualquer opção).
 
 - **Q-07-9** (respondida no #8: (i) opção (c), (ii) opção (b)) (RN-607 passos 2 e 3): (i) "só entram resultados de domínios listados": `example.org`

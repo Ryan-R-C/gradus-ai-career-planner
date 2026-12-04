@@ -3,7 +3,8 @@
 
 - Segredos no texto (CLAUDE.md, "Convenções": segredos só em .env).
 - Edição manual de dados/referencias/ (RN-405: geradas por script).
-- Caso de avaliação sem `sintetico: true` (RN-901).
+- Caso de avaliação sem `synthetic: true` (RN-901), em backend/evaluation/data/ ou no caminho
+  antigo backend/avaliacao/dados/.
 
 Nega com uma explicação que o Claude lê e usa para corrigir o rumo.
 """
@@ -58,18 +59,18 @@ def main() -> None:
     if relativo.startswith("dados/referencias/") and not relativo.endswith(".gitkeep"):
         negar(
             "RN-405: as cópias da ESCO e da CBO em dados/referencias/ são geradas por "
-            "backend/scripts/baixar_referencias.py e não podem ser editadas à mão. "
+            "backend/scripts/download_references.py e não podem ser editadas à mão. "
             "Mude o script e rode-o."
         )
 
     if (
         ferramenta == "Write"
-        and relativo.startswith("backend/avaliacao/dados/")
+        and relativo.startswith(("backend/evaluation/data/", "backend/avaliacao/dados/"))
         and Path(relativo).suffix in {".yaml", ".yml", ".json"}
-        and not re.search(r"""["']?sintetico["']?\s*:\s*true""", texto, re.IGNORECASE)
+        and not re.search(r"""["']?(synthetic|sintetico)["']?\s*:\s*true""", texto, re.IGNORECASE)
     ):
         negar(
-            "RN-901: todo caso em backend/avaliacao/dados/ declara `sintetico: true` nos "
+            "RN-901: todo caso em backend/evaluation/data/ declara `synthetic: true` nos "
             "metadados. Use só currículos sintéticos, com dados pessoais gerados por script."
         )
 

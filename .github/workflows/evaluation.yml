@@ -1,0 +1,55 @@
+# RN-905: tests and evaluation run on every PR that touches anonymization, evidence,
+# evaluation, gaps, classification, plan, prompts or matrices. The PR fails if any metric with
+# a target of 0 (RN-904) goes above 0: evaluation.run exits with a code != 0 in that case.
+name: Evaluation
+
+on:
+  pull_request:
+    paths:
+      - "backend/src/gradus/domain/**"
+      - "backend/src/gradus/adapters/anonymization/**"
+      - "backend/src/gradus/adapters/llm/**"
+      - "backend/src/gradus/use_cases/**"
+      - "backend/evaluation/**"
+      - "dados/matrizes/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evaluation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evaluation:
+    name: Evaluation (zero targets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - name: Is there an evaluation?
+        id: exists
+        run: echo "yes=$([ -f evaluation/run.py ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@v7
+        if: steps.exists.outputs.yes == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Run the evaluation
+        if: steps.exists.outputs.yes == 'true'
+        env:
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          uv sync --locked
+          uv run python -m evaluation.run
+      - name: Report
+        if: always() && steps.exists.outputs.yes == 'true'
+        run: |
+          latest=$(ls -t evaluation/reports/*.md 2>/dev/null | head -1)
+          [ -n "$latest" ] && cat "$latest" >> "$GITHUB_STEP_SUMMARY" || true

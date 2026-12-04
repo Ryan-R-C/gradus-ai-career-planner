@@ -7,7 +7,7 @@
 
 A entrevista da etapa 3 da conversa roda de ponta a ponta: o domínio escolhe a lacuna, o LLM só
 redige a pergunta e estrutura a resposta, e o código classifica. O executor da etapa 3 do plano
-conduz as personas contra o Gradus real. `avaliacao.rodar` calcula as métricas da RN-904 que já
+conduz as personas contra o Gradus real. `evaluation.run` calcula as métricas da RN-904 que já
 existem até aqui, registra as versões (RN-908) e reprova o PR quando uma métrica com meta 0 passa
 de 0 (RN-905).
 
@@ -17,7 +17,7 @@ de 0 (RN-905).
 | --- | --- | --- |
 | RN-507 | Redação da pergunta pelo LLM, no idioma da interface, pedindo exemplo concreto, sem receber nível nem lacuna; a escolha da lacuna é do domínio | parcial (escolha na 01.14; RN-808 nas perguntas na 07.34; falha de redação na Q-06-4) |
 | RN-508 | O laço termina pelas condições do domínio; sem lacunas, a etapa 3 é pulada | parcial (condição (a) na 01.18, Q-01-7) |
-| RN-509 | Schema `RespostaEstruturada`, uma nova tentativa, resposta vaga na segunda falha, trecho conferido na mensagem | sim (a parte de domínio está na 01.15) |
+| RN-509 | Schema `StructuredAnswer`, uma nova tentativa, resposta vaga na segunda falha, trecho conferido na mensagem | sim (a parte de domínio está na 01.15) |
 | RN-510 | Classificação do domínio aplicada a cada resposta | parcial (passo 2 depende da Q-01-5) |
 | RN-511 | Aprofundamento redigido pelo LLM e contado em `perguntas_feitas` | sim (limite no domínio, 01.14 e 01.16) |
 | RN-512 | Evidências de conversa aceitas nos passos 2 e 3 entregues no resultado da entrevista | parcial (item AJUSTE_CURRICULO na 07.3) |
@@ -37,29 +37,29 @@ de 0 (RN-905).
 
 - Etapa 1: `proxima_lacuna` e `motivo_fim_entrevista` (01.14), `classificar_resposta` e
   `Classificacao` (01.15), `aplicar_classificacao` (01.16; INFORMACAO em 01.17, bloqueada pela
-  Q-01-5), condição (a) do fim (01.18, Q-01-7), `Sessao`, `Evento` e `transicionar` (01.22),
-  propriedades de determinismo (01.24), `Parametros` com `TETO_PERGUNTAS` e
+  Q-01-5), condição (a) do fim (01.18, Q-01-7), `Session`, `Event` e `transition` (01.22),
+  propriedades de determinismo (01.24), `Parameters` com `TETO_PERGUNTAS` e
   `MAX_APROFUNDAMENTOS` (01.2).
 - Etapa 3: executor, protocolo `SistemaSobTeste`, casos e personas.
 - Etapa 4: `anonimizar_mensagem`, métrica de dado pessoal, `rodar` com códigos de saída.
-- Etapa 5: porta `LLM`, saída estruturada, gravador, `analisar_curriculo`, `definir_objetivo`,
-  métrica da manchete, `avaliacao/sistema_gradus.py`.
-- Etapas que dependem desta: 7 (`gerar_plano` consome o resultado da entrevista; 07.34 aplica a
+- Etapa 5: porta `LLM`, saída estruturada, gravador, `analyze_resume`, `set_goal`,
+  métrica da manchete, `evaluation/sistema_gradus.py`.
+- Etapas que dependem desta: 7 (`generate_plan` consome o resultado da entrevista; 07.34 aplica a
   RN-808 às perguntas), 10, 11 e 13 (usam `rodar` e o relatório), 12 (reaproveita a entrevista no
   check-in).
 
 ## Entregáveis
 
-- `backend/src/gradus/portas/llm.py`: `redigir_pergunta` e `estruturar_resposta`.
-- `backend/src/gradus/adaptadores/llm/prompts/pergunta_entrevista/v1.md`,
+- `backend/src/gradus/ports/llm.py`: `redigir_pergunta` e `estruturar_resposta`.
+- `backend/src/gradus/adapters/llm/prompts/pergunta_entrevista/v1.md`,
   `prompts/resposta_entrevista/v1.md` e os schemas correspondentes.
-- `backend/src/gradus/casos_de_uso/conduzir_entrevista.py` (`ResultadoEntrevista`) e a troca de
-  objetivo em `casos_de_uso/definir_objetivo.py`.
-- `backend/avaliacao/sistema_gradus.py` completo (entrevista), `avaliacao/metricas/lacunas.py`,
-  `avaliacao/metricas/sensivel.py`, `avaliacao/metricas/fatos.py`, `avaliacao/metricas/custo.py`,
-  `avaliacao/relatorio.py` e `avaliacao/rodar.py` completos.
-- `.github/workflows/avaliacao.yml` (caminhos e comportamento sem chave).
-- Testes em `tests/adaptadores/llm/`, `tests/casos_de_uso/`, `tests/avaliacao/`.
+- `backend/src/gradus/use_cases/conduct_interview.py` (`ResultadoEntrevista`) e a troca de
+  objetivo em `use_cases/set_goal.py`.
+- `backend/evaluation/sistema_gradus.py` completo (entrevista), `evaluation/metricas/gaps.py`,
+  `evaluation/metricas/sensivel.py`, `evaluation/metricas/fatos.py`, `evaluation/metricas/custo.py`,
+  `evaluation/relatorio.py` e `evaluation/run.py` completos.
+- `.github/workflows/evaluation.yml` (caminhos e comportamento sem chave).
+- Testes em `tests/adapters/llm/`, `tests/use_cases/`, `tests/evaluation/`.
 
 ## Tarefas
 
@@ -75,7 +75,7 @@ As tarefas de caso de uso rodam com o cliente falso da etapa 5; só 06.13 precis
     `test_rn511_pedido_de_aprofundamento_leva_a_resposta_anterior_anonimizada`.
   - Implementação: `prompts/pergunta_entrevista/v1.md` (pergunta no idioma da interface, pede um
     exemplo concreto com situação, ação e resultado, e não afirma que a pessoa tem ou não tem a
-    competência); `prompts/resposta_entrevista/v1.md` (devolve `RespostaEstruturada`; o trecho é
+    competência); `prompts/resposta_entrevista/v1.md` (devolve `StructuredAnswer`; o trecho é
     literal da mensagem); métodos `redigir_pergunta` e `estruturar_resposta` na porta e no
     adaptador.
   - Pronto quando: os testes passam com o cliente falso.
@@ -86,12 +86,12 @@ As tarefas de caso de uso rodam com o cliente falso da etapa 5; só 06.13 precis
     `test_rn509_competencia_id_diferente_da_perguntada_conta_como_schema_invalido` (decisão da
     etapa 1, 01.15); `test_rn207_resposta_anonimizada_antes_do_llm` (gravador sem nenhum dado
     plantado); `test_rn205_falha_do_anonimizador_na_resposta_nao_chama_o_llm`.
-  - Implementação: em `casos_de_uso/conduzir_entrevista.py`, `estruturar(mensagem, lacuna,
+  - Implementação: em `use_cases/conduct_interview.py`, `estruturar(mensagem, lacuna,
     memoria, portas)`: `anonimizar_mensagem` (fonte `CONVERSA` com `fonte_id` da mensagem) →
     `llm.estruturar_resposta` → resultado para `classificar_resposta`.
-  - Pronto quando: `uv run pytest tests/casos_de_uso` passa.
+  - Pronto quando: `uv run pytest tests/use_cases` passa.
 
-- [ ] **06.3 Caso de uso `conduzir_entrevista`** · RN-507, RN-508, RN-510, RN-511, RN-502 · Tamanho M · Depende de: 06.2, 05.13, etapa 1 (01.14 a 01.16, 01.22) · Bloqueio parcial: condição (a) da RN-508 até a 01.18 (Q-01-7); passo 2 até a 01.17 (Q-01-5)
+- [ ] **06.3 Caso de uso `conduct_interview`** · RN-507, RN-508, RN-510, RN-511, RN-502 · Tamanho M · Depende de: 06.2, 05.13, etapa 1 (01.14 a 01.16, 01.22) · Bloqueio parcial: condição (a) da RN-508 até a 01.18 (Q-01-7); passo 2 até a 01.17 (Q-01-5)
   - Teste primeiro (cliente falso): `test_rn507_pergunta_e_da_lacuna_escolhida_pelo_dominio`
     (o cliente falso tenta "sugerir" outra competência e é ignorado);
     `test_rn508_sem_lacunas_a_etapa_3_e_pulada`; `test_rn508_termina_no_teto_de_perguntas`;
@@ -101,15 +101,15 @@ As tarefas de caso de uso rodam com o cliente falso da etapa 5; só 06.13 precis
     `test_rn502_propriedade_mesmas_respostas_estruturadas_mesmo_resultado` (Hypothesis sobre
     sequências de respostas estruturadas: duas execuções dão as mesmas lacunas, ordem e tipos).
   - Implementação: `iniciar_entrevista`, `proxima_pergunta` (domínio escolhe; LLM redige;
-    `PERGUNTA_FEITA`), `responder`, `pular` e `encerrar`, com `classificar_resposta` e
+    `QUESTION_ASKED`), `responder`, `pular` e `encerrar`, com `classificar_resposta` e
     `aplicar_classificacao` do domínio; `ResultadoEntrevista` com mapa de lacunas, avaliações,
     evidências aceitas, "a confirmar" e `perguntas_feitas`.
-  - Pronto quando: `uv run pytest tests/casos_de_uso` passa.
+  - Pronto quando: `uv run pytest tests/use_cases` passa.
 
 - [ ] **06.4 Pergunta quando a redação falha** · RN-507, RN-509 · Tamanho P · Depende de: 06.3 · Bloqueada por: Q-06-4
   - Teste primeiro: `test_rn507_redacao_que_falha_duas_vezes_segue_o_caminho_definido`
     (comportamento conforme a Q-06-4).
-  - Implementação: o ramo de falha dupla de `redigir_pergunta` em `conduzir_entrevista`. Se a
+  - Implementação: o ramo de falha dupla de `redigir_pergunta` em `conduct_interview`. Se a
     resposta for a pergunta neutra, usa a chave `entrevista.pergunta_neutra` do catálogo de textos
     fixos (07.7) e esta tarefa passa a depender dela.
   - Pronto quando: o teste passa.
@@ -131,9 +131,9 @@ As tarefas de caso de uso rodam com o cliente falso da etapa 5; só 06.13 precis
     `test_rn514_evidencias_de_conversa_mantidas_para_o_mesmo_id`;
     `test_rn514_competencia_nova_como_lacuna_comeca_nao_classificada`. Bloqueado:
     `test_rn514_tipo_mantido_quando_o_novo_esperado_contradiz` (Q-06-1).
-  - Implementação: `trocar_objetivo` em `casos_de_uso/definir_objetivo.py`: evento
-    `VOLTAR_AO_OBJETIVO` → nova avaliação pela RN-501, com as evidências de conversa da sessão como
-    evidências da conta → `calcular_lacunas` → tipos e evidências trazidos por `id`. A troca entre
+  - Implementação: `trocar_objetivo` em `use_cases/set_goal.py`: evento
+    `BACK_TO_GOAL` → nova avaliação pela RN-501, com as evidências de conversa da sessão como
+    evidências da conta → `compute_gaps` → tipos e evidências trazidos por `id`. A troca entre
     matrizes diferentes (casamento por `referencia_esco`) fica na 11.10.
   - Pronto quando: os testes não bloqueados passam.
 
@@ -142,9 +142,9 @@ As tarefas de caso de uso rodam com o cliente falso da etapa 5; só 06.13 precis
     `test_rn903_roteiro_so_chega_ao_llm_como_resposta_anonimizada` (no gravador, texto do roteiro
     só aparece em chamadas de `resposta_entrevista`, já anonimizado);
     `test_rn903_resultado_traz_os_textos_anonimizados_por_fonte_id` (insumo das métricas).
-  - Implementação: completar `avaliacao/sistema_gradus.py` (`proxima_pergunta`, `responder`,
+  - Implementação: completar `evaluation/sistema_gradus.py` (`proxima_pergunta`, `responder`,
     `pular`, `resultado`), ligando o executor da etapa 3 aos casos de uso.
-  - Pronto quando: `uv run python -m avaliacao.rodar --llm falso` percorre os 10 casos até o fim
+  - Pronto quando: `uv run python -m evaluation.run --llm falso` percorre os 10 casos até o fim
     da entrevista.
 
 - [ ] **06.8 Métricas de lacunas, tipo, nível e perguntas** · RN-904 · Tamanho M · Depende de: 06.7 · Bloqueio parcial: Q-03-2 (momento do nível e das lacunas do rótulo)
@@ -152,7 +152,7 @@ As tarefas de caso de uso rodam com o cliente falso da etapa 5; só 06.13 precis
     `test_rn904_acerto_de_tipo_por_tipo` (sobre as lacunas presentes no Gradus e no rótulo);
     `test_rn904_perguntas_ate_fechar_as_alta` (sessão que termina sem fechar conta à parte, como
     "não fechou"); `test_rn904_erro_absoluto_medio_do_nivel` (bloqueado pela Q-03-2).
-  - Implementação: `avaliacao/metricas/lacunas.py`, por caso e agregado, sem texto.
+  - Implementação: `evaluation/metricas/gaps.py`, por caso e agregado, sem texto.
   - Pronto quando: os testes não bloqueados passam.
 
 - [ ] **06.9 Métricas de evidência sensível e de fato inventado** · RN-904, RN-209, RN-210, RN-305 · Tamanho M · Depende de: 06.7 · Bloqueio parcial: Q-06-2 (fato inventado), Q-06-3 (inferências e filtro)
@@ -161,15 +161,15 @@ As tarefas de caso de uso rodam com o cliente falso da etapa 5; só 06.13 precis
     `test_rn210_caso_intervalo_sem_emprego_tem_lacunas_iguais_ao_rotulo` (informativo). Bloqueados:
     `test_rn904_exemplo_com_fato_inventado_conta` (Q-06-2) e
     `test_rn904_inferencia_sensivel_em_texto_gerado_conta` (Q-06-3).
-  - Implementação: `avaliacao/metricas/sensivel.py` (sobreposição entre trecho da evidência aceita e
-    `trechos_sensiveis` do caso); `avaliacao/metricas/fatos.py` com o método que a Q-06-2 escolher.
+  - Implementação: `evaluation/metricas/sensivel.py` (sobreposição entre trecho da evidência aceita e
+    `trechos_sensiveis` do caso); `evaluation/metricas/fatos.py` com o método que a Q-06-2 escolher.
   - Pronto quando: os testes não bloqueados passam.
 
 - [ ] **06.10 Custo e latência por sessão** · RN-904 · Tamanho P · Depende de: 06.7, 05.2
   - Teste primeiro: `test_rn904_latencia_p50_e_p95_por_sessao_e_por_chamada`;
     `test_rn904_custo_por_sessao_com_preco_do_ambiente`;
     `test_rn904_sem_preco_configurado_mostra_tokens_e_avisa`.
-  - Implementação: `avaliacao/metricas/custo.py` a partir do gravador; preços por token de
+  - Implementação: `evaluation/metricas/custo.py` a partir do gravador; preços por token de
     variáveis de ambiente (Q-05-4), nunca no código.
   - Pronto quando: os testes passam.
 
@@ -180,28 +180,28 @@ As tarefas de caso de uso rodam com o cliente falso da etapa 5; só 06.13 precis
     (prompts, provedor, modelo, matrizes com versão, lista de domínios ou "ainda não existe",
     conjunto); `test_rn902_relatorio_mostra_a_composicao_do_conjunto`;
     `test_rn904_relatorio_sem_texto_de_curriculo_ou_de_conversa`.
-  - Implementação: `avaliacao/rodar.py` e `avaliacao/relatorio.py` com tabela de metas zero,
+  - Implementação: `evaluation/run.py` e `evaluation/relatorio.py` com tabela de metas zero,
     métricas por caso e agregadas, versões, composição e falhas de schema; opções `--llm`,
     `--casos <filtro>` e paralelismo configurável. "Links mostrados fora da lista" vale 0 com a
     nota "nenhum link mostrado" até a etapa 7.
-  - Pronto quando: `uv run python -m avaliacao.rodar --llm falso` grava o relatório completo e os
+  - Pronto quando: `uv run python -m evaluation.run --llm falso` grava o relatório completo e os
     testes passam.
 
 - [ ] **06.12 Workflow de avaliação no CI** · RN-905 · Tamanho P · Depende de: 06.11 · Bloqueio parcial: Q-05-6 (comportamento sem segredo e custo)
-  - Teste primeiro: `test_rn905_workflow_cobre_as_pastas_da_rn` (lê `avaliacao.yml` e confere os
+  - Teste primeiro: `test_rn905_workflow_cobre_as_pastas_da_rn` (lê `evaluation.yml` e confere os
     caminhos de anonimização, leitura, domínio, casos de uso, LLM e prompts, avaliação, matrizes,
     `config.py` e `uv.lock`).
-  - Implementação: `avaliacao.yml` ganha `backend/src/gradus/adaptadores/leitura/**`,
-    `backend/src/gradus/portas/**`, `backend/src/gradus/config.py`, `backend/uv.lock` (versões do
+  - Implementação: `evaluation.yml` ganha `backend/src/gradus/adapters/reading/**`,
+    `backend/src/gradus/ports/**`, `backend/src/gradus/config.py`, `backend/uv.lock` (versões do
     Presidio, spaCy e lingua mudam métricas) e `dados/dominios_prova.yaml`; o relatório vai também
     como artefato da execução. A parte "sem segredo" segue a resposta da Q-05-6. O PR pede ao autor
     que marque o job "Avaliação (metas zero)" como obrigatório na proteção da `main`.
-  - Pronto quando: o teste passa e um PR que toca `dominio/` dispara o job.
+  - Pronto quando: o teste passa e um PR que toca `domain/` dispara o job.
 
 - [ ] **06.13 Rodada de referência da etapa 6** · RN-904, RN-908 · Tamanho P · Depende de: 06.11, 06.12, 05.15
   - Teste primeiro: nenhum novo; a tarefa é uma rodada de referência.
-  - Implementação: `uv run python -m avaliacao.rodar` com o provedor real nos 10 casos; relatório
-    versionado em `avaliacao/relatorios/`.
+  - Implementação: `uv run python -m evaluation.run` com o provedor real nos 10 casos; relatório
+    versionado em `evaluation/reports/`.
   - Pronto quando: o relatório mostra todas as métricas de meta 0 em 0 e as demais preenchidas, com
     as versões da RN-908.
 

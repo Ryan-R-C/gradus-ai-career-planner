@@ -1,197 +1,189 @@
-"""Parâmetros da seção 13 em `config.py` (tarefa 01.2)."""
+"""Section 13 parameters in `config.py` (task 01.2)."""
 
 import dataclasses
 import re
-from pathlib import Path
 
 import pytest
 
-from gradus.config import ParametroInvalido, Parametros, carregar_parametros
-from gradus.dominio.modelos import Importancia
-
-ESPECIFICACAO = Path(__file__).resolve().parents[2] / "docs" / "regras-de-negocio.md"
-
-
-def test_secao13_config_valor_inicial_min_palavras_6() -> None:
-    assert carregar_parametros({}).min_palavras_evidencia_nivel == 6
+from gradus.config import InvalidParameter, Parameters, load_parameters
+from gradus.domain.models import Importance
+from tests.specification import parameter_names, section_13_table
 
 
-def test_secao13_config_valores_iniciais_de_peso_minimo_e_simultaneos() -> None:
-    parametros = carregar_parametros({})
-    assert dict(parametros.peso_importancia) == {
-        Importancia.ESSENCIAL: 3,
-        Importancia.IMPORTANTE: 2,
-        Importancia.DESEJAVEL: 1,
+def test_section13_config_initial_value_min_words_6() -> None:
+    assert load_parameters({}).min_evidence_words_for_level == 6
+
+
+def test_section13_config_initial_values_of_weight_minimum_and_concurrent() -> None:
+    parameters = load_parameters({})
+    assert dict(parameters.importance_weight) == {
+        Importance.ESSENTIAL: 3,
+        Importance.IMPORTANT: 2,
+        Importance.DESIRABLE: 1,
     }
-    assert parametros.min_horas_item == 4
-    assert parametros.max_itens_simultaneos == 2
+    assert parameters.min_item_hours == 4
+    assert parameters.max_concurrent_items == 2
 
 
-def test_secao13_config_sobrescrita_por_variavel_de_ambiente() -> None:
-    assert carregar_parametros({"TETO_PERGUNTAS": "20"}).teto_perguntas == 20
+def test_section13_config_overridden_by_environment_variable() -> None:
+    assert load_parameters({"MAX_QUESTIONS": "20"}).max_questions == 20
 
 
-def test_secao13_config_peso_importancia_pelo_ambiente() -> None:
-    parametros = carregar_parametros({"PESO_IMPORTANCIA": "ESSENCIAL=5, IMPORTANTE=3,DESEJAVEL=1"})
-    assert dict(parametros.peso_importancia) == {
-        Importancia.ESSENCIAL: 5,
-        Importancia.IMPORTANTE: 3,
-        Importancia.DESEJAVEL: 1,
+def test_section13_config_importance_weight_from_environment() -> None:
+    parameters = load_parameters({"IMPORTANCE_WEIGHT": "ESSENTIAL=5, IMPORTANT=3,DESIRABLE=1"})
+    assert dict(parameters.importance_weight) == {
+        Importance.ESSENTIAL: 5,
+        Importance.IMPORTANT: 3,
+        Importance.DESIRABLE: 1,
     }
 
 
-def test_config_variaveis_que_nao_sao_parametros_sao_ignoradas() -> None:
-    assert carregar_parametros({"PATH": "/usr/bin", "teto_perguntas": "99"}) == Parametros()
+def test_config_variables_that_are_not_parameters_are_ignored() -> None:
+    assert load_parameters({"PATH": "/usr/bin", "max_questions": "99"}) == Parameters()
 
 
 @pytest.mark.parametrize(
-    ("nome", "valor"),
+    ("name", "value"),
     [
-        ("TETO_PERGUNTAS", "quinze"),
-        ("TETO_PERGUNTAS", ""),
-        ("TETO_PERGUNTAS", "15.5"),
-        ("TETO_PERGUNTAS", "1_5"),
-        ("TETO_PERGUNTAS", "\N{ARABIC-INDIC DIGIT FIVE}"),  # int() aceitaria
-        ("MAX_PRAZO_MESES", "0"),
-        ("MAX_HORAS_SEMANA", "-1"),
-        ("HORIZONTE_SEMANAS", "0"),
-        ("MIN_PALAVRAS_EVIDENCIA_NIVEL", "0"),
-        ("MIN_HORAS_ITEM", "0"),
-        ("MAX_ITENS_SIMULTANEOS", "0"),
-        ("MAX_APROFUNDAMENTOS", "-1"),
+        ("MAX_QUESTIONS", "fifteen"),
+        ("MAX_QUESTIONS", ""),
+        ("MAX_QUESTIONS", "15.5"),
+        ("MAX_QUESTIONS", "1_5"),
+        ("MAX_QUESTIONS", "\N{ARABIC-INDIC DIGIT FIVE}"),  # int() would accept it
+        ("MAX_DEADLINE_MONTHS", "0"),
+        ("MAX_WEEKLY_HOURS", "-1"),
+        ("HORIZON_WEEKS", "0"),
+        ("MIN_EVIDENCE_WORDS_FOR_LEVEL", "0"),
+        ("MIN_ITEM_HOURS", "0"),
+        ("MAX_CONCURRENT_ITEMS", "0"),
+        ("MAX_FOLLOW_UPS", "-1"),
     ],
 )
-def test_secao13_config_valor_invalido_falha_com_o_nome_do_parametro(nome: str, valor: str) -> None:
-    with pytest.raises(ParametroInvalido, match=nome):
-        carregar_parametros({nome: valor})
+def test_section13_config_invalid_value_fails_with_the_parameter_name(
+    name: str, value: str
+) -> None:
+    with pytest.raises(InvalidParameter, match=name):
+        load_parameters({name: value})
 
 
-def test_secao13_config_max_aprofundamentos_aceita_0() -> None:
-    assert carregar_parametros({"MAX_APROFUNDAMENTOS": "0"}).max_aprofundamentos == 0
+def test_section13_config_max_follow_ups_accepts_0() -> None:
+    assert load_parameters({"MAX_FOLLOW_UPS": "0"}).max_follow_ups == 0
 
 
-def test_secao13_config_aceita_o_minimo_1_e_espacos_em_volta() -> None:
-    parametros = carregar_parametros({"MAX_PRAZO_MESES": "1", "MAX_HORAS_SEMANA": " 12\n"})
-    assert (parametros.max_prazo_meses, parametros.max_horas_semana) == (1, 12)
+def test_section13_config_accepts_the_minimum_1_and_surrounding_spaces() -> None:
+    parameters = load_parameters({"MAX_DEADLINE_MONTHS": "1", "MAX_WEEKLY_HOURS": " 12\n"})
+    assert (parameters.max_deadline_months, parameters.max_weekly_hours) == (1, 12)
 
 
 @pytest.mark.parametrize(
-    "valor",
+    "value",
     [
-        "9" * 5000,  # int() falharia sem dizer o nome do parâmetro
-        "\N{NO-BREAK SPACE}12",  # só espaço comum, tabulação e quebra de linha são aparados
+        "9" * 5000,  # int() would fail without saying the parameter's name
+        "\N{NO-BREAK SPACE}12",  # only plain space, tab and line break are trimmed
         "+12",
     ],
 )
-def test_secao13_config_formatos_recusados_dizem_o_nome(valor: str) -> None:
-    with pytest.raises(ParametroInvalido, match="MAX_HORAS_SEMANA"):
-        carregar_parametros({"MAX_HORAS_SEMANA": valor})
+def test_section13_config_refused_formats_say_the_name(value: str) -> None:
+    with pytest.raises(InvalidParameter, match="MAX_WEEKLY_HOURS"):
+        load_parameters({"MAX_WEEKLY_HOURS": value})
 
 
 @pytest.mark.parametrize(
-    "valor",
+    "value",
     [
-        "ESSENCIAL=3,IMPORTANTE=2",  # falta uma importância
-        "ESSENCIAL=3,IMPORTANTE=2,DESEJAVEL=1,OUTRA=1",  # importância que não existe
-        "ESSENCIAL=3,IMPORTANTE=2,DESEJAVEL=1,ESSENCIAL=5",  # completa, mas repetida
-        "ESSENCIAL=3,IMPORTANTE=dois,DESEJAVEL=1",
-        "ESSENCIAL=3,IMPORTANTE=0,DESEJAVEL=1",
-        "essencial=3,importante=2,desejavel=1",
-        "ESSENCIAL 3,IMPORTANTE 2,DESEJAVEL 1",
+        "ESSENTIAL=3,IMPORTANT=2",  # an importance is missing
+        "ESSENTIAL=3,IMPORTANT=2,DESIRABLE=1,OTHER=1",  # an importance that does not exist
+        "ESSENTIAL=3,IMPORTANT=2,DESIRABLE=1,ESSENTIAL=5",  # complete, but repeated
+        "ESSENTIAL=3,IMPORTANT=two,DESIRABLE=1",
+        "ESSENTIAL=3,IMPORTANT=0,DESIRABLE=1",
+        "essential=3,important=2,desirable=1",
+        "ESSENTIAL 3,IMPORTANT 2,DESIRABLE 1",
+        "ESSENCIAL=3,IMPORTANTE=2,DESEJAVEL=1",  # the rules' names are not the code's
         "",
     ],
 )
-def test_secao13_config_peso_importancia_invalido_falha_com_o_nome(valor: str) -> None:
-    with pytest.raises(ParametroInvalido, match="PESO_IMPORTANCIA"):
-        carregar_parametros({"PESO_IMPORTANCIA": valor})
+def test_section13_config_invalid_importance_weight_fails_with_the_name(value: str) -> None:
+    with pytest.raises(InvalidParameter, match="IMPORTANCE_WEIGHT"):
+        load_parameters({"IMPORTANCE_WEIGHT": value})
 
 
-def test_config_parametros_sao_imutaveis() -> None:
-    parametros = carregar_parametros({})
+def test_config_parameters_are_immutable() -> None:
+    parameters = load_parameters({})
     with pytest.raises(dataclasses.FrozenInstanceError):
-        parametros.teto_perguntas = 1  # type: ignore[misc]
+        parameters.max_questions = 1  # type: ignore[misc]
     with pytest.raises(TypeError):
-        parametros.peso_importancia[Importancia.ESSENCIAL] = 9  # type: ignore[index]
+        parameters.importance_weight[Importance.ESSENTIAL] = 9  # type: ignore[index]
 
 
-def test_config_parametros_construidos_no_codigo_tambem_sao_validados() -> None:
-    with pytest.raises(ParametroInvalido, match="MIN_HORAS_ITEM"):
-        Parametros(min_horas_item=0)
-    with pytest.raises(ParametroInvalido, match="TETO_PERGUNTAS"):
-        Parametros(teto_perguntas=True)
-    with pytest.raises(ParametroInvalido, match="PESO_IMPORTANCIA"):
-        Parametros(peso_importancia=None)  # type: ignore[arg-type]
+def test_config_parameters_built_in_code_are_also_validated() -> None:
+    with pytest.raises(InvalidParameter, match="MIN_ITEM_HOURS"):
+        Parameters(min_item_hours=0)
+    with pytest.raises(InvalidParameter, match="MAX_QUESTIONS"):
+        Parameters(max_questions=True)
+    with pytest.raises(InvalidParameter, match="IMPORTANCE_WEIGHT"):
+        Parameters(importance_weight=None)  # type: ignore[arg-type]
 
 
-def test_secao13_config_pesos_construidos_com_texto_viram_importancia() -> None:
-    parametros = Parametros(peso_importancia={"ESSENCIAL": 3, "IMPORTANTE": 2, "DESEJAVEL": 1})  # type: ignore[dict-item]
-    assert all(type(chave) is Importancia for chave in parametros.peso_importancia)
+def test_section13_config_weights_built_with_text_become_importance() -> None:
+    parameters = Parameters(importance_weight={"ESSENTIAL": 3, "IMPORTANT": 2, "DESIRABLE": 1})  # type: ignore[dict-item]
+    assert all(type(key) is Importance for key in parameters.importance_weight)
 
 
-# ---------------------------------------------------------------- seção 13 do documento
+# ---------------------------------------------------------------- section 13 of the document
 
 
-def _tabela_da_secao_13() -> dict[str, str]:
-    texto = ESPECIFICACAO.read_text(encoding="utf-8")
-    secao = texto.split("## 13. Parâmetros", 1)[1].split("\n## ", 1)[0]
-    linhas = re.findall(r"^\| `([A-Z_]+)` \| ([^|]+) \|", secao, flags=re.MULTILINE)
-    return {nome: valor.strip() for nome, valor in linhas}
+_WEIGHTS_IN_DOCUMENT = re.compile(r"ESSENCIAL (\d+) · IMPORTANTE (\d+) · DESEJAVEL (\d+)")
+# Integer with a thousands dot and an optional comment: "6", "30.000", "13 (cerca de 90 dias)".
+_INTEGER_IN_DOCUMENT = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+)(?: \([^)]*\))?")
 
 
-_PESOS_NO_DOCUMENTO = re.compile(r"ESSENCIAL (\d+) · IMPORTANTE (\d+) · DESEJAVEL (\d+)")
-# Inteiro com ponto de milhar e comentário opcional: "6", "30.000", "13 (cerca de 90 dias)".
-_INTEIRO_NO_DOCUMENTO = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+)(?: \([^)]*\))?")
-
-
-def _valor_inicial_do_documento(nome: str, texto: str) -> object:
-    """Lê o valor da tabela exigindo o formato inteiro; "6,5" ou "6 a 8" fazem o teste falhar."""
-    if nome == "PESO_IMPORTANCIA":
-        pesos = _PESOS_NO_DOCUMENTO.fullmatch(texto)
-        assert pesos, f"{nome}: valor inicial {texto!r} fora do formato esperado"
-        return dict(zip(Importancia, map(int, pesos.groups()), strict=True))
-    numero = _INTEIRO_NO_DOCUMENTO.fullmatch(texto)
-    assert numero, f"{nome}: valor inicial {texto!r} não é um inteiro"
-    return int(numero[1].replace(".", ""))
-
-
-@pytest.mark.parametrize("campo", dataclasses.fields(Parametros), ids=lambda campo: campo.name)
-def test_secao13_valores_iniciais_iguais_a_tabela_do_documento(
-    campo: dataclasses.Field[object],
-) -> None:
-    """Cada parâmetro de `config.py` está na seção 13 com o mesmo valor inicial."""
-    tabela = _tabela_da_secao_13()
-    nome = campo.name.upper()
-    assert nome in tabela, f"{nome} não está na tabela da seção 13"
-    valor = getattr(Parametros(), campo.name)
-    if nome == "PESO_IMPORTANCIA":
-        valor = dict(valor)
-    assert valor == _valor_inicial_do_documento(nome, tabela[nome])
-
-
-def test_secao13_config_tamanho_da_matriz_vale_8_a_15_por_padrao() -> None:
-    parametros = carregar_parametros({})
-    assert (parametros.min_competencias_matriz, parametros.max_competencias_matriz) == (8, 15)
+def _initial_value_in_document(name: str, text: str) -> object:
+    """Reads the table value requiring the integer format; "6,5" or "6 a 8" make the test fail."""
+    if name == "PESO_IMPORTANCIA":
+        weights = _WEIGHTS_IN_DOCUMENT.fullmatch(text)
+        assert weights, f"{name}: initial value {text!r} outside the expected format"
+        return dict(zip(Importance, map(int, weights.groups()), strict=True))
+    number = _INTEGER_IN_DOCUMENT.fullmatch(text)
+    assert number, f"{name}: initial value {text!r} is not an integer"
+    return int(number[1].replace(".", ""))
 
 
 @pytest.mark.parametrize(
-    "ambiente",
+    "parameter", dataclasses.fields(Parameters), ids=lambda parameter: parameter.name
+)
+def test_section13_initial_values_equal_to_the_document_table(
+    parameter: dataclasses.Field[object],
+) -> None:
+    """Each `config.py` parameter is in section 13, through the glossary, with the same value."""
+    name = parameter.name.upper()
+    rules_name = parameter_names().get(name)
+    assert rules_name, f"{name} has no section 13 parameter in docs/glossary.md"
+    value = getattr(Parameters(), parameter.name)
+    if name == "IMPORTANCE_WEIGHT":
+        value = dict(value)
+    assert value == _initial_value_in_document(rules_name, section_13_table()[rules_name])
+
+
+def test_section13_config_matrix_size_is_8_to_15_by_default() -> None:
+    parameters = load_parameters({})
+    assert (parameters.min_matrix_competencies, parameters.max_matrix_competencies) == (8, 15)
+
+
+@pytest.mark.parametrize(
+    "environment",
     [
-        {"MIN_COMPETENCIAS_MATRIZ": "16"},
-        {"MAX_COMPETENCIAS_MATRIZ": "7"},
-        {"MIN_COMPETENCIAS_MATRIZ": "10", "MAX_COMPETENCIAS_MATRIZ": "9"},
+        {"MIN_MATRIX_COMPETENCIES": "16"},
+        {"MAX_MATRIX_COMPETENCIES": "7"},
+        {"MIN_MATRIX_COMPETENCIES": "10", "MAX_MATRIX_COMPETENCIES": "9"},
     ],
 )
-def test_secao13_config_min_maior_que_max_falha_ao_carregar(ambiente: dict[str, str]) -> None:
-    with pytest.raises(
-        ParametroInvalido, match=r"MAX_COMPETENCIAS_MATRIZ.*MIN_COMPETENCIAS_MATRIZ"
-    ):
-        carregar_parametros(ambiente)
-    with pytest.raises(ParametroInvalido, match="MAX_COMPETENCIAS_MATRIZ"):
-        Parametros(min_competencias_matriz=12, max_competencias_matriz=11)
+def test_section13_config_min_greater_than_max_fails_on_load(environment: dict[str, str]) -> None:
+    with pytest.raises(InvalidParameter, match=r"MAX_MATRIX_COMPETENCIES.*MIN_MATRIX_COMPETENCIES"):
+        load_parameters(environment)
+    with pytest.raises(InvalidParameter, match="MAX_MATRIX_COMPETENCIES"):
+        Parameters(min_matrix_competencies=12, max_matrix_competencies=11)
 
 
-def test_secao13_config_min_igual_a_max_e_aceito() -> None:
-    parametros = carregar_parametros(
-        {"MIN_COMPETENCIAS_MATRIZ": "10", "MAX_COMPETENCIAS_MATRIZ": "10"}
-    )
-    assert parametros.min_competencias_matriz == parametros.max_competencias_matriz == 10
+def test_section13_config_min_equal_to_max_is_accepted() -> None:
+    parameters = load_parameters({"MIN_MATRIX_COMPETENCIES": "10", "MAX_MATRIX_COMPETENCIES": "10"})
+    assert parameters.min_matrix_competencies == parameters.max_matrix_competencies == 10

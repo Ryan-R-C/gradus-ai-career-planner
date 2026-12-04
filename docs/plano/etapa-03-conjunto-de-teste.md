@@ -5,7 +5,7 @@
 
 ## Objetivo
 
-Existe em `backend/avaliacao/` o primeiro conjunto de teste do Gradus: 10 casos sintéticos com
+Existe em `backend/evaluation/` o primeiro conjunto de teste do Gradus: 10 casos sintéticos com
 cargo-alvo TEC_DEV (5 com currículo em português, 5 em inglês), cada um com rótulo-ouro e uma
 persona com roteiro fixo, dados pessoais gerados por script, e um executor de entrevista simulada
 que responde pelo `competencia_id`, sem LLM, testado contra um sistema falso. Tudo isso existe
@@ -15,7 +15,7 @@ que responde pelo `competencia_id`, sem LLM, testado contra um sistema falso. Tu
 
 | RN | O que esta etapa entrega | Completa? |
 | --- | --- | --- |
-| RN-901 | Gerador de dados pessoais sintéticos por semente; todo caso com `sintetico: true`, conferido pelo carregador (além do hook); templates sem dado pessoal fora de marcador | sim (vale para todo caso futuro) |
+| RN-901 | Gerador de dados pessoais sintéticos por semente; todo caso com `synthetic: true`, conferido pelo carregador (além do hook); templates sem dado pessoal fora de marcador | sim (vale para todo caso futuro) |
 | RN-902 | Schema do caso com rótulo-ouro (competências e nível atual com trecho, lacunas com tipo e prioridade) e persona; 10 casos TEC_DEV, metade pt e metade en; checagem de composição | parcial (outros cinco cargos na etapa 10; mudança de área e rascunho na etapa 11; categoria "requisito formal faltando" depende da Q-03-1) |
 | RN-903 | Personas com roteiro fixo (resposta e aprofundamento por competência); executor que responde pelo `competencia_id` da lacuna perguntada, sem LLM; competência sem roteiro equivale a pular | parcial (ligação com o Gradus real na etapa 6) |
 | RN-308 | Caso "quem se subestima": nível autodeclarado da persona abaixo do maior nível do rótulo-ouro | parcial (regra no domínio, etapa 1; uso no caso de uso, etapa 5) |
@@ -28,32 +28,32 @@ que responde pelo `competencia_id`, sem LLM, testado contra um sistema falso. Tu
 
 ## Depende de
 
-- Etapa 1: enums de `dominio/modelos.py` (`TipoLacuna`, `Prioridade`, `Importancia`,
-  `ContextoExemplo`, `Area`; tarefa 01.1), `prioridade_da_importancia()` (01.1),
-  `normalizar_texto()` e `localizar_trecho()` de `dominio/evidencia.py` (01.5 e 01.6) e o padrão
-  `Parametros`/`carregar_parametros()` de `config.py` (01.2). O schema do caso reaproveita esses
+- Etapa 1: enums de `domain/models.py` (`GapType`, `Priority`, `Importance`,
+  `ExampleContext`, `Area`; tarefa 01.1), `priority_for_importance()` (01.1),
+  `normalize_text()` e `locate_excerpt()` de `domain/evidence.py` (01.5 e 01.6) e o padrão
+  `Parameters`/`load_parameters()` de `config.py` (01.2). O schema do caso reaproveita esses
   enums. Os enums de idioma da seção 4 não estão na etapa 1 e entram em 03.2.
 - Etapa 2: matriz TEC_DEV curada e válida em `dados/matrizes/`, o carregador em
-  `adaptadores/matrizes/` e a biblioteca de YAML adotada lá. Os rótulos-ouro citam IDs de
+  `adapters/matrices/` e a biblioteca de YAML adotada lá. Os rótulos-ouro citam IDs de
   competência e degrau dessa matriz.
 
 ## Entregáveis
 
-- `backend/avaliacao/__init__.py`
-- `backend/avaliacao/sintetico.py` — gerador de dados pessoais sintéticos (RN-901).
-- `backend/avaliacao/casos.py` — schema Pydantic do caso, preenchimento dos templates, carregador e
-  CLI `python -m avaliacao.casos validar|mostrar <id>`.
-- `backend/avaliacao/composicao.py` — checagem da composição (RN-902).
-- `backend/avaliacao/sistema_sob_teste.py` — protocolo `SistemaSobTeste` e tipos da interação.
-- `backend/avaliacao/executor.py` — entrevista simulada (RN-903).
-- `backend/avaliacao/dados/conjunto.yaml` — manifesto (versão do conjunto, `sintetico: true`).
-- `backend/avaliacao/dados/TEC_DEV/*.yaml` — 10 casos.
+- `backend/evaluation/__init__.py`
+- `backend/evaluation/sintetico.py` — gerador de dados pessoais sintéticos (RN-901).
+- `backend/evaluation/casos.py` — schema Pydantic do caso, preenchimento dos templates, carregador e
+  CLI `python -m evaluation.casos validar|mostrar <id>`.
+- `backend/evaluation/composicao.py` — checagem da composição (RN-902).
+- `backend/evaluation/sistema_sob_teste.py` — protocolo `SistemaSobTeste` e tipos da interação.
+- `backend/evaluation/runner.py` — entrevista simulada (RN-903).
+- `backend/evaluation/data/conjunto.yaml` — manifesto (versão do conjunto, `synthetic: true`).
+- `backend/evaluation/data/TEC_DEV/*.yaml` — 10 casos.
 - `backend/src/gradus/config.py` — `MIN_CURRICULOS_POR_CARGO`, `MIN_CASOS_MUDANCA_AREA`,
-  `MIN_CASOS_RASCUNHO` (seção 13) em `Parametros`, no padrão da tarefa 01.2.
-- `backend/src/gradus/dominio/modelos.py` — enums `IdiomaCurriculo` (`PT`, `EN`) e
+  `MIN_CASOS_RASCUNHO` (seção 13) em `Parameters`, no padrão da tarefa 01.2.
+- `backend/src/gradus/domain/models.py` — enums `IdiomaCurriculo` (`PT`, `EN`) e
   `IdiomaInterface` (`PT_BR`, `EN`), com os nomes da seção 4.
-- `backend/tests/avaliacao/` — testes do gerador, do carregador, da composição e do executor.
-- `backend/tests/arquitetura/test_avaliacao_separada.py` — `gradus` não importa `avaliacao`.
+- `backend/tests/evaluation/` — testes do gerador, do carregador, da composição e do executor.
+- `backend/tests/architecture/test_avaliacao_separada.py` — `gradus` não importa `avaliacao`.
 
 ## Tarefas
 
@@ -67,14 +67,14 @@ Cada tarefa vira um branch `etapa-03/<slug>` e um PR. Ordem de execução de cim
     `test_rn901_formatos_variados_de_cada_dado` (CPF com e sem pontuação, telefone com e sem DDI,
     nome em maiúsculas e sem acento, nome dentro do e-mail);
     `test_rn901_link_de_prova_tem_caminho_sintetico`.
-  - Implementação: `avaliacao/sintetico.py` com `DadosPessoaisSinteticos` (nome completo, partes
+  - Implementação: `evaluation/sintetico.py` com `DadosPessoaisSinteticos` (nome completo, partes
     do nome, e-mail, telefones, CPF, RG, CNH, passaporte, CEP, logradouro e número, data de
     nascimento, idade, URL pessoal, URLs de prova) e `gerar(semente: int, idioma) ->
     DadosPessoaisSinteticos`, só com a biblioteca padrão (`random.Random(semente)`); listas de
     nomes e sobrenomes no próprio módulo. Formatos por modificador
     (`formatar(dado, "sem_pontuacao" | "maiusculas" | "internacional" | ...)`).
-  - Pronto quando: `uv run pytest tests/avaliacao/test_sintetico.py` passa e
-    `uv run python -m avaliacao.sintetico --semente 1` imprime um conjunto de dados de exemplo.
+  - Pronto quando: `uv run pytest tests/evaluation/test_sintetico.py` passa e
+    `uv run python -m evaluation.sintetico --semente 1` imprime um conjunto de dados de exemplo.
 
 - [ ] **03.2 Schema do caso, preenchimento dos templates e carregador** · RN-901, RN-902, RN-903 · Tamanho M · Depende de: 03.1, etapa 2 (matriz TEC_DEV)
   - Teste primeiro: `test_rn901_carregar_recusa_caso_sem_sintetico_true`;
@@ -90,9 +90,9 @@ Cada tarefa vira um branch `etapa-03/<slug>` e um PR. Ordem de execução de cim
     `test_rn903_roteiro_so_cita_competencias_da_matriz_alvo`;
     `test_rn903_entrada_do_roteiro_tem_resposta_e_aprofundamento`;
     `test_rn105_idiomas_com_os_nomes_da_secao_4`.
-  - Implementação: enums `IdiomaCurriculo` e `IdiomaInterface` em `dominio/modelos.py` (a etapa 1
+  - Implementação: enums `IdiomaCurriculo` e `IdiomaInterface` em `domain/models.py` (a etapa 1
     não os cria; a etapa 4 os usa). `uv add pydantic`, se a etapa 2 ainda não tiver adicionado.
-    `avaliacao/casos.py`. Modelos Pydantic: `Metadados` (id, `sintetico:
+    `evaluation/casos.py`. Modelos Pydantic: `Metadados` (id, `sintetico:
     Literal[True]`, semente, idioma do currículo, idioma da interface, categorias, `matriz_id`,
     `matriz_versao`), `Curriculo` (template de texto), `RotuloOuro` (competências: id, nível pelo
     currículo, trechos, indicador opcional; lacunas: id, prioridade, tipo esperado, nível do
@@ -102,21 +102,21 @@ Cada tarefa vira um branch `etapa-03/<slug>` e um PR. Ordem de execução de cim
     obrigatórias da RN-902 mais `MUDANCA_AREA` e `RASCUNHO`. `carregar_casos(pasta) ->
     list[CasoPreenchido]`. CLI `validar` e `mostrar <id>` (mostra o texto preenchido, para revisão).
     Teste de arquitetura `test_gradus_nao_importa_avaliacao`.
-  - Pronto quando: `uv run pytest tests/avaliacao/test_casos.py tests/arquitetura` passa e
-    `uv run python -m avaliacao.casos validar` sai com 0.
+  - Pronto quando: `uv run pytest tests/evaluation/test_casos.py tests/architecture` passa e
+    `uv run python -m evaluation.casos validar` sai com 0.
 
 - [ ] **03.3 Casos TEC_DEV, lote A (3 em português)** · RN-901, RN-902, RN-903, RN-308 · Tamanho M · Depende de: 03.2
   - Teste primeiro: os testes de 03.2 rodam parametrizados sobre cada caso novo
     (`test_rn902_trecho_ouro_existe_no_curriculo_preenchido[<id>]` etc.) e
     `test_rn308_caso_subestimacao_tem_autodeclarado_abaixo_do_evidenciado_ouro`.
-  - Implementação: três casos em `avaliacao/dados/TEC_DEV/`: (1) progressão pleno → sênior sem
+  - Implementação: três casos em `evaluation/data/TEC_DEV/`: (1) progressão pleno → sênior sem
     categoria especial; (2) `SUBESTIMACAO`; (3) `CURRICULO_DESORGANIZADO` (sem seções, ordem
     trocada, listas misturadas). Dados pessoais só por marcador, em posições variadas (cabeçalho,
     corpo, dentro de e-mail e de link, nome em maiúsculas). Roteiro para cada lacuna do rótulo,
     com respostas que exercitem os passos 2 a 6 da RN-510 (exemplo que sustenta o nível, exemplo
     abaixo do esperado, "fiz um curso", "nunca fiz", resposta vaga) e ao menos uma competência
     sem roteiro (pular).
-  - Pronto quando: `uv run python -m avaliacao.casos validar` sai com 0, os testes passam e o PR
+  - Pronto quando: `uv run python -m evaluation.casos validar` sai com 0, os testes passam e o PR
     traz, para revisão humana, a justificativa de cada nível ouro pelo indicador da matriz.
 
 - [ ] **03.4 Casos TEC_DEV, lote B (2 em português, 1 em inglês)** · RN-901, RN-902, RN-903, RN-209, RN-210, RN-206, RN-307 · Tamanho M · Depende de: 03.2
@@ -148,55 +148,55 @@ Cada tarefa vira um branch `etapa-03/<slug>` e um PR. Ordem de execução de cim
     EN e interface PT_BR); `test_rn902_casos_obrigatorios_presentes` (bloqueado pela Q-03-1);
     `test_rn902_relatorio_lista_o_que_falta` (mudança de área e rascunho aparecem como pendentes,
     sem reprovar, até a etapa 11); `test_rn908_hash_do_conjunto_muda_quando_um_caso_muda`.
-  - Implementação: `avaliacao/composicao.py` com `verificar_composicao(casos, matrizes_curadas) ->
+  - Implementação: `evaluation/composicao.py` com `verificar_composicao(casos, matrizes_curadas) ->
     RelatorioComposicao`; parâmetros `MIN_CURRICULOS_POR_CARGO`, `MIN_CASOS_MUDANCA_AREA` e
-    `MIN_CASOS_RASCUNHO` em `Parametros` (`config.py`); manifesto `avaliacao/dados/conjunto.yaml` (versão
-    explícita e `sintetico: true`) e `versao_do_conjunto()` = versão + hash do conteúdo dos casos.
-  - Pronto quando: `uv run pytest tests/avaliacao/test_composicao.py` passa (com o teste da
+    `MIN_CASOS_RASCUNHO` em `Parameters` (`config.py`); manifesto `evaluation/data/conjunto.yaml` (versão
+    explícita e `synthetic: true`) e `versao_do_conjunto()` = versão + hash do conteúdo dos casos.
+  - Pronto quando: `uv run pytest tests/evaluation/test_composicao.py` passa (com o teste da
     Q-03-1 marcado `skip` citando a questão até a resposta).
 
 - [ ] **03.7 Protocolo do sistema sob teste e sistema roteirizado falso** · RN-903 · Tamanho P · Depende de: 03.2
   - Teste primeiro: `test_rn903_sistema_falso_pergunta_na_ordem_roteirizada` (sanidade do falso
     usado nos testes do executor).
-  - Implementação: `avaliacao/sistema_sob_teste.py` com o protocolo `SistemaSobTeste`:
+  - Implementação: `evaluation/sistema_sob_teste.py` com o protocolo `SistemaSobTeste`:
     `iniciar(curriculo_texto, nivel_autodeclarado, idioma_interface)`,
-    `confirmar_perfil(cargo_atual, provas_confirmadas)`, `definir_objetivo(objetivo)`,
+    `confirmar_perfil(cargo_atual, provas_confirmadas)`, `set_goal(objetivo)`,
     `proxima_pergunta() -> PerguntaSimulada | None` (`competencia_id`, `aprofundamento: bool`,
     texto), `responder(texto)`, `pular()`, `resultado() -> ResultadoSimulado` (perfil, avaliações,
     lacunas, ajustes pendentes, a confirmar, `perguntas_feitas` e os textos anonimizados por
-    `fonte_id`, para as métricas). Sistema falso em `tests/avaliacao/sistema_falso.py`.
+    `fonte_id`, para as métricas). Sistema falso em `tests/evaluation/sistema_falso.py`.
   - Pronto quando: o teste passa e `uv run mypy src` e o ruff continuam limpos.
 
 - [ ] **03.8 Executor da entrevista simulada** · RN-903, RN-511, RN-508 · Tamanho M · Depende de: 03.7
   - Teste primeiro: `test_rn903_responde_pelo_competencia_id_da_pergunta`;
     `test_rn903_aprofundamento_usa_a_segunda_resposta_do_roteiro`;
     `test_rn903_competencia_sem_roteiro_equivale_a_pular`;
-    `test_rn903_executor_nao_importa_llm` (AST: nada de `gradus.adaptadores.llm` em
-    `avaliacao/executor.py`); `test_rn903_pergunta_alem_do_aprofundamento_na_mesma_lacuna_e_erro`
+    `test_rn903_executor_nao_importa_llm` (AST: nada de `gradus.adapters.llm` em
+    `evaluation/runner.py`); `test_rn903_pergunta_alem_do_aprofundamento_na_mesma_lacuna_e_erro`
     (oráculo da RN-511: mais de 1 + `MAX_APROFUNDAMENTOS` perguntas sobre a mesma lacuna, com o
     valor de `config.py`, acusa defeito do sistema);
     `test_rn903_executor_para_quando_o_sistema_nao_tem_mais_perguntas` (RN-508);
     `test_rn903_transcricao_guarda_ids_e_acoes` (turnos com `competencia_id`, aprofundamento e
     ação RESPONDEU/PULOU).
-  - Implementação: `avaliacao/executor.py` com `executar(caso: CasoPreenchido, sistema:
+  - Implementação: `evaluation/runner.py` com `executar(caso: CasoPreenchido, sistema:
     SistemaSobTeste) -> Transcricao`: envia currículo e nível autodeclarado, confirma perfil,
     cargo atual e provas da persona, define o objetivo, e responde cada pergunta só pelo
     `competencia_id` e pela flag de aprofundamento. Limite de segurança de perguntas por sessão
     (`TETO_PERGUNTAS` + 1) para não entrar em laço com um sistema defeituoso.
-  - Pronto quando: `uv run pytest tests/avaliacao/test_executor.py` passa.
+  - Pronto quando: `uv run pytest tests/evaluation/test_executor.py` passa.
 
 - [ ] **03.9 Roteiros para todas as competências da matriz-alvo** · RN-903 · Tamanho M · Depende de: 03.3, 03.4, 03.5 · Bloqueada por: Q-03-3
   - Teste primeiro: `test_rn903_roteiro_cobre_todas_as_competencias_da_matriz_alvo` (só se a
     resposta da Q-03-3 for a opção (a)).
   - Implementação: completar os roteiros dos 10 casos para as competências que não são lacuna no
     rótulo-ouro.
-  - Pronto quando: o teste passa e `uv run python -m avaliacao.casos validar` sai com 0. Se a
+  - Pronto quando: o teste passa e `uv run python -m evaluation.casos validar` sai com 0. Se a
     resposta for a opção (b), a tarefa é fechada sem código, citando a issue.
 
 ## Decisões técnicas
 
-1. **Um caso, um YAML** em `backend/avaliacao/dados/<MATRIZ_ID>/<caso_id>.yaml`, com
-   `metadados.sintetico: true`. O hook barra a gravação sem essa marca; o carregador confere de
+1. **Um caso, um YAML** em `backend/evaluation/data/<MATRIZ_ID>/<caso_id>.yaml`, com
+   `metadados.synthetic: true`. O hook barra a gravação sem essa marca; o carregador confere de
    novo, porque arquivos gerados por script não passam pelo hook.
 2. **Nenhum dado pessoal escrito nos casos.** Currículo e respostas do roteiro são templates com
    marcadores (`{{nome}}`, `{{email}}`, `{{cpf:sem_pontuacao}}`, `{{url_prova_1}}`...) preenchidos
@@ -217,7 +217,7 @@ Cada tarefa vira um branch `etapa-03/<slug>` e um PR. Ordem de execução de cim
    (RN-903); toda entrada tem `resposta` e `aprofundamento`.
 7. **Protocolo antes do sistema.** O executor fala com `SistemaSobTeste`, não com os casos de uso,
    que só existem nas etapas 5 e 6. A etapa 6 implementa o protocolo com o Gradus real
-   (`avaliacao/sistema_gradus.py`).
+   (`evaluation/sistema_gradus.py`).
 8. **`avaliacao` importa `gradus`; `gradus` nunca importa `avaliacao`** (teste de arquitetura em
    03.2).
 9. **Revisão humana dos rótulos.** Como as matrizes, casos novos entram em PR com a justificativa

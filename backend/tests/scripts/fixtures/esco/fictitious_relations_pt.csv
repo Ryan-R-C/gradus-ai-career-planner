@@ -1,0 +1,5 @@
+COL_OCCUPATION,COL_TYPE,COL_SKILL
+http://example.invalid/esco/occupation/fictitious-3,fictitious-type-1,http://example.invalid/esco/skill/fictitious-c
+http://example.invalid/esco/occupation/fictitious-2,fictitious-type-1,http://example.invalid/esco/skill/fictitious-b
+http://example.invalid/esco/occupation/fictitious-1,fictitious-type-2,http://example.invalid/esco/skill/fictitious-a
+http://example.invalid/esco/occupation/fictitious-1,fictitious-type-1,http://example.invalid/esco/skill/fictitious-b

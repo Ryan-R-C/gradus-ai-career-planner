@@ -37,19 +37,19 @@ rotas de entrada e de conta; as rotas do fluxo e todas as telas são da etapa 9.
 
 ## Depende de
 
-- Etapa 1: entidades, `Sessao` e máquina de estados, `Parametros` em `config.py`, porta `Relogio`.
+- Etapa 1: entidades, `Session` e máquina de estados, `Parameters` em `config.py`, porta `Clock`.
 - Etapa 3: gerador de dados sintéticos e casos (currículo do canário, 08.18).
 - Etapa 4: `MemoriaSessao` e contexto do anonimizador (decisão 11 da etapa 4 deixa para cá a
   travessia entre requisições); anonimizador.
-- Etapa 5: `analisar_curriculo`, avaliação contra a matriz (RN-501) e custo por chamada.
-- Etapa 6: `conduzir_entrevista` e o estado da entrevista.
+- Etapa 5: `analyze_resume`, avaliação contra a matriz (RN-501) e custo por chamada.
+- Etapa 6: `conduct_interview` e o estado da entrevista.
 - Etapa 7: entidades do plano (07.1), `CatalogoTextos` (07.7), porta `CacheBusca` (07.25) e
-  `gerar_plano` (07.27).
+  `generate_plan` (07.27).
 
 As etapas 5 a 7 usam repositórios em memória; esta etapa implementa as mesmas portas com
-SQLAlchemy (a convenção do CLAUDE.md é a porta `RepositorioContas`, dividida em protocolos menores
+SQLAlchemy (a convenção do CLAUDE.md é a porta `AccountRepository`, dividida em protocolos menores
 no mesmo módulo se crescer). Etapas de outros lotes que dependem desta: 9 (API e telas), 11
-(rascunho na conta, 11.6), 12 (conta, `EnvioEmail`, tarefas periódicas; os campos
+(rascunho na conta, 11.6), 12 (conta, `EmailSender`, tarefas periódicas; os campos
 `lembrete_email` e `intervalo_checkin_semanas` entram na 12.10).
 
 ## Entregáveis
@@ -57,14 +57,14 @@ no mesmo módulo se crescer). Etapas de outros lotes que dependem desta: 9 (API 
 - `backend/pyproject.toml` e `backend/uv.lock`: SQLAlchemy 2, Alembic, o driver de PostgreSQL do
   ADR, FastAPI com o servidor da instalação indicada na documentação do FastAPI (para o
   `fastapi dev` do CLAUDE.md).
-- `backend/alembic.ini`; `backend/src/gradus/adaptadores/persistencia/`: `banco.py`, `tabelas.py`,
+- `backend/alembic.ini`; `backend/src/gradus/adapters/persistence/`: `banco.py`, `tabelas.py`,
   `mapa_rn803.py`, repositórios e `migracoes/`.
-- `backend/src/gradus/dominio/conta.py` (novo): validade do link e situação de inatividade.
-- `backend/src/gradus/portas/`: `repositorio_contas.py` (`RepositorioContas`), `email.py`
-  (`EnvioEmail`).
-- `backend/src/gradus/casos_de_uso/`: `entrar.py`, `consentir.py`, `excluir_conta.py`,
-  `baixar_meus_dados.py`, `excluir_contas_inativas.py`.
-- `backend/src/gradus/adaptadores/email/`: `memoria.py` e o adaptador do provedor (08.6).
+- `backend/src/gradus/domain/conta.py` (novo): validade do link e situação de inatividade.
+- `backend/src/gradus/ports/`: `repositorio_contas.py` (`AccountRepository`), `email.py`
+  (`EmailSender`).
+- `backend/src/gradus/use_cases/`: `entrar.py`, `consentir.py`, `delete_account.py`,
+  `download_my_data.py`, `excluir_contas_inativas.py`.
+- `backend/src/gradus/adapters/email/`: `memoria.py` e o adaptador do provedor (08.6).
 - `backend/src/gradus/api/`: `main.py`, `composicao.py`, `log.py`, `erros.py`, `autenticacao.py`,
   `rotas/entrada.py`, `rotas/conta.py`, `inatividade.py` (comando).
 - `backend/src/gradus/config.py`: `VALIDADE_LINK_MAGICO_MIN`, `DIAS_INATIVIDADE_EXCLUSAO`,
@@ -74,7 +74,7 @@ no mesmo módulo se crescer). Etapas de outros lotes que dependem desta: 9 (API 
 - `.github/workflows/ci.yml`: serviço `postgres:16` no job Backend e `alembic upgrade head`.
 - `.env.example`: variáveis novas, sem segredo.
 - ADR: driver de PostgreSQL e modo síncrono; tarefas periódicas (a etapa 12 reaproveita).
-- Testes em `backend/tests/adaptadores/persistencia/`, `backend/tests/casos_de_uso/` e
+- Testes em `backend/tests/adapters/persistence/`, `backend/tests/use_cases/` e
   `backend/tests/api/`.
 
 ## Tarefas
@@ -92,7 +92,7 @@ Cada tarefa vira um branch `etapa-08/<id>-<slug>` e um PR. Ordem de execução d
     `arquivo`, `mensagem`, `conversa`, `mapa_marcadores` e parecidos).
   - Implementação: ADR "Driver de PostgreSQL e SQLAlchemy síncrono" (driver escolhido entre os que
     a documentação do SQLAlchemy 2 lista para PostgreSQL, conferido lá); `uv add` das dependências;
-    `adaptadores/persistencia/banco.py` (engine e fábrica de sessões a partir de `DATABASE_URL`,
+    `adapters/persistence/banco.py` (engine e fábrica de sessões a partir de `DATABASE_URL`,
     `echo` desligado); `backend/alembic.ini` e `migracoes/` lendo o `MetaData` de `tabelas.py`;
     fixture `banco` em `tests/conftest.py` (migração uma vez, transação revertida por teste);
     marcador `banco` registrado no `pyproject.toml`; no `ci.yml`, serviço `postgres:16`,
@@ -112,14 +112,14 @@ Cada tarefa vira um branch `etapa-08/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn801_primeira_entrada_cria_conta_sem_consentimento`;
     `test_rn801_sessao_de_login_tambem_guardada_so_como_hash`;
     `test_rn804_nenhum_log_com_email_ou_token` (caplog).
-  - Implementação: `dominio/conta.py` com `Conta` (seção 4, sem os campos de check-in, que entram
-    na 12.10) e `link_valido(link, *, agora)`; `portas/repositorio_contas.py` e `portas/email.py`;
-    `casos_de_uso/entrar.py` com `pedir_link_magico(email, idioma)` (e-mail normalizado, token
+  - Implementação: `domain/conta.py` com `Account` (seção 4, sem os campos de check-in, que entram
+    na 12.10) e `link_valido(link, *, agora)`; `ports/repositorio_contas.py` e `ports/email.py`;
+    `use_cases/entrar.py` com `pedir_link_magico(email, idioma)` (e-mail normalizado, token
     aleatório de alta entropia, SHA-256 guardado, validade de `VALIDADE_LINK_MAGICO_MIN`, e-mail
     com `URL_BASE_APP/entrar#token=…`), `entrar_com_link(token)` (consome o link, cria a conta na
     primeira vez, abre sessão de login com token próprio guardado como hash, atualiza
     `ultimo_acesso_em`) e `sair(token_sessao)`.
-  - Pronto quando: `uv run pytest tests/casos_de_uso/test_entrar.py -q` passa;
+  - Pronto quando: `uv run pytest tests/use_cases/test_entrar.py -q` passa;
     `VALIDADE_LINK_MAGICO_MIN` em `config.py` com o valor inicial da seção 13.
 
 - [ ] **08.3 Persistência de contas, links e sessões de login** · RN-801, RN-803 · Tamanho M · Depende de: 08.1, 08.2
@@ -131,14 +131,14 @@ Cada tarefa vira um branch `etapa-08/<id>-<slug>` e um PR. Ordem de execução d
     ultimo_acesso_em, aviso_exclusao_enviado_em), `link_magico` (hash, email, idioma, criado_em,
     expira_em, usado_em) e `sessao_login` (hash, conta_id com `ON DELETE CASCADE`, criada_em,
     expira_em); consumo com `UPDATE … WHERE usado_em IS NULL AND expira_em > agora RETURNING`;
-    repositório SQLAlchemy da parte de contas de `RepositorioContas`; migração.
+    repositório SQLAlchemy da parte de contas de `AccountRepository`; migração.
   - Pronto quando: `uv run pytest -m banco -q` passa.
 
 - [ ] **08.4 E-mail de entrada: porta, adaptador em memória e texto** · RN-801, RN-812, RN-804 · Tamanho P · Depende de: 08.2, 07.7
   - Teste primeiro: `test_rn801_email_de_entrada_so_tem_o_link_e_texto_fixo` (a função que monta o
     e-mail recebe só idioma e link); `test_rn812_textos_do_email_vem_do_catalogo_nos_dois_idiomas`;
     `test_rn804_envio_nao_registra_email_nem_link_no_log`.
-  - Implementação: `adaptadores/email/memoria.py` (caixa de saída em memória, para testes e
+  - Implementação: `adapters/email/memoria.py` (caixa de saída em memória, para testes e
     desenvolvimento; nada em log nem em disco); montagem do e-mail com o `CatalogoTextos`; chaves
     `email.entrada.*` em pt-BR e en. O idioma é o enviado no pedido (comum às opções da Q-08-3 para
     conta nova).
@@ -198,7 +198,7 @@ Cada tarefa vira um branch `etapa-08/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn802_aviso_tem_os_quatro_itens_nos_dois_idiomas` (chaves de: o que é guardado, envio do
     texto anonimizado ao provedor `{provedor}` com processamento possível fora do Brasil, prazo de
     guarda, como apagar); `test_rn802_nome_do_provedor_vem_da_configuracao`.
-  - Implementação: `casos_de_uso/consentir.py`; `POST /api/conta/consentimento`;
+  - Implementação: `use_cases/consentir.py`; `POST /api/conta/consentimento`;
     `GET /api/conta/aviso-privacidade` (nome de exibição do provedor de LLM, de configuração, e
     os prazos `DIAS_INATIVIDADE_EXCLUSAO` e `DIAS_AVISO_EXCLUSAO`); dependência
     `exige_consentimento`, que a etapa 9 põe em toda rota que analisa; chaves
@@ -265,7 +265,7 @@ Cada tarefa vira um branch `etapa-08/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn805_email_some_do_banco`; `test_rn805_memoria_da_sessao_descartada_na_exclusao`;
     `test_rn805_cache_de_busca_sem_dado_pessoal_permanece`.
   - Implementação: `ON DELETE CASCADE` em toda tabela com `conta_id`;
-    `casos_de_uso/excluir_conta.py`; `DELETE /api/conta` com corpo de confirmação explícita
+    `use_cases/delete_account.py`; `DELETE /api/conta` com corpo de confirmação explícita
     (204 e cookie apagado); descarte da `MemoriaSessao` da conta.
   - Pronto quando: os testes passam.
 
@@ -274,7 +274,7 @@ Cada tarefa vira um branch `etapa-08/<id>-<slug>` e um PR. Ordem de execução d
     `MetaData`; só as tabelas de segredos de autenticação ficam numa lista de exceção, com
     justificativa); `test_rn806_so_dados_da_propria_conta`;
     `test_rn806_sem_hash_de_token_nem_de_sessao`; `test_rn806_json_gerado_em_memoria_sem_arquivo`.
-  - Implementação: `casos_de_uso/baixar_meus_dados.py` (conta sem segredos, perfis, evidências,
+  - Implementação: `use_cases/download_my_data.py` (conta sem segredos, perfis, evidências,
     provas públicas, objetivos, avaliações, lacunas, sessões e planos, com `versao_formato`);
     `GET /api/conta/dados` com `Content-Disposition` de download.
   - Pronto quando: os testes passam.
@@ -288,9 +288,9 @@ Cada tarefa vira um branch `etapa-08/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn805_rodar_duas_vezes_no_mesmo_dia_nao_reenvia_aviso`;
     `test_rn805_email_de_aviso_sem_dado_do_perfil_nem_do_plano`;
     `test_rn804_comando_registra_so_contagens`.
-  - Implementação: em `dominio/conta.py`, `situacao_inatividade(ultimo_acesso_em,
+  - Implementação: em `domain/conta.py`, `situacao_inatividade(ultimo_acesso_em,
     aviso_enviado_em, *, agora, dias_inatividade_exclusao, dias_aviso_exclusao)` → NADA, AVISAR ou
-    EXCLUIR; `casos_de_uso/excluir_contas_inativas.py`; comando
+    EXCLUIR; `use_cases/excluir_contas_inativas.py`; comando
     `uv run python -m gradus.api.inatividade`, idempotente; idioma do aviso por função injetada
     (08.5); ADR "Tarefas periódicas" (comando idempotente chamado por um agendador da hospedagem,
     a escolher na 09.29; a etapa 12 reaproveita para os lembretes).
@@ -333,7 +333,7 @@ Cada tarefa vira um branch `etapa-08/<id>-<slug>` e um PR. Ordem de execução d
 - **Sessão de login** por cookie `HttpOnly`, `Secure` (fora do desenvolvimento) e `SameSite=Lax`,
   com token próprio guardado como hash; conferência de `Origin` nos métodos que mudam estado. A
   duração é uma configuração técnica fora da seção 13, com valor inicial proposto no PR da 08.8
-  para o autor aprovar. O nome `SessaoLogin` evita confusão com a `Sessao` do domínio.
+  para o autor aprovar. O nome `SessaoLogin` evita confusão com a `Session` do domínio.
 - **Mesma resposta** para qualquer e-mail no pedido de link, para não revelar quem tem conta.
 - **Política de log global** (`api/log.py`): vale para todos os módulos, inclusive bibliotecas;
   nenhuma mensagem com argumentos, nenhum `str(exc)`, SQL sem parâmetros.

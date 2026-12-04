@@ -53,7 +53,7 @@ Quando todos voltarem:
 2. Escreva `docs/plano/README.md` com: como o plano é executado (fluxo de `/proxima-tarefa`),
    tabela das etapas (número, título, status, dependências, arquivo), caminho crítico, e a
    lista consolidada de questões abertas.
-3. Rode na worktree `python3 scripts/rastreabilidade_rn.py`. Toda RN precisa aparecer em
+3. Rode na worktree `python3 scripts/rn_traceability.py`. Toda RN precisa aparecer em
    alguma etapa; corrija até sair com código 0.
 
 ## 5. Publicar

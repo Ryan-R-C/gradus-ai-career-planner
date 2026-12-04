@@ -21,7 +21,7 @@ A manchete do portfólio é um número: **zero competências atribuídas sem evi
 4. **Não invente fatos**, nem em código, testes, prompts, matrizes ou docs: URLs (só da busca, em domínio permitido: RN-607), nomes de certificação (RN-605), requisitos formais (só de matriz curada, com fonte oficial: RN-408), códigos CBO e ESCO (só das cópias locais em `dados/referencias/`: RN-404), salários e mercado (RN-808). O projeto existe porque LLMs inventam, e você também pode inventar.
 5. **Currículos de teste são sintéticos** (RN-901). Nunca use currículo real em fixtures, exemplos ou prompts, nem o do autor do projeto.
 6. **Sem inferências sensíveis** (RN-209, RN-210). Nenhum campo, regra ou prompt usa idade, gênero, saúde da pessoa, religião, raça, situação familiar ou intervalo sem emprego.
-7. **Regra muda primeiro no documento, depois no código.** Se uma RN estiver ambígua, incompleta ou em conflito com o código, pare e pergunte. Não invente regra e não edite `docs/regras-de-negocio.md` sem pedido.
+7. **Regra muda primeiro no documento, depois no código.** Se uma RN estiver ambígua, incompleta ou em conflito com o código, pare e pergunte. Não invente regra e não edite `docs/regras-de-negocio.md` (nem a tradução `docs/business-rules.md`) sem pedido.
 
 ## Arquitetura
 
@@ -29,13 +29,13 @@ Clean Architecture: as dependências apontam sempre para dentro, e o CI confere 
 
 | Camada | Pasta | Pode importar | Contém |
 | --- | --- | --- | --- |
-| Domínio | `dominio/` | só a biblioteca padrão | Entidades, enums e regras puras: evidência, nível aceito, autopercepção, validação de matriz, lacunas, prioridade, classificação, alocação de horas, máquina de estados da sessão |
-| Casos de uso | `casos_de_uso/` | domínio, portas | `analisar_curriculo`, `definir_objetivo`, `conduzir_entrevista`, `gerar_plano`, `fazer_checkin`, `exportar_plano`, `baixar_meus_dados`, `excluir_conta` |
-| Portas | `portas/` | domínio | Interfaces (`Protocol`): `LLM`, `LeitorCurriculo`, `Anonimizador`, `DetectorIdioma`, `RepositorioMatrizes`, `Referencias`, `RepositorioContas`, `BuscaWeb`, `VerificadorLink`, `EnvioEmail`, `Relogio` |
-| Adaptadores | `adaptadores/` | domínio, portas | Implementações das portas |
+| Domínio | `domain/` | só a biblioteca padrão | Entidades, enums e regras puras: evidência, nível aceito, autopercepção, validação de matriz, lacunas, prioridade, classificação, alocação de horas, máquina de estados da sessão |
+| Casos de uso | `use_cases/` | domínio, portas | `analyze_resume`, `set_goal`, `conduct_interview`, `generate_plan`, `do_checkin`, `export_plan`, `download_my_data`, `delete_account` |
+| Portas | `ports/` | domínio | Interfaces (`Protocol`): `LLM`, `ResumeReader`, `Anonymizer`, `LanguageDetector`, `MatrixRepository`, `References`, `AccountRepository`, `WebSearch`, `LinkChecker`, `EmailSender`, `Clock` |
+| Adaptadores | `adapters/` | domínio, portas | Implementações das portas |
 | Entrada | `api/` | tudo (é onde se monta a composição) | FastAPI, login, limites de uso |
 
-A conversa é uma máquina de estados (`Sessao.etapa`), com as transições no domínio. Cada cargo novo é um arquivo de matriz, sem mudar código.
+A conversa é uma máquina de estados (`Session.stage`), com as transições no domínio. Cada cargo novo é um arquivo de matriz, sem mudar código.
 
 ## Stack (confirmada em 01/12/2026; ver `docs/adr/0001-stack-e-arquitetura.md`)
 
@@ -67,10 +67,11 @@ gradus-ai-career-planner/
 ├── .github/                        # CI, @claude, templates de issue e PR, CODEOWNERS
 ├── docs/
 │   ├── regras-de-negocio.md
+│   ├── glossary.md                 # nomes das RN (pt) ↔ nomes no código (en); também em .pt-BR.md
 │   ├── plano/                      # plano de desenvolvimento por etapa (gerado por /planejar)
 │   └── adr/                        # uma decisão de arquitetura por arquivo
 ├── scripts/
-│   └── rastreabilidade_rn.py       # RN x plano e RN x código
+│   └── rn_traceability.py          # RN x plano e RN x código
 ├── dados/
 │   ├── matrizes/                   # matrizes curadas em YAML, uma por cargo (RN-403); revisão humana obrigatória
 │   ├── referencias/                # cópias locais da ESCO (pt, en) e da CBO, geradas por script (RN-405); não editar
@@ -81,43 +82,43 @@ gradus-ai-career-planner/
 ├── backend/
 │   ├── pyproject.toml
 │   ├── src/gradus/
-│   │   ├── dominio/
-│   │   │   ├── modelos.py          # RN seção 4
-│   │   │   ├── evidencia.py        # RN-301 a RN-305
-│   │   │   ├── autopercepcao.py    # RN-308
-│   │   │   ├── matriz.py           # invariantes da matriz (RN-403, RN-404)
-│   │   │   ├── lacunas.py          # RN-502 a RN-506
-│   │   │   ├── entrevista.py       # RN-507 a RN-514
-│   │   │   ├── plano.py            # RN-601 a RN-612
-│   │   │   ├── alocacao.py         # RN-610
-│   │   │   └── sessao.py           # máquina de estados
-│   │   ├── casos_de_uso/
-│   │   ├── portas/
-│   │   ├── adaptadores/
+│   │   ├── domain/
+│   │   │   ├── models.py           # RN seção 4
+│   │   │   ├── evidence.py         # RN-301 a RN-305
+│   │   │   ├── self_perception.py  # RN-308
+│   │   │   ├── matrix.py           # invariantes da matriz (RN-403, RN-404)
+│   │   │   ├── gaps.py             # RN-502 a RN-506
+│   │   │   ├── interview.py        # RN-507 a RN-514
+│   │   │   ├── plan.py             # RN-601 a RN-612
+│   │   │   ├── allocation.py       # RN-610
+│   │   │   └── session.py          # máquina de estados
+│   │   ├── use_cases/
+│   │   ├── ports/
+│   │   ├── adapters/
 │   │   │   ├── llm/                # único ponto de acesso a LLM; prompts versionados em prompts/
-│   │   │   ├── leitura/            # PDF, DOCX e texto
-│   │   │   ├── anonimizacao/
-│   │   │   ├── persistencia/       # SQLAlchemy e migrações Alembic
-│   │   │   ├── matrizes/           # leitura dos YAML
-│   │   │   ├── referencias/        # ESCO e CBO locais
-│   │   │   ├── busca_web/
+│   │   │   ├── reading/            # PDF, DOCX e texto
+│   │   │   ├── anonymization/
+│   │   │   ├── persistence/        # SQLAlchemy e migrações Alembic
+│   │   │   ├── matrices/           # leitura dos YAML
+│   │   │   ├── references/         # ESCO e CBO locais
+│   │   │   ├── web_search/
 │   │   │   └── email/
 │   │   ├── api/
 │   │   └── config.py               # parâmetros da RN seção 13
 │   ├── scripts/
-│   │   └── baixar_referencias.py   # ESCO e CBO (RN-405)
-│   ├── avaliacao/
-│   │   ├── dados/                  # currículos sintéticos, rótulos e personas (RN-901 a RN-903)
-│   │   ├── executor.py             # entrevista simulada
-│   │   ├── linha_de_base.py        # RN-906
-│   │   ├── juiz/                   # RN-907
-│   │   ├── rodar.py                # métricas (RN-904)
-│   │   └── relatorios/
+│   │   └── download_references.py  # ESCO e CBO (RN-405)
+│   ├── evaluation/
+│   │   ├── data/                   # currículos sintéticos, rótulos e personas (RN-901 a RN-903)
+│   │   ├── runner.py               # entrevista simulada
+│   │   ├── baseline.py             # RN-906
+│   │   ├── judge/                  # RN-907
+│   │   ├── run.py                  # métricas (RN-904)
+│   │   └── reports/
 │   └── tests/
-│       ├── dominio/
-│       ├── casos_de_uso/           # com portas falsas
-│       ├── adaptadores/
-│       └── arquitetura/
+│       ├── domain/
+│       ├── use_cases/              # com portas falsas
+│       ├── adapters/
+│       └── architecture/
 ├── frontend/
 │   └── src/i18n/                   # pt-BR.json e en.json (RN-812)
 └── docker-compose.yml              # PostgreSQL local
@@ -135,26 +136,27 @@ uv sync
 uv run alembic upgrade head
 uv run pytest
 uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run lint-imports
-uv run python scripts/baixar_referencias.py     # atualiza dados/referencias/
-uv run python -m gradus.adaptadores.matrizes    # valida todas as matrizes de dados/matrizes/
-uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md
-uv run python -m avaliacao.rodar --linha-de-base
+uv run python scripts/download_references.py    # atualiza dados/referencias/
+uv run python -m gradus.adapters.matrices       # valida todas as matrizes de dados/matrizes/
+uv run python -m evaluation.run                 # grava evaluation/reports/<data>.md
+uv run python -m evaluation.run --baseline
 uv run fastapi dev src/gradus/api/main.py
 
 cd ../frontend && npm install && npm run dev
 
 cd ..
-python3 scripts/rastreabilidade_rn.py           # toda RN está em alguma etapa do plano?
-python3 scripts/rastreabilidade_rn.py --codigo  # quais RN já têm teste e implementação
+python3 scripts/rn_traceability.py              # toda RN está em alguma etapa do plano?
+python3 scripts/rn_traceability.py --code       # quais RN já têm teste e implementação
 ```
 
 ## Convenções
 
-- **Domínio em português**, com identificadores sem acento: `Lacuna`, `TipoLacuna.INFORMACAO`, `classificar_lacuna()`. Infraestrutura genérica pode ficar em inglês.
-- **Nomes iguais aos das RN.** Enums como `INFORMACAO`, `EVIDENCIA`, `COMPETENCIA`, `PENDENTE`, `NAO_CLASSIFICADA`, `ALTA`, `MEDIA`, `BAIXA`, `CURADA` e `RASCUNHO` usam exatamente os nomes da especificação.
-- **Domínio puro.** Sem I/O, sem relógio do sistema (use a porta `Relogio`) e sem aleatoriedade.
+- **Código em inglês.** Pastas, módulos, identificadores, docstrings, comentários, mensagens de erro, nomes de teste, variáveis de ambiente e chaves de arquivos gerados por código: `Gap`, `GapType.INFORMATION`, `classify_gap()`, `MAX_QUESTIONS`. Exceções: dados de teste que imitam o que a pessoa escreve (currículos sintéticos, mensagens) ficam no idioma que imitam; a pasta `dados/` mantém o nome, porque as permissões de `.claude/settings.json` apontam para ela; e os hooks de `.claude/hooks/` continuam em português até o autor decidir renomeá-los junto com `.claude/settings.json`.
+- **Nomes das RN pelo glossário.** As RN são escritas em português; [`docs/glossary.md`](docs/glossary.md) liga cada nome que elas definem (entidades, campos, valores de enum e parâmetros da seção 13) ao nome no código. Use o nome do glossário; se uma RN ganhar um nome novo, acrescente a linha nas duas versões do glossário no mesmo PR que o usar. `tests/test_glossary.py` confere o glossário contra as RN e o código. No código, o nome e o valor de cada membro de enum são o mesmo texto.
+- **Documentação em pt-BR e en-US.** README, ADRs, glossário e regras de negócio existem nas duas línguas: o arquivo sem sufixo em inglês e a versão `.pt-BR.md` em português, com link entre eles no topo. A exceção são as regras: `docs/regras-de-negocio.md` mantém o nome e continua sendo a fonte, e a tradução fica em `docs/business-rules.md`. Quem muda uma versão muda a outra no mesmo PR. Plano, `CLAUDE.md`, skills, agentes, issues, PRs e mensagens de commit continuam só em português.
+- **Domínio puro.** Sem I/O, sem relógio do sistema (use a porta `Clock`) e sem aleatoriedade.
 - **Saída de LLM sempre por schema.** Saída inválida tem uma nova tentativa; se falhar de novo, segue o caminho seguro da RN (nada é atribuído). Cada prompt tem versão, e a versão fica registrada no resultado (RN-501, RN-908).
-- **Rastreabilidade.** A função que implementa uma regra cita o ID na docstring (`"""RN-510, passo 3."""`), e o teste também, no nome: `test_rn510_3_exemplo_abaixo_do_esperado_vira_competencia`. Teste que só confere um valor de parâmetro ou o nome de um enum usa a seção no nome (`test_secao13_...`, `test_secao22_...`), não o ID da regra: `scripts/rastreabilidade_rn.py --codigo` conta `test_rnXXX_` como regra testada.
+- **Rastreabilidade.** A função que implementa uma regra cita o ID na docstring (`"""RN-510, step 3."""`), e o teste também, no nome: `test_rn510_3_example_below_expected_becomes_competency`. Teste que só confere um valor de parâmetro ou o nome de um enum usa a seção no nome (`test_section13_...`, `test_section22_...`), não o ID da regra: `scripts/rn_traceability.py --code` conta `test_rnXXX_` como regra testada.
 - **Parâmetros** (RN seção 13) vêm de `config.py` e de variáveis de ambiente, nunca fixos no código.
 - **Textos fixos** (avisos, rótulos, RN-807) ficam nos arquivos de tradução, nunca no código dos componentes.
 - **Matrizes** mudam em PR próprio, com a fonte de cada mudança.
@@ -165,7 +167,7 @@ python3 scripts/rastreabilidade_rn.py --codigo  # quais RN já têm teste e impl
 O escopo é grande; construa uma fatia vertical primeiro e depois amplie.
 
 1. Domínio puro e testes: escala de nível, evidência, nível aceito, lacunas, prioridade, classificação, alocação de horas e máquina de estados. Testes de arquitetura desde o primeiro commit.
-2. Schema e validação de matriz, `baixar_referencias.py` e a primeira matriz curada (TEC_DEV, em pt e en).
+2. Schema e validação de matriz, `download_references.py` e a primeira matriz curada (TEC_DEV, em pt e en).
 3. Primeiro conjunto de teste (TEC_DEV, sintético, pt e en), personas e executor da entrevista simulada. Isso vem **antes** de qualquer prompt.
 4. Leitura do currículo e anonimização, já com a métrica de dado pessoal no LLM.
 5. Adaptador de LLM: extração da etapa 1 e avaliação contra a matriz; primeira medição da manchete.
@@ -181,10 +183,10 @@ O escopo é grande; construa uma fatia vertical primeiro e depois amplie.
 
 ## Como trabalhar aqui
 
-- Antes de mexer em `dominio/`, leia a seção correspondente das RN.
+- Antes de mexer em `domain/`, leia a seção correspondente das RN e o nome de cada termo no glossário.
 - Escreva o teste primeiro, citando a RN.
-- Antes de dar uma tarefa por concluída, rode `pytest`, o lint, o mypy e o `lint-imports`. Se mexeu em anonimização, evidência, lacunas, classificação, plano, prompts ou matrizes, rode também `avaliacao.rodar`: nenhuma métrica com meta 0 pode passar de 0.
-- Precisa de um currículo de exemplo? Use os sintéticos de `avaliacao/dados/` ou crie um sintético novo. Nunca cole um real.
+- Antes de dar uma tarefa por concluída, rode `pytest`, o lint, o mypy e o `lint-imports`. Se mexeu em anonimização, evidência, lacunas, classificação, plano, prompts ou matrizes, rode também `evaluation.run`: nenhuma métrica com meta 0 pode passar de 0.
+- Precisa de um currículo de exemplo? Use os sintéticos de `evaluation/data/` ou crie um sintético novo. Nunca cole um real.
 - Precisa de código CBO ou ESCO, ou de um requisito formal? Consulte `dados/referencias/` e a matriz curada. Não escreva de memória.
 - Ao concluir uma etapa da ordem acima, atualize "Estado atual".
 
@@ -196,15 +198,16 @@ O trabalho segue o plano em `docs/plano/` e anda sem supervisão. Detalhes em `d
 - **Uma tarefa, um branch, um PR.** Use `/proxima-tarefa`. Branch `etapa-NN/<id>-<slug>` a partir de `origin/main`. Nunca faça push na `main` nem merge de PR: o autor revisa e faz o merge.
 - **Antes do PR:** `/verificar` passando e revisão pelos subagentes `revisor-rn` e, quando houver texto da pessoa, LLM, persistência, logs ou API, `guardiao-privacidade`.
 - **Dúvida de regra:** não invente e não espere parado. Abra uma issue com o template "Dúvida de regra" (rótulo `duvida-rn`), marque a tarefa como `(bloqueada por #N)` no plano e siga com outra tarefa independente. Resposta do autor numa issue `duvida-rn` vale como decisão até a RN ser atualizada.
-- **Commits:** `tipo(escopo): resumo (RN-xxx)`, por exemplo `feat(dominio): nível aceito pelo menor teto (RN-304)`.
+- **Commits:** `tipo(escopo): resumo (RN-xxx)`, com o escopo em inglês e o resumo em português, por exemplo `feat(domain): nível aceito pelo menor teto (RN-304)`.
 - **Conflito com a `main`:** prefira `git merge origin/main` no seu branch; `--force-with-lease` só no seu próprio branch.
 - **GitHub só por REST.** Nas sessões na nuvem o GraphQL do GitHub não está disponível: `gh pr create`, `gh pr list`, `gh issue create` e `gh issue list` falham. Use `gh api` (exemplos no topo de `.claude/skills/proxima-tarefa/SKILL.md`).
-- **Hooks** (`.claude/settings.json`): no início da sessão, instala dependências na nuvem e mostra o estado e as dúvidas abertas; antes de cada gravação, bloqueia segredos, edição manual de `dados/referencias/` (RN-405) e caso de avaliação sem `sintetico: true` (RN-901); depois de editar `.py` do backend, roda o ruff; ao encerrar, roda as checagens do backend e devolve os erros se algo falhar. Editar `docs/regras-de-negocio.md` sempre pede aprovação.
+- **Hooks** (`.claude/settings.json`): no início da sessão, instala dependências na nuvem e mostra o estado e as dúvidas abertas; antes de cada gravação, bloqueia segredos, edição manual de `dados/referencias/` (RN-405) e caso de avaliação sem `synthetic: true` (RN-901); depois de editar `.py` do backend, roda o ruff; ao encerrar, roda as checagens do backend e devolve os erros se algo falhar. Editar `docs/regras-de-negocio.md` sempre pede aprovação.
 
 ## Estado atual
 
 - 30/11/2026: decisões de produto e regras de negócio (v1.0) fechadas.
 - 01/12/2026: repositório criado e configurado para desenvolvimento por agentes (stack confirmada, contratos de arquitetura no CI, hooks, skills e subagentes). Plano de desenvolvimento em `docs/plano/`, em revisão no PR. Ainda não há código de domínio. Próximo passo: etapa 1, depois do merge do plano.
+- 04/12/2026: etapas 1 e 2 em andamento (ver `docs/plano/`). O código passou a ser escrito em inglês, com o glossário RN ↔ código em `docs/glossary.md`; README, ADRs e regras de negócio passam a ter versão em pt-BR e en-US.
 
 ## Fora de escopo agora
 

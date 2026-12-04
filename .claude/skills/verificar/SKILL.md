@@ -22,10 +22,10 @@ uv run pytest -q
 
 ## Matrizes
 
-Se existir `backend/src/gradus/adaptadores/matrizes/__main__.py`:
+Se existir `backend/src/gradus/adapters/matrices/__main__.py`:
 
 ```bash
-uv run python -m gradus.adaptadores.matrizes
+uv run python -m gradus.adapters.matrices
 ```
 
 ## Frontend
@@ -36,17 +36,17 @@ Se existir `frontend/package.json`: `npm ci && npm run lint && npm run typecheck
 ## Rastreabilidade
 
 ```bash
-python3 scripts/rastreabilidade_rn.py           # o plano cobre toda RN
-python3 scripts/rastreabilidade_rn.py --codigo  # informativo
+python3 scripts/rn_traceability.py         # o plano cobre toda RN
+python3 scripts/rn_traceability.py --code  # informativo
 ```
 
 ## Avaliação (RN-905)
 
 Se a mudança tocou anonimização, evidência, avaliação, lacunas, classificação, plano, prompts
-ou matrizes, e `backend/avaliacao/rodar.py` já existe:
+ou matrizes, e `backend/evaluation/run.py` já existe:
 
 ```bash
-cd backend && uv run python -m avaliacao.rodar
+cd backend && uv run python -m evaluation.run
 ```
 
 Nenhuma métrica com meta 0 (RN-904) pode passar de 0. Se a avaliação precisar de chave de LLM

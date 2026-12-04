@@ -8,7 +8,7 @@
 O currículo (PDF com texto, DOCX ou texto colado) é lido em memória, recusado quando foge do
 formato, do tamanho ou do idioma, e anonimizado sem LLM com os marcadores da RN-204; links viram
 `[LINK_n]` com o mapa só na sessão; mensagens passam pelo mesmo anonimizador. Ao fim da etapa,
-`uv run python -m avaliacao.rodar` mede, nos casos da etapa 3, os dados pessoais que chegariam à
+`uv run python -m evaluation.run` mede, nos casos da etapa 3, os dados pessoais que chegariam à
 porta LLM (meta 0) e sai com código diferente de 0 se algum chegar.
 
 ## Regras cobertas
@@ -26,7 +26,7 @@ porta LLM (meta 0) e sai com código diferente de 0 se algum chegar.
 | RN-803 | Mapa de marcadores e partes do nome só em memória, nunca em objeto persistível | parcial (persistência na etapa 8) |
 | RN-804 | Leitura e anonimização sem log; `repr` dos tipos com texto não mostra conteúdo | parcial (logs da aplicação na etapa 8) |
 | RN-904 | Métrica "dados pessoais que chegaram ao LLM" sobre os dados plantados nos casos | parcial (sobre o texto completo das chamadas a partir da etapa 5) |
-| RN-905 | `avaliacao.rodar` existe e sai com código diferente de 0 quando a métrica passa de 0 | parcial (portão completo na etapa 6) |
+| RN-905 | `evaluation.run` existe e sai com código diferente de 0 quando a métrica passa de 0 | parcial (portão completo na etapa 6) |
 | RN-908 | Relatório registra a versão do conjunto de teste | parcial (prompts e modelo na etapa 5) |
 | RN-901 | Testes da etapa usam só dados do gerador da etapa 3 | sim, para esta etapa |
 
@@ -34,7 +34,7 @@ porta LLM (meta 0) e sai com código diferente de 0 se algum chegar.
 
 - Etapa 3 (gerador de dados sintéticos, casos e lista de dados plantados: base dos testes de
   propriedade e da métrica).
-- Etapa 1 (convenções de `dominio/modelos.py` e o padrão `Parametros`/`carregar_parametros()` de
+- Etapa 1 (convenções de `domain/models.py` e o padrão `Parameters`/`load_parameters()` de
   `config.py`, tarefa 01.2: o domínio recebe parâmetros como argumentos nomeados). Os enums
   `IdiomaCurriculo` e `IdiomaInterface` vêm da tarefa 03.2; o enum do tipo de prova pública da
   seção 4 não está na etapa 1 e entra em 04.10.
@@ -42,24 +42,24 @@ porta LLM (meta 0) e sai com código diferente de 0 se algum chegar.
 
 ## Entregáveis
 
-- `backend/src/gradus/portas/leitor_curriculo.py`, `portas/detector_idioma.py`,
-  `portas/anonimizador.py` (`TextoAnonimizado`, `ContextoAnonimizacao`, `FalhaAnonimizacao`).
-- `backend/src/gradus/dominio/curriculo.py` (RN-201 a RN-203: motivos de recusa e decisões puras).
-- `backend/src/gradus/dominio/provas.py` (classificação do link pelo domínio, RN-206).
-- `backend/src/gradus/adaptadores/leitura/` (`leitor_texto.py`, `leitor_docx.py`,
+- `backend/src/gradus/ports/leitor_curriculo.py`, `ports/detector_idioma.py`,
+  `ports/anonimizador.py` (`TextoAnonimizado`, `ContextoAnonimizacao`, `FalhaAnonimizacao`).
+- `backend/src/gradus/domain/curriculo.py` (RN-201 a RN-203: motivos de recusa e decisões puras).
+- `backend/src/gradus/domain/provas.py` (classificação do link pelo domínio, RN-206).
+- `backend/src/gradus/adapters/reading/` (`leitor_texto.py`, `leitor_docx.py`,
   `leitor_pdf.py`, despacho por formato).
-- `backend/src/gradus/adaptadores/idioma/` (detector com lingua).
-- `backend/src/gradus/adaptadores/anonimizacao/` (Presidio, reconhecedores próprios, nome, links).
-- `backend/src/gradus/casos_de_uso/analisar_curriculo.py` (`preparar_curriculo`) e
-  `casos_de_uso/memoria_sessao.py` (`MemoriaSessao`, `anonimizar_mensagem`).
+- `backend/src/gradus/adapters/idioma/` (detector com lingua).
+- `backend/src/gradus/adapters/anonymization/` (Presidio, reconhecedores próprios, nome, links).
+- `backend/src/gradus/use_cases/analyze_resume.py` (`preparar_curriculo`) e
+  `use_cases/memoria_sessao.py` (`MemoriaSessao`, `anonimizar_mensagem`).
 - `backend/src/gradus/config.py`: `MAX_PAGINAS_CURRICULO`, `MAX_CARACTERES_CURRICULO`,
   `CONFIANCA_MIN_IDIOMA`.
 - `dados/dominios_prova.yaml` (schema nesta etapa; conteúdo com revisão humana em 04.11).
-- `backend/avaliacao/metricas/dados_pessoais.py`, `backend/avaliacao/rodar.py`,
-  `backend/avaliacao/relatorio.py`.
-- `backend/tests/arquitetura/test_privacidade.py`, `backend/tests/dominio/test_curriculo.py`,
-  `backend/tests/adaptadores/leitura/`, `tests/adaptadores/anonimizacao/`,
-  `tests/casos_de_uso/`, `tests/avaliacao/`.
+- `backend/evaluation/metricas/dados_pessoais.py`, `backend/evaluation/run.py`,
+  `backend/evaluation/relatorio.py`.
+- `backend/tests/architecture/test_privacidade.py`, `backend/tests/domain/test_curriculo.py`,
+  `backend/tests/adapters/reading/`, `tests/adapters/anonymization/`,
+  `tests/use_cases/`, `tests/evaluation/`.
 - `docs/adr/NNNN-anonimizacao-presidio-spacy.md` (próximo número livre).
 - `pyproject.toml`/`uv.lock`: `pypdf`, `python-docx`, `lingua-language-detector`,
   `presidio-analyzer`, `presidio-anonymizer`, `spacy` e os modelos spaCy pt e en.
@@ -75,11 +75,11 @@ em paralelo.
     `test_rn804_repr_do_contexto_nao_mostra_nome_nem_url`;
     `test_rn204_tipos_de_marcador_sao_os_da_tabela` (NOME, EMAIL, TELEFONE, ENDERECO, DOCUMENTO,
     NASCIMENTO, LINK).
-  - Implementação: `LeitorCurriculo.ler(entrada: EntradaCurriculo) -> TextoExtraido` (texto e
+  - Implementação: `ResumeReader.ler(entrada: EntradaCurriculo) -> TextoExtraido` (texto e
     número de páginas, `None` quando o formato não tem página); `DetectorIdioma.detectar(texto)
     -> DeteccaoIdioma` (código do idioma e confiança); `Anonimizador.anonimizar(texto, contexto)
     -> ResultadoAnonimizacao` (`TextoAnonimizado`, novo `ContextoAnonimizacao`, contagem por tipo
-    de marcador); `FalhaAnonimizacao`. Enum `MotivoRecusa` em `dominio/curriculo.py`
+    de marcador); `FalhaAnonimizacao`. Enum `MotivoRecusa` em `domain/curriculo.py`
     (`FORMATO_NAO_ACEITO`, `PDF_SEM_TEXTO`, `PAGINAS_DEMAIS`, `CARACTERES_DEMAIS`,
     `IDIOMA_NAO_ACEITO`, `IDIOMA_INCERTO`).
   - Pronto quando: `uv run pytest`, `uv run mypy src` (estrito em portas e domínio) e
@@ -88,13 +88,13 @@ em paralelo.
 - [ ] **04.2 Guardas de arquitetura de privacidade** · RN-205, RN-208, RN-804 · Tamanho P · Depende de: 04.1
   - Teste primeiro: `test_rn208_leitura_anonimizacao_e_casos_de_uso_nao_gravam_em_disco` (AST: sem
     `open` em modo de escrita, `tempfile`, `write_text`, `write_bytes`, `shutil`, `pickle.dump` em
-    `adaptadores/leitura`, `adaptadores/anonimizacao`, `adaptadores/idioma` e `casos_de_uso`);
+    `adapters/reading`, `adapters/anonymization`, `adapters/idioma` e `casos_de_uso`);
     `test_rn804_leitura_e_anonimizacao_nao_usam_logging_nem_print`;
     `test_rn205_texto_anonimizado_so_e_construido_no_anonimizador` (AST: chamadas a
-    `TextoAnonimizado(` só em `adaptadores/anonimizacao`).
-  - Implementação: `tests/arquitetura/test_privacidade.py`. Os testes passam vazios agora e
-    protegem as tarefas seguintes; a etapa 5 estende a lista de pastas a `adaptadores/llm`.
-  - Pronto quando: `uv run pytest tests/arquitetura` passa.
+    `TextoAnonimizado(` só em `adapters/anonymization`).
+  - Implementação: `tests/architecture/test_privacidade.py`. Os testes passam vazios agora e
+    protegem as tarefas seguintes; a etapa 5 estende a lista de pastas a `adapters/llm`.
+  - Pronto quando: `uv run pytest tests/architecture` passa.
 
 - [ ] **04.3 Regras de recusa no domínio e parâmetros** · RN-201, RN-202, RN-203 · Tamanho P · Depende de: 04.1
   - Teste primeiro: `test_rn202_exatamente_max_paginas_aceita`;
@@ -102,13 +102,13 @@ em paralelo.
     `test_rn202_propriedade_recusa_se_e_somente_se_passa_de_um_limite` (Hypothesis);
     `test_rn203_idioma_fora_de_pt_e_en_recusa`; `test_rn203_confianca_abaixo_do_minimo_recusa`;
     `test_rn203_confianca_igual_ao_minimo_aceita`; `test_rn201_texto_sem_caractere_visivel_recusa`.
-  - Implementação: em `dominio/curriculo.py`, `verificar_texto_extraivel(texto)`,
+  - Implementação: em `domain/curriculo.py`, `verificar_texto_extraivel(texto)`,
     `verificar_tamanho(paginas, caracteres, max_paginas, max_caracteres)` (páginas `None` não é
     conferida até a Q-04-4) e `decidir_idioma(deteccao, *, confianca_min) -> IdiomaCurriculo |
     MotivoRecusa`; parâmetros `MAX_PAGINAS_CURRICULO` (6), `MAX_CARACTERES_CURRICULO` (30.000) e
-    `CONFIANCA_MIN_IDIOMA` (0,8) em `Parametros` (`config.py`), no padrão da tarefa 01.2, com
+    `CONFIANCA_MIN_IDIOMA` (0,8) em `Parameters` (`config.py`), no padrão da tarefa 01.2, com
     sobrescrita por variável de ambiente.
-  - Pronto quando: `uv run pytest tests/dominio/test_curriculo.py` e `uv run mypy src` passam.
+  - Pronto quando: `uv run pytest tests/domain/test_curriculo.py` e `uv run mypy src` passam.
 
 - [ ] **04.4 Leitura de texto colado e DOCX em memória** · RN-201, RN-202, RN-204, RN-208 · Tamanho M · Depende de: 04.1, 04.3 · Bloqueio parcial: Q-04-4 (páginas de DOCX e texto)
   - Teste primeiro: `test_rn201_texto_colado_aceito`; `test_rn201_docx_lido_em_memoria` (DOCX
@@ -117,21 +117,21 @@ em paralelo.
     mínima gerada no teste); `test_rn201_formato_nao_aceito_recusa` (bytes que não são PDF nem
     DOCX); `test_rn208_leitor_docx_nao_toca_o_disco` (monkeypatch de `open` e `tempfile` que
     falha se chamado durante a leitura).
-  - Implementação: `uv add python-docx`; `adaptadores/leitura/leitor_texto.py`,
+  - Implementação: `uv add python-docx`; `adapters/reading/leitor_texto.py`,
     `leitor_docx.py` e `__init__.py` com `LeitorCurriculoPadrao`, que identifica o formato pela
     assinatura do conteúdo (não pela extensão) e só recebe bytes ou texto, nunca caminho de
     arquivo.
-  - Pronto quando: `uv run pytest tests/adaptadores/leitura` passa.
+  - Pronto quando: `uv run pytest tests/adapters/reading` passa.
 
 - [ ] **04.5 Leitura de PDF com camada de texto** · RN-201, RN-202, RN-208 · Tamanho M · Depende de: 04.4 · Bloqueio parcial: Q-04-5 (limiar de PDF parcialmente escaneado)
   - Teste primeiro: `test_rn201_pdf_com_texto_extrai_o_texto`;
     `test_rn201_pdf_sem_texto_recusa_pedindo_docx_ou_texto` (página em branco gerada com pypdf no
     teste); `test_rn202_pdf_informa_numero_de_paginas`;
     `test_rn201_pdf_protegido_ou_corrompido_recusa`; `test_rn208_leitor_pdf_nao_toca_o_disco`.
-  - Implementação: `uv add pypdf`; `adaptadores/leitura/leitor_pdf.py`. PDF com texto para os
+  - Implementação: `uv add pypdf`; `adapters/reading/leitor_pdf.py`. PDF com texto para os
     testes montado por um helper só com a biblioteca padrão
-    (`tests/adaptadores/leitura/pdf_sintetico.py`), a partir de texto dos casos sintéticos.
-  - Pronto quando: `uv run pytest tests/adaptadores/leitura` passa.
+    (`tests/adapters/reading/pdf_sintetico.py`), a partir de texto dos casos sintéticos.
+  - Pronto quando: `uv run pytest tests/adapters/reading` passa.
 
 - [ ] **04.6 Detector de idioma com lingua** · RN-203 · Tamanho P · Depende de: 04.3
   - Teste primeiro: `test_rn203_curriculos_pt_do_conjunto_detectados_como_pt`;
@@ -139,7 +139,7 @@ em paralelo.
     `test_rn203_todos_os_casos_passam_no_limiar_de_confianca` (calibração de
     `CONFIANCA_MIN_IDIOMA` no conjunto, como pede a seção 13);
     `test_rn203_outro_idioma_recusado` (texto sintético em espanhol escrito no teste).
-  - Implementação: `uv add lingua-language-detector`; `adaptadores/idioma/detector_lingua.py`,
+  - Implementação: `uv add lingua-language-detector`; `adapters/idioma/detector_lingua.py`,
     construído com um conjunto de idiomas maior que pt e en (para que "outro idioma" seja
     detectável), registrado na docstring; carregado uma vez por processo.
   - Pronto quando: os testes passam e o tempo de carga e a memória ficam anotados no PR.
@@ -154,11 +154,11 @@ em paralelo.
   - Implementação: ADR "Anonimização com Presidio e spaCy" (modelos pt e en, nome e tamanho
     conferidos na documentação do spaCy, forma de instalação pelo uv com versão travada no
     `uv.lock`); `uv add presidio-analyzer presidio-anonymizer spacy` e os modelos;
-    `adaptadores/anonimizacao/anonimizador_presidio.py` com o motor por idioma detectado, ordem de
+    `adapters/anonymization/anonimizador_presidio.py` com o motor por idioma detectado, ordem de
     substituição e resolução de sobreposição (decisão 7) e conferência final por expressão
     regular (decisão 8).
   - Pronto quando: `uv sync --locked` instala os modelos do zero (como no CI) e
-    `uv run pytest tests/adaptadores/anonimizacao` passa.
+    `uv run pytest tests/adapters/anonymization` passa.
 
 - [ ] **04.8 Telefone e documentos** · RN-204 · Tamanho M · Depende de: 04.7
   - Teste primeiro: `test_rn204_telefone_em_varios_formatos_vira_marcador`;
@@ -170,7 +170,7 @@ em paralelo.
     só pelos dígitos).
   - Implementação: reconhecedores próprios de CPF, RG e telefone (stack) e padrões com palavra de
     contexto para CNH, passaporte e número de registro profissional, em
-    `adaptadores/anonimizacao/reconhecedores.py`.
+    `adapters/anonymization/reconhecedores.py`.
   - Pronto quando: os testes passam, inclusive a propriedade com o número de exemplos padrão do
     Hypothesis.
 
@@ -191,8 +191,8 @@ em paralelo.
     resultado do caso de uso tem a URL); `test_rn206_tipo_pelo_dominio_conforme_tabela`;
     `test_rn206_subdominio_de_dominio_listado_herda_o_tipo`;
     `test_rn206_dominio_fora_da_tabela_e_outro`; `test_rn206_dominios_prova_valida_schema`.
-  - Implementação: `adaptadores/anonimizacao/links.py`; função pura
-    `classificar_link(host, tabela) -> TipoProvaPublica` em `dominio/provas.py`, com o enum
+  - Implementação: `adapters/anonymization/links.py`; função pura
+    `classificar_link(host, tabela) -> TipoProvaPublica` em `domain/provas.py`, com o enum
     `TipoProvaPublica` (REPOSITORIO, PUBLICACAO, CURRICULO_ACADEMICO, PORTFOLIO, OUTRO, seção 4)
     criado aqui; leitura de
     `dados/dominios_prova.yaml` (schema: versão e lista de `{dominio, tipo, fonte, conferido_em}`)
@@ -218,7 +218,7 @@ em paralelo.
     `test_rn204_propriedade_nome_gerado_nunca_sobrevive` (Hypothesis, nome completo e primeiro
     nome). Bloqueados: `test_rn204_sobrenome_homonimo_de_cidade` (Q-04-2) e
     `test_rn204_nome_de_terceiro` (Q-04-1).
-  - Implementação: `adaptadores/anonimizacao/nome.py`: identifica o nome da pessoa no início do
+  - Implementação: `adapters/anonymization/nome.py`: identifica o nome da pessoa no início do
     currículo (entidade PERSON do spaCy antes da primeira seção, confirmada pelo e-mail quando
     houver), gera variantes (maiúsculas, sem acento, possessivo em inglês) e troca as ocorrências
     em todo o texto; guarda as partes do nome só no `ContextoAnonimizacao`.
@@ -232,11 +232,11 @@ em paralelo.
     `test_rn205_qualquer_excecao_do_anonimizador_vira_falha` (Hypothesis sobre tipos de exceção);
     `test_rn208_resultado_nao_guarda_o_texto_original`;
     `test_rn204_curriculo_preparado_so_tem_texto_anonimizado`.
-  - Implementação: `casos_de_uso/analisar_curriculo.py` com `preparar_curriculo(entrada,
+  - Implementação: `use_cases/analyze_resume.py` com `preparar_curriculo(entrada,
     portas) -> CurriculoPreparado | Recusa | ErroAnonimizacao` (ler → texto extraível → tamanho →
-    idioma → anonimizar); `casos_de_uso/memoria_sessao.py` com `MemoriaSessao` (texto anonimizado
+    idioma → anonimizar); `use_cases/memoria_sessao.py` com `MemoriaSessao` (texto anonimizado
     do currículo com seu `fonte_id`, contexto de anonimização), só em memória.
-  - Pronto quando: `uv run pytest tests/casos_de_uso` e `uv run lint-imports` passam.
+  - Pronto quando: `uv run pytest tests/use_cases` e `uv run lint-imports` passam.
 
 - [ ] **04.14 Mensagens pelo mesmo anonimizador** · RN-207, RN-205, RN-206 · Tamanho P · Depende de: 04.12, 04.13
   - Teste primeiro: `test_rn207_mensagem_com_nome_aprendido_no_curriculo_vira_marcador`;
@@ -244,7 +244,7 @@ em paralelo.
     `test_rn207_link_na_mensagem_continua_a_numeracao_da_sessao`;
     `test_rn207_falha_na_mensagem_nao_devolve_texto`.
   - Implementação: `anonimizar_mensagem(texto, memoria) -> MensagemAnonimizada | ErroAnonimizacao`
-    em `casos_de_uso/memoria_sessao.py`; cada mensagem recebe um `fonte_id` (fonte de evidência de
+    em `use_cases/memoria_sessao.py`; cada mensagem recebe um `fonte_id` (fonte de evidência de
     origem CONVERSA, RN-302).
   - Pronto quando: os testes passam.
 
@@ -254,28 +254,28 @@ em paralelo.
     `test_rn904_nome_em_maiusculas_sem_acento_conta`; `test_rn904_url_plantada_conta`;
     `test_rn904_marcador_nao_conta`;
     `test_rn904_resultado_so_tem_ids_tipos_e_contagens` (nenhum valor plantado no resultado).
-  - Implementação: `avaliacao/metricas/dados_pessoais.py` com `contar_vazamentos(textos_enviados,
+  - Implementação: `evaluation/metricas/dados_pessoais.py` com `contar_vazamentos(textos_enviados,
     plantados) -> ResultadoDadosPessoais` (por caso e por tipo de marcador), independente de onde
     vêm os textos: nesta etapa, todo `TextoAnonimizado` entregue à porta LLM; a partir da etapa 5,
     o texto completo de cada chamada, pelo gravador.
   - Pronto quando: os testes passam.
 
-- [ ] **04.16 `avaliacao.rodar` mínimo: métrica de privacidade e código de saída** · RN-904, RN-905, RN-908 · Tamanho M · Depende de: 04.15
+- [ ] **04.16 `evaluation.run` mínimo: métrica de privacidade e código de saída** · RN-904, RN-905, RN-908 · Tamanho M · Depende de: 04.15
   - Teste primeiro: `test_rn905_rodar_sai_com_1_quando_meta_zero_passa_de_zero` (anonimizador
     falso que deixa passar um CPF); `test_rn905_rodar_sai_com_0_quando_metas_zero_batem`;
     `test_rn905_rodar_sai_com_2_quando_o_conjunto_e_invalido`;
     `test_rn904_relatorio_registra_dados_pessoais_por_tipo`;
     `test_rn908_relatorio_registra_versao_do_conjunto`;
     `test_rn904_relatorio_sem_texto_de_curriculo_nem_de_conversa`.
-  - Implementação: `avaliacao/rodar.py` (`python -m avaliacao.rodar`): carrega os casos, roda
+  - Implementação: `evaluation/run.py` (`python -m evaluation.run`): carrega os casos, roda
     `preparar_curriculo` com os adaptadores reais (texto, lingua, Presidio) e
     `anonimizar_mensagem` em toda resposta do roteiro, mede a métrica e grava
-    `avaliacao/relatorios/AAAA-MM-DD.md` por `avaliacao/relatorio.py` (versão do conjunto, versões
+    `evaluation/reports/AAAA-MM-DD.md` por `evaluation/relatorio.py` (versão do conjunto, versões
     dos componentes do anonimizador, tabela de metas zero, só IDs, tipos e números). Não precisa de
     chave de LLM nesta etapa.
-  - Pronto quando: `cd backend && uv run python -m avaliacao.rodar` sai com 0 e o relatório mostra
+  - Pronto quando: `cd backend && uv run python -m evaluation.run` sai com 0 e o relatório mostra
     "dados pessoais que chegaram ao LLM: 0" nos 10 casos; o job "Avaliação (metas zero)" do
-    workflow `avaliacao.yml` roda verde no PR.
+    workflow `evaluation.yml` roda verde no PR.
 
 ## Decisões técnicas
 
@@ -310,7 +310,7 @@ em paralelo.
     etapa 8.
 12. **Métrica:** cada dado plantado é procurado com normalização (minúsculas, sem acento);
     números são comparados pelos dígitos, com quaisquer separadores entre eles.
-13. **Relatório e saída de `rodar`:** `avaliacao/relatorios/AAAA-MM-DD.md` (a rodada do mesmo dia
+13. **Relatório e saída de `rodar`:** `evaluation/reports/AAAA-MM-DD.md` (a rodada do mesmo dia
     sobrescreve); código 0 (metas zero batem), 1 (alguma meta zero acima de 0), 2 (erro de
     execução, conjunto inválido ou avaliação incompleta).
 
@@ -328,8 +328,8 @@ em paralelo.
   DOCX e texto; o PDF testa extração e páginas.
 - **Caixas de texto do DOCX** podem se perder (conteúdo, não privacidade). Mitigação: registrado
   como limitação; caso de teste futuro se aparecer.
-- **O workflow de avaliação passa a rodar a partir de 04.16** (o `avaliacao.yml` roda quando
-  `avaliacao/rodar.py` existe), antes da etapa 6, inclusive em PRs que só mexem em `dominio/`.
+- **O workflow de avaliação passa a rodar a partir de 04.16** (o `evaluation.yml` roda quando
+  `evaluation/run.py` existe), antes da etapa 6, inclusive em PRs que só mexem em `domain/`.
   Mitigação: nesta etapa `rodar` não precisa de chave de LLM e só mede dado pessoal; o comportamento
   sem chave a partir da etapa 5 depende da Q-05-6.
 

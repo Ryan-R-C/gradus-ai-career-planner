@@ -5,7 +5,7 @@
 
 ## Objetivo
 
-O pacote `gradus.dominio` passa a ter as entidades da seção 4 que as regras de cálculo usam e as
+O pacote `gradus.domain` passa a ter as entidades da seção 4 que as regras de cálculo usam e as
 regras puras de evidência, nível aceito, autopercepção, objetivo, lacunas, prioridade, ordem,
 pontos fortes, classificação, fim da entrevista, alocação de horas e máquina de estados da sessão.
 Cada regra tem testes com o ID da RN no nome (com propriedades em Hypothesis onde a regra é
@@ -17,10 +17,10 @@ seguintes chamam estas funções.
 | RN | O que esta etapa entrega | Completa? |
 | --- | --- | --- |
 | Seção 2.1 | Escala de 0 a 4 e indicadores `GEN_1` a `GEN_4` (IDs e níveis) | parcial (descrições nos arquivos de tradução e nos prompts, etapas 5 e 9) |
-| Seção 2.2 | `TipoLacuna` com os cinco tipos | sim |
-| Seção 2.3 | `Prioridade` e o mapeamento a partir da importância | sim |
-| Seção 2.4 | `OrigemEvidencia` (CURRICULO, CONVERSA) | sim (rótulos da interface na etapa 9) |
-| Seção 4 | Entidades usadas pelas regras desta etapa (lista em 01.3 e 01.4) e `Sessao` | parcial (Conta, Perfil, Experiencia, ProvaPublica, Plano, ItemPlano, Recurso e CheckIn entram nas etapas que os usam) |
+| Seção 2.2 | `GapType` com os cinco tipos | sim |
+| Seção 2.3 | `Priority` e o mapeamento a partir da importância | sim |
+| Seção 2.4 | `EvidenceOrigin` (CURRICULO, CONVERSA) | sim (rótulos da interface na etapa 9) |
+| Seção 4 | Entidades usadas pelas regras desta etapa (lista em 01.3 e 01.4) e `Session` | parcial (Conta, Perfil, Experiencia, ProvaPublica, Plano, ItemPlano, Recurso e CheckIn entram nas etapas que os usam) |
 | Seção 13 | `config.py` com os parâmetros das regras desta etapa | parcial (cada parâmetro entra com a sua regra) |
 | RN-104 | Derivação do tipo de transição | sim, depois de Q-01-4 |
 | RN-301 | Invariante "nível ≥ 1 só com evidência" nas entidades; aceitação de nível que nunca atribui nível sem evidência válida, com propriedade | sim no domínio (uso nos casos de uso das etapas 5 e 6) |
@@ -52,16 +52,16 @@ seguintes chamam estas funções.
 ## Depende de
 
 - Nenhuma etapa. Usa só o que já existe: `backend/pyproject.toml` (pytest, Hypothesis, mypy
-  estrito no domínio, contratos do import-linter) e `backend/tests/arquitetura/test_dominio_puro.py`.
+  estrito no domínio, contratos do import-linter) e `backend/tests/architecture/test_pure_domain.py`.
 
 ## Entregáveis
 
 - `backend/src/gradus/config.py`: parâmetros desta etapa.
-- `backend/src/gradus/dominio/`: `modelos.py`, `evidencia.py`, `autopercepcao.py`,
-  `objetivo.py` (módulo novo, ver Decisões), `lacunas.py`, `entrevista.py`, `alocacao.py`,
-  `plano.py` (só a RN-603 nesta etapa) e `sessao.py`.
+- `backend/src/gradus/domain/`: `models.py`, `evidence.py`, `self_perception.py`,
+  `objetivo.py` (módulo novo, ver Decisões), `gaps.py`, `interview.py`, `allocation.py`,
+  `plan.py` (só a RN-603 nesta etapa) e `session.py`.
 - `backend/tests/test_config.py`.
-- `backend/tests/dominio/`: `__init__.py`, `conftest.py` (perfis do Hypothesis), `fabricas.py`
+- `backend/tests/domain/`: `__init__.py`, `conftest.py` (perfis do Hypothesis), `factories.py`
   (matrizes, evidências e textos sintéticos), `estrategias.py` (estratégias do Hypothesis) e um
   `test_<modulo>.py` por módulo, mais `test_propriedades.py`.
 - Nenhuma dependência de execução nova.
@@ -78,15 +78,15 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     e `gen_1` não são indicadores genéricos); `test_rn305_contextos_que_sustentam_nivel`
     (TRABALHO, ESTAGIO, VOLUNTARIADO e PROJETO_PROPRIO sim; CURSO e OUTRO não);
     `test_secao22_tipos_de_lacuna_com_os_nomes_da_especificacao`.
-  - Implementação: `dominio/modelos.py` com `StrEnum`s nos nomes exatos da seção 4: `Area`,
-    `Importancia`, `Prioridade`, `TipoLacuna`, `OrigemEvidencia`, `ContextoExemplo`,
-    `DeclaraSaber`, `Autopercepcao`, `TipoTransicao`, `EtapaSessao`, `FonteMatriz`,
-    `SistemaReferencia`, `TipoRequisito`, `TipoItemPlano`; limites da escala (0 a 4);
-    `prioridade_da_importancia()`; `nivel_do_indicador_generico()`. `tests/dominio/__init__.py` e
+  - Implementação: `domain/models.py` com `StrEnum`s nos nomes exatos da seção 4: `Area`,
+    `Importance`, `Priority`, `GapType`, `EvidenceOrigin`, `ExampleContext`,
+    `KnowledgeClaim`, `SelfPerception`, `TransitionType`, `SessionStage`, `MatrixSource`,
+    `ReferenceSystem`, `RequirementType`, `PlanItemType`; limites da escala (0 a 4);
+    `priority_for_importance()`; `generic_indicator_level()`. `tests/domain/__init__.py` e
     `conftest.py` com perfis `dev` e `ci` do Hypothesis (`ci` escolhido quando a variável `CI`
     existe; `deadline=None` nos dois, para não falhar por lentidão do runner).
-  - Pronto quando: `uv run pytest tests/dominio -q` passa e os testes de `tests/arquitetura`
-    passam a cobrir `modelos.py`.
+  - Pronto quando: `uv run pytest tests/domain -q` passa e os testes de `tests/architecture`
+    passam a cobrir `models.py`.
 
 - [x] **01.2 Parâmetros desta etapa em `config.py`** · Seção 13, RN-303, RN-401, RN-508, RN-511, RN-603, RN-610 · Tamanho P · Depende de: 01.1
   - Teste primeiro: `test_secao13_config_valor_inicial_min_palavras_6`;
@@ -97,11 +97,11 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_secao13_valores_iniciais_iguais_a_tabela_do_documento` (lê a tabela da seção 13 de
     `docs/regras-de-negocio.md` e compara com os valores iniciais de cada parâmetro presente em
     `config.py`, para o código não divergir do documento).
-  - Implementação: `config.py` com `Parametros` (dataclass congelada) contendo
+  - Implementação: `config.py` com `Parameters` (dataclass congelada) contendo
     MIN_PALAVRAS_EVIDENCIA_NIVEL, MAX_PRAZO_MESES, MAX_HORAS_SEMANA, TETO_PERGUNTAS,
     MAX_APROFUNDAMENTOS, HORIZONTE_SEMANAS, PESO_IMPORTANCIA, MIN_HORAS_ITEM e
     MAX_ITENS_SIMULTANEOS, com os valores iniciais da seção 13, e
-    `carregar_parametros(ambiente: Mapping[str, str]) -> Parametros`, que o ponto de composição
+    `load_parameters(ambiente: Mapping[str, str]) -> Parameters`, que o ponto de composição
     chama com `os.environ`. Formato de PESO_IMPORTANCIA no ambiente:
     `ESSENCIAL=3,IMPORTANTE=2,DESEJAVEL=1`.
   - Pronto quando: `uv run pytest tests/test_config.py -q` passa e `lint-imports` confirma que o
@@ -112,25 +112,25 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn301_avaliacao_com_nivel_e_sem_evidencia_e_rejeitada`;
     `test_rn301_nivel_0_sem_evidencia_e_aceito`; `test_rn305_evidencia_de_curriculo_nao_tem_exemplo`;
     `test_rn304_nivel_proposto_fora_de_0_a_4_e_rejeitado`.
-  - Implementação: em `modelos.py`, `Evidencia`, `ExemploConcreto`, `CompetenciaObservada`,
-    `AvaliacaoCompetencia` e `RespostaEstruturada`, como dataclasses congeladas com tuplas e
+  - Implementação: em `models.py`, `Evidence`, `ConcreteExample`, `ObservedCompetency`,
+    `CompetencyAssessment` e `StructuredAnswer`, como dataclasses congeladas com tuplas e
     conferência em `__post_init__` (ValueError). A entidade garante "nível ≥ 1 ⇒ ao menos uma
     evidência"; a validade da evidência é garantida por 01.9, que é o único caminho que produz
-    nível. `tests/dominio/fabricas.py` com construtores de evidências e frases sintéticas (RN-901).
-  - Pronto quando: `uv run pytest tests/dominio/test_modelos.py -q` passa.
+    nível. `tests/domain/factories.py` com construtores de evidências e frases sintéticas (RN-901).
+  - Pronto quando: `uv run pytest tests/domain/test_models.py -q` passa.
 
 - [x] **01.4 Entidades de matriz, objetivo e lacuna** · Seção 4, RN-304, RN-410, RN-503 · Tamanho M · Depende de: 01.1
   - Teste primeiro: `test_rn304_matriz_localiza_competencia_e_nivel_do_indicador`;
     `test_rn304_matriz_com_id_de_indicador_repetido_e_rejeitada`;
     `test_rn503_nivel_esperado_fora_de_1_a_4_e_rejeitado`;
     `test_rn410_objetivo_registra_matriz_id_e_versao`.
-  - Implementação: em `modelos.py`, `TextoBilingue`, `Indicador`, `Competencia`, `Degrau`,
-    `RequisitoFormal`, `TipoProva`, `ReferenciaExterna`, `Curadoria`, `Matriz` (com
-    `competencia()`, `degrau()` e `localizar_indicador()` → competência e nível), `CargoAtual`,
-    `Objetivo` e `Lacuna`. Só invariantes locais (faixas de valores, IDs únicos de competência,
-    indicador e degrau); as regras de conteúdo da RN-403 ficam em `dominio/matriz.py`, na etapa 2.
-    `fabricas.py` ganha uma matriz sintética pequena, com IDs e textos visivelmente fictícios.
-  - Pronto quando: `uv run pytest tests/dominio/test_modelos.py -q` passa.
+  - Implementação: em `models.py`, `BilingualText`, `Indicator`, `Competency`, `Rung`,
+    `FormalRequirement`, `ProofType`, `ExternalReference`, `Curation`, `Matrix` (com
+    `competencia()`, `degrau()` e `locate_indicator()` → competência e nível), `CurrentRole`,
+    `Goal` e `Gap`. Só invariantes locais (faixas de valores, IDs únicos de competência,
+    indicador e degrau); as regras de conteúdo da RN-403 ficam em `domain/matrix.py`, na etapa 2.
+    `factories.py` ganha uma matriz sintética pequena, com IDs e textos visivelmente fictícios.
+  - Pronto quando: `uv run pytest tests/domain/test_models.py -q` passa.
 
 - [x] **01.5 Normalização de texto com mapa de posições** · RN-302 · Tamanho P · Depende de: —
   - Teste primeiro: `test_rn302_normaliza_nfc_minusculas_e_espacos`;
@@ -139,11 +139,11 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn302_propriedade_mapa_aponta_para_o_texto_original` (Hypothesis com texto Unicode
     qualquer, inclusive "İ", que vira dois caracteres em minúsculas, "e" seguido de acento
     combinante, que o NFC junta, e quebras de linha: o texto do mapa é igual a
-    `normalizar_texto` e cada posição aponta, em ordem não decrescente, para o original).
-  - Implementação: em `dominio/evidencia.py`, `normalizar_texto(texto) -> str` e
-    `normalizar_com_mapa(texto) -> tuple[str, tuple[int, ...]]`. A tabela de aspas e travessões
+    `normalize_text` e cada posição aponta, em ordem não decrescente, para o original).
+  - Implementação: em `domain/evidence.py`, `normalize_text(texto) -> str` e
+    `normalize_with_map(texto) -> tuple[str, tuple[int, ...]]`. A tabela de aspas e travessões
     fica numa constante única. Comprimento muda com NFC e com minúsculas, por isso o mapa.
-  - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -k rn302 -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -k rn302 -q` passa.
 
 - [x] **01.6 Conferência e localização do trecho na fonte** · RN-302 · Tamanho M · Depende de: 01.5
   - Teste primeiro: `test_rn302_trecho_nas_posicoes_certas_e_valido`;
@@ -156,13 +156,13 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn302_propriedade_todo_pedaco_da_fonte_com_letra_e_valido_nas_suas_posicoes`;
     `test_rn302_propriedade_posicoes_localizadas_sempre_conferem`;
     `test_rn302_propriedade_trecho_com_caractere_ausente_da_fonte_nunca_e_valido`.
-  - Implementação: em `evidencia.py`, `conferir_trecho(texto_fonte, trecho, inicio, fim) -> bool`
+  - Implementação: em `evidence.py`, `verify_excerpt(texto_fonte, trecho, inicio, fim) -> bool`
     (estrito: o trecho normalizado é igual ao pedaço `[inicio, fim)` da fonte normalizado),
-    `localizar_trecho(texto_fonte, trecho) -> tuple[tuple[int, int], ...]` e
-    `trecho_literal(texto_fonte, inicio, fim) -> str`. As duas primeiras servem a qualquer resposta
+    `locate_excerpt(texto_fonte, trecho) -> tuple[tuple[int, int], ...]` e
+    `literal_excerpt(texto_fonte, inicio, fim) -> str`. As duas primeiras servem a qualquer resposta
     de Q-01-1.
-  - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -q` passa e
-    `python3 ../scripts/rastreabilidade_rn.py --codigo` mostra RN-302 com teste e implementação.
+  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -q` passa e
+    `python3 ../scripts/rn_traceability.py --code` mostra RN-302 com teste e implementação.
 
 - [x] **01.7 Teto do trecho curto** · RN-303 · Tamanho P · Depende de: 01.5
   - Teste primeiro: `test_rn303_menos_de_min_palavras_limita_a_1`;
@@ -170,9 +170,9 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn303_conta_palavras_do_texto_normalizado` (provisório, Q-01-3: marcadores do
     anonimizador e pontuação solta não contam); `test_rn303_varias_evidencias_vale_a_melhor`
     (provisório, Q-01-3); `test_rn303_propriedade_teto_e_1_ou_4`.
-  - Implementação: em `evidencia.py`, `contar_palavras(trecho) -> int` e
-    `teto_trecho_curto(trechos, *, min_palavras_evidencia_nivel) -> int`.
-  - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -k rn303 -q` passa.
+  - Implementação: em `evidence.py`, `count_words(trecho) -> int` e
+    `short_excerpt_cap(trechos, *, min_palavras_evidencia_nivel) -> int`.
+  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -k rn303 -q` passa.
 
 - [x] **01.8 Exemplo concreto da conversa** · RN-305, RN-509 · Tamanho P · Depende de: 01.3, 01.6
   - Teste primeiro: `test_rn305_exemplo_completo_de_trabalho_sustenta_nivel`;
@@ -180,13 +180,13 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn305_curso_ou_outro_nao_sustenta`; `test_rn305_campo_vazio_ou_so_espacos_nao_sustenta`;
     `test_rn305_conversa_sem_exemplo_nao_sustenta`; `test_rn305_curriculo_nao_precisa_de_exemplo`;
     `test_rn509_trecho_invalido_na_mensagem_conta_como_sem_exemplo`.
-  - Implementação: em `evidencia.py`, `MotivoDescarte`, `exemplo_sustenta_nivel(exemplo) ->
+  - Implementação: em `evidence.py`, `DiscardReason`, `exemplo_sustenta_nivel(exemplo) ->
     bool`, `FonteTexto(origem, texto)`, `motivo_para_nao_sustentar(evidencia, fontes) ->
     MotivoDescarte | None` (RN-302 e, para CONVERSA, RN-305; evidência com origem diferente da
     fonte é FONTE_DESCONHECIDA, porque só a fonte diz se a evidência dispensa exemplo) e
-    `trecho_da_resposta_na_mensagem(resposta, mensagem) -> (inicio, fim) | None` (RN-509: a
+    `answer_excerpt_in_message(resposta, mensagem) -> (inicio, fim) | None` (RN-509: a
     primeira ocorrência, pela Q-01-1 (A); None conta como sem exemplo).
-  - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -k "rn305 or rn509" -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -k "rn305 or rn509" -q` passa.
 
 - [ ] **01.9 Nível aceito, na etapa 1 e contra a matriz** · RN-304, RN-301, RN-303, RN-305 · Tamanho M · Depende de: 01.4, 01.6, 01.7, 01.8
   - Teste primeiro: `test_rn304_nivel_aceito_e_o_menor_dos_tres` (parametrizado: proposto,
@@ -197,15 +197,15 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn301_sem_evidencia_valida_o_nivel_e_0`;
     `test_rn301_propriedade_nivel_aceito_positivo_tem_evidencia_que_confere_na_fonte` (Hypothesis
     com propostas, evidências e fontes aleatórias, inclusive trechos inventados e fontes
-    desconhecidas: se o nível é ≥ 1, ao menos uma evidência devolvida passa em `conferir_trecho`
-    na sua fonte e, se for de CONVERSA, em `exemplo_sustenta_nivel`);
+    desconhecidas: se o nível é ≥ 1, ao menos uma evidência devolvida passa em `verify_excerpt`
+    na sua fonte e, se for de CONVERSA, em `example_supports_level`);
     `test_rn304_propriedade_nivel_aceito_nunca_passa_do_proposto_nem_do_indicador`.
-  - Implementação: em `evidencia.py`, `aceitar_nivel_generico(...)` (etapa 1, `GEN_n`) e
+  - Implementação: em `evidence.py`, `aceitar_nivel_generico(...)` (etapa 1, `GEN_n`) e
     `aceitar_nivel_na_matriz(matriz, competencia_id, ...)`, sobre um núcleo comum que devolve
-    `NivelAceito(nivel, evidencias_validas, descartes)`; `descartes` conta por `MotivoDescarte`
+    `NivelAceito(nivel, evidencias_validas, descartes)`; `descartes` conta por `DiscardReason`
     (TRECHO_INVALIDO, FONTE_DESCONHECIDA, EXEMPLO_INSUFICIENTE, INDICADOR_INVALIDO), sem texto.
     `min_palavras_evidencia_nivel` chega como argumento.
-  - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -q` passa e a rastreabilidade
+  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -q` passa e a rastreabilidade
     mostra RN-301 e RN-304 com teste e implementação.
 
 - [x] **01.10 Autopercepção** · RN-308 · Tamanho P · Depende de: 01.3
@@ -216,10 +216,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn308_autodeclarado_fora_de_1_a_4_e_rejeitado`;
     `test_rn308_devolve_as_competencias_do_maior_nivel_na_ordem_recebida`;
     `test_rn308_nenhum_identificador_fala_em_superestimacao`.
-  - Implementação: `dominio/autopercepcao.py` com `avaliar_autopercepcao(nivel_autodeclarado,
+  - Implementação: `domain/self_perception.py` com `avaliar_autopercepcao(nivel_autodeclarado,
     competencias) -> ResultadoAutopercepcao(nivel_evidenciado, autopercepcao,
     competencias_de_maior_nivel)`. A escolha de qual evidência citar fica para a etapa 5.
-  - Pronto quando: `uv run pytest tests/dominio/test_autopercepcao.py -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_self_perception.py -q` passa.
 
 - [ ] **01.11 Validação do objetivo e horizonte** · RN-401, RN-603, RN-410 · Tamanho P · Depende de: 01.2, 01.4
   - Teste primeiro: `test_rn401_limites_de_prazo_e_horas_sao_aceitos` (1 e o máximo);
@@ -229,10 +229,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn401_tipo_de_empresa_e_opcional`;
     `test_rn603_horizonte_e_o_menor_entre_parametro_e_prazo_vezes_4` (com HORIZONTE_SEMANAS 13:
     prazo 1 → 4, 3 → 12, 4 → 13, 60 → 13); `test_rn410_objetivo_valido_leva_matriz_id_e_versao`.
-  - Implementação: `dominio/objetivo.py` com `validar_objetivo(...) -> tuple[ErroObjetivo, ...]`
+  - Implementação: `domain/objetivo.py` com `validar_objetivo(...) -> tuple[ErroObjetivo, ...]`
     (CARGO_AUSENTE, DEGRAU_INEXISTENTE, PRAZO_FORA_DO_LIMITE, HORAS_FORA_DO_LIMITE);
-    `dominio/plano.py` com `calcular_horizonte_semanas(prazo_meses, *, horizonte_semanas)`.
-  - Pronto quando: `uv run pytest tests/dominio/test_objetivo.py tests/dominio/test_plano.py -q` passa.
+    `domain/plan.py` com `calcular_horizonte_semanas(prazo_meses, *, horizonte_semanas)`.
+  - Pronto quando: `uv run pytest tests/domain/test_objetivo.py tests/domain/test_plan.py -q` passa.
 
 - [ ] **01.12 Tipo de transição** · RN-104 · Tamanho P · Depende de: 01.4 · (Q-01-4 respondida no #2: opção (B))
   - Teste primeiro: `test_rn104_mesmo_cargo_curado_e_subir_nivel`;
@@ -240,8 +240,8 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn104_area_diferente_e_mudanca_area`; `test_rn104_cargo_atual_em_outra_e_mudanca_area`;
     mais os casos que a resposta de Q-01-4 definir (cargo atual digitado, alvo rascunho, cargo
     atual em OUTRA com o mesmo cargo).
-  - Implementação: em `objetivo.py`, `derivar_tipo_transicao(cargo_atual, matriz_alvo) -> TipoTransicao`.
-  - Pronto quando: `uv run pytest tests/dominio/test_objetivo.py -k rn104 -q` passa.
+  - Implementação: em `objetivo.py`, `derivar_tipo_transicao(cargo_atual, matriz_alvo) -> TransitionType`.
+  - Pronto quando: `uv run pytest tests/domain/test_objetivo.py -k rn104 -q` passa.
 
 - [x] **01.13 Lacunas, prioridade, ordem e pontos fortes** · RN-503, RN-504, RN-505, RN-506, RN-410, RN-502 · Tamanho M · Depende de: 01.4
   - Teste primeiro: `test_rn503_e_lacuna_quando_esperado_maior_que_atual`;
@@ -255,11 +255,11 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn506_essencial_ou_importante_no_esperado_ou_acima_e_ponto_forte`;
     `test_rn506_desejavel_nunca_e_ponto_forte`; `test_rn410_mapa_de_lacunas_registra_matriz_id_e_versao`;
     `test_rn502_propriedade_lacunas_nao_dependem_da_ordem_das_avaliacoes`.
-  - Implementação: `dominio/lacunas.py` com `calcular_lacunas(matriz, degrau_id, avaliacoes) ->
+  - Implementação: `domain/gaps.py` com `calcular_lacunas(matriz, degrau_id, avaliacoes) ->
     MapaLacunas(matriz_id, matriz_versao, degrau_id, lacunas)`, `ordenar_lacunas(lacunas, matriz)`
-    e `pontos_fortes(matriz, mapa, avaliacoes) -> frozenset[str]` (recebe o mapa, e não o
+    e `strengths(matriz, mapa, avaliacoes) -> frozenset[str]` (recebe o mapa, e não o
     `degrau_id`, para excluir as lacunas INFORMACAO pela Q-01-5 (A); ver "Decisões técnicas").
-  - Pronto quando: `uv run pytest tests/dominio/test_lacunas.py -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_gaps.py -q` passa.
 
 - [ ] **01.14 Próxima pergunta e fim da entrevista por teto, pedido ou falta de lacunas** · RN-507, RN-508, RN-511 · Tamanho P · Depende de: 01.2, 01.13
   - Teste primeiro: `test_rn507_escolhe_a_primeira_nao_classificada_na_ordem`;
@@ -267,10 +267,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn507_lacuna_em_aprofundamento_continua_sendo_a_proxima`;
     `test_rn508_b_termina_quando_perguntas_feitas_chega_ao_teto` (teto − 1 continua; teto termina);
     `test_rn508_c_termina_quando_a_pessoa_pede`; `test_rn508_sem_lacunas_a_etapa_3_e_pulada`.
-  - Implementação: `dominio/entrevista.py` com `proxima_lacuna(mapa) -> Lacuna | None` e
+  - Implementação: `domain/interview.py` com `proxima_lacuna(mapa) -> Gap | None` e
     `motivo_fim_entrevista(mapa, *, perguntas_feitas, pediu_encerrar, teto_perguntas) ->
     MotivoFim | None` (SEM_LACUNAS, TETO, PEDIDO_DA_PESSOA). A condição (a) entra em 01.18.
-  - Pronto quando: `uv run pytest tests/dominio/test_entrevista.py -k "rn507 or rn508" -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_interview.py -k "rn507 or rn508" -q` passa.
 
 - [ ] **01.15 Classificação da resposta** · RN-510 (passos 1 a 6), RN-509, RN-511, RN-512, RN-304, RN-305 · Tamanho M · Depende de: 01.9, 01.13
   - Teste primeiro: `test_rn510_1_pulou_vira_pendente`; `test_rn510_1_pulou_vale_mesmo_com_exemplo_valido`;
@@ -288,15 +288,15 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn512_evidencia_aceita_nos_passos_2_e_3_e_devolvida`;
     `test_rn510_3_exemplo_com_nivel_aceito_0_vira_competencia_sem_evidencia_aceita` (provisório, Q-01-6);
     `test_rn502_propriedade_classificacao_deterministica`.
-  - Implementação: em `entrevista.py`, `classificar_resposta(*, lacuna, matriz, resposta,
+  - Implementação: em `interview.py`, `classificar_resposta(*, lacuna, matriz, resposta,
     evidencia, fontes, pulou, min_palavras_evidencia_nivel, max_aprofundamentos) ->
     Classificacao(tipo, aprofundar, nivel_aceito, evidencia_aceita)`. `resposta=None` representa
     o schema inválido depois da nova tentativa (RN-509). "Exemplo válido" (RN-510) é o trecho
-    localizado por `trecho_da_resposta_na_mensagem` **e** a RN-305 (`exemplo_sustenta_nivel`);
+    localizado por `answer_excerpt_in_message` **e** a RN-305 (`example_supports_level`);
     trecho localizado com exemplo de CURSO ou OUTRO não é exemplo válido. `competencia_id` da resposta diferente
     do da lacuna é erro de programação (ValueError); o adaptador da etapa 6 trata como schema
     inválido.
-  - Pronto quando: `uv run pytest tests/dominio/test_entrevista.py -k "rn509 or rn510 or rn511 or rn512" -q`
+  - Pronto quando: `uv run pytest tests/domain/test_interview.py -k "rn509 or rn510 or rn511 or rn512" -q`
     passa e a rastreabilidade mostra RN-510 com teste e implementação.
 
 - [ ] **01.16 Atualização da lacuna pelos passos 1, 3, 4, 5 e 6** · RN-510, RN-511, RN-505, RN-301 · Tamanho P · Depende de: 01.15
@@ -307,18 +307,18 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn510_passos_1_4_5_e_6_so_mudam_o_tipo`;
     `test_rn505_ordem_e_recalculada_depois_da_mudanca_de_distancia`;
     `test_rn510_2_classificacao_informacao_e_recusada_ate_q_01_5`.
-  - Implementação: em `entrevista.py`, `aplicar_classificacao(mapa, avaliacoes, competencia_id,
+  - Implementação: em `interview.py`, `aplicar_classificacao(mapa, avaliacoes, competencia_id,
     classificacao) -> tuple[MapaLacunas, avaliacoes]`, que atualiza a avaliação (nível e
     evidências) e a lacuna (nível, distância, tipo, aprofundamentos) e reordena. Classificação
     INFORMACAO é recusada com ValueError até 01.17.
-  - Pronto quando: `uv run pytest tests/dominio/test_entrevista.py -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_interview.py -q` passa.
 
 - [ ] **01.17 Atualização da lacuna pelo passo 2 (INFORMACAO)** · RN-510 (passo 2), RN-503, RN-506 · Tamanho P · Depende de: 01.16 · (Q-01-5 respondida no #2: opção (A))
   - Teste primeiro: `test_rn510_2_competencia_recebe_a_evidencia_e_o_novo_nivel`;
     `test_rn510_2_distancia_depois_do_passo_2` e `test_rn506_ponto_forte_depois_do_passo_2`, com o
     comportamento que a resposta de Q-01-5 definir.
   - Implementação: `aplicar_classificacao` passa a aceitar INFORMACAO; o teste de recusa de 01.16 sai.
-  - Pronto quando: `uv run pytest tests/dominio/test_entrevista.py -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_interview.py -q` passa.
 
 - [ ] **01.18 Fim da entrevista pela condição (a)** · RN-508, RN-510 (passo 6), RN-511 · Tamanho P · Depende de: 01.14 · (Q-01-7 respondida no #2: (a) opção (B); (b) opção (B1))
   - Teste primeiro: `test_rn508_a_termina_sem_lacuna_alta_nao_classificada`;
@@ -326,7 +326,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     com o comportamento que a resposta de Q-01-7 definir.
   - Implementação: `motivo_fim_entrevista` ganha SEM_ALTA_NAO_CLASSIFICADA (ou o que a resposta
     definir) e o tratamento da lacuna que esperava aprofundamento quando a entrevista acaba.
-  - Pronto quando: `uv run pytest tests/dominio/test_entrevista.py -k rn508 -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_interview.py -k rn508 -q` passa.
 
 - [ ] **01.19 Alocação: pesos e horas proporcionais** · RN-610 (passos 1, 2 e 5) · Tamanho M · Depende de: 01.2, 01.13
   - Teste primeiro: `test_rn610_1_so_prova_e_estudo_recebem_horas`;
@@ -337,10 +337,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn610_5_propriedade_soma_das_horas_nunca_passa_do_total` (Hypothesis: 0 a 30 itens, as
     três importâncias, distâncias de 1 a 4, várias lacunas com vários itens, horas por semana de
     1 a MAX_HORAS_SEMANA, horizonte de 1 a HORIZONTE_SEMANAS).
-  - Implementação: `dominio/alocacao.py` com `ItemAlocavel(id, tipo, competencia_id, importancia,
+  - Implementação: `domain/allocation.py` com `ItemAlocavel(id, tipo, competencia_id, importancia,
     distancia, posicao_lacuna, posicao_no_grupo)` e `distribuir_horas(itens, *, horas_semana,
     horizonte_semanas, peso_importancia) -> Mapping[str, Fraction]`, em aritmética exata.
-  - Pronto quando: `uv run pytest tests/dominio/test_alocacao.py -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa.
 
 - [ ] **01.20 Alocação: saída de itens abaixo do mínimo** · RN-610 (passos 3 e 5), RN-611 · Tamanho P · Depende de: 01.19 · (Q-01-8 respondida no #2: opção (B))
   - Teste primeiro: `test_rn610_3_item_abaixo_do_minimo_faz_sair_o_ultimo_pela_rn505`;
@@ -348,9 +348,9 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn610_3_propriedade_todo_item_que_fica_tem_ao_menos_o_minimo`;
     `test_rn610_5_propriedade_soma_nunca_passa_do_total_depois_das_saidas`;
     `test_rn611_itens_que_saem_sao_devolvidos_para_a_visao_geral`.
-  - Implementação: em `alocacao.py`, `alocar_horas(itens, *, horas_semana, horizonte_semanas,
+  - Implementação: em `allocation.py`, `alocar_horas(itens, *, horas_semana, horizonte_semanas,
     peso_importancia, min_horas_item) -> ResultadoAlocacao(horas_por_item, saem_para_visao_geral)`.
-  - Pronto quando: `uv run pytest tests/dominio/test_alocacao.py -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa.
 
 - [ ] **01.21 Alocação: agendamento semanal** · RN-610 (passos 4 e 5), RN-603 · Tamanho M · Depende de: 01.11, 01.20 · (Q-01-9 respondida no #2: opção (B))
   - Teste primeiro: `test_rn610_4_itens_agendados_na_ordem_da_rn505`;
@@ -359,9 +359,9 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn610_5_propriedade_soma_das_horas_agendadas_nunca_passa_do_total` (soma de
     X × (B − A + 1) ≤ `horas_semana` × `horizonte_semanas`, com X já no valor que o plano vai
     mostrar); `test_rn610_4_propriedade_carga_de_cada_semana_nunca_passa_de_horas_semana`.
-  - Implementação: em `alocacao.py`, `agendar(...) -> tuple[Agendamento(item_id, horas_semana,
+  - Implementação: em `allocation.py`, `agendar(...) -> tuple[Agendamento(item_id, horas_semana,
     semana_inicio, semana_fim), ...]`, pela regra que a resposta de Q-01-9 definir.
-  - Pronto quando: `uv run pytest tests/dominio/test_alocacao.py -q` passa e a rastreabilidade
+  - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa e a rastreabilidade
     mostra RN-610 com teste e implementação.
 
 - [x] **01.22 Máquina de estados: fluxo das etapas 1 a 4** · Seção 4 (Sessao), RN-309, RN-508, RN-511, RN-514 · Tamanho M · Depende de: 01.1
@@ -375,21 +375,21 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_secao4_propriedade_qualquer_sequencia_de_eventos_mantem_estado_valido`
     (`RuleBasedStateMachine` do Hypothesis: etapa sempre do enum, `perguntas_feitas` nunca
     negativo, eventos inválidos sempre recusados).
-  - Implementação: `dominio/sessao.py` com `Sessao` (dataclass congelada: id, conta_id, etapa,
-    perguntas_feitas), `Evento` (PERFIL_CONFIRMADO, OBJETIVO_CONFIRMADO, PERGUNTA_FEITA,
-    ENTREVISTA_ENCERRADA, VOLTAR_AO_OBJETIVO), `nova_sessao_de_analise()` (começa em CURRICULO),
-    `transicionar(sessao, evento, *, ha_lacunas=None) -> Sessao` e `TransicaoInvalida`.
-  - Pronto quando: `uv run pytest tests/dominio/test_sessao.py -q` passa.
+  - Implementação: `domain/session.py` com `Session` (dataclass congelada: id, conta_id, etapa,
+    perguntas_feitas), `Event` (PERFIL_CONFIRMADO, OBJETIVO_CONFIRMADO, PERGUNTA_FEITA,
+    ENTREVISTA_ENCERRADA, VOLTAR_AO_OBJETIVO), `new_analysis_session()` (começa em CURRICULO),
+    `transition(sessao, evento, *, has_gaps=None) -> Session` e `InvalidTransition`.
+  - Pronto quando: `uv run pytest tests/domain/test_session.py -q` passa.
 
 - [ ] **01.23 Máquina de estados: CONCLUIDA e sessão de check-in** · Seção 4 (Sessao), RN-514, RN-705, RN-708 · Tamanho P · Depende de: 01.22 · (Q-01-11 respondida no #2: opção (A))
   - Teste primeiro: `test_rn514_voltar_ao_objetivo_a_partir_de_concluida`;
     `test_secao4_plano_vai_para_concluida`; `test_rn705_sessao_de_checkin_comeca_em_checkin`;
     `test_rn708_mudanca_de_objetivo_no_checkin_leva_a_objetivo`, com os eventos e o comportamento
     que a resposta de Q-01-11 definir.
-  - Implementação: eventos e transições que faltam em `sessao.py`, inclusive
+  - Implementação: eventos e transições que faltam em `session.py`, inclusive
     `nova_sessao_de_checkin()`. A etapa 12 usa essas transições; a contagem contra
     TETO_PERGUNTAS_CHECKIN e o caso de uso do check-in ficam lá.
-  - Pronto quando: `uv run pytest tests/dominio/test_sessao.py -q` passa.
+  - Pronto quando: `uv run pytest tests/domain/test_session.py -q` passa.
 
 - [ ] **01.24 Propriedades transversais do domínio** · RN-301, RN-502, RN-610 · Tamanho P · Depende de: 01.9, 01.13, 01.15, 01.19
   - Teste primeiro: `test_rn502_mesmo_resultado_com_pythonhashseed_diferente` (roda o mesmo
@@ -397,10 +397,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     tipos e horas); `test_rn502_propriedade_resultado_nao_depende_da_ordem_de_entrada`;
     `test_rn301_propriedade_cadeia_nunca_atribui_nivel_sem_evidencia_valida` (propostas
     aleatórias, como as de um LLM que inventa, passam por `aceitar_nivel_na_matriz`,
-    `calcular_lacunas`, `classificar_resposta` e `aplicar_classificacao`; toda avaliação com
+    `compute_gaps`, `classificar_resposta` e `aplicar_classificacao`; toda avaliação com
     nível ≥ 1 tem evidência que confere na fonte).
-  - Implementação: só `tests/dominio/test_propriedades.py`, mais as correções que os testes revelarem.
-  - Pronto quando: `uv run pytest tests/dominio/test_propriedades.py -q` passa no perfil `ci`.
+  - Implementação: só `tests/domain/test_propriedades.py`, mais as correções que os testes revelarem.
+  - Pronto quando: `uv run pytest tests/domain/test_propriedades.py -q` passa no perfil `ci`.
 
 - [ ] **01.25 Normalização ampla e pontas aparadas** · RN-302 · Tamanho P · Depende de: 01.5, 01.6 · (Q-01-2 respondida no #2: opção (2) e item (d2))
   - Teste primeiro: trocar os testes `_provisorio` da Q-01-2 por
@@ -410,23 +410,23 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn302_pontas_com_espaco_sao_aparadas_antes_de_comparar` (`Python` confere com o pedaço
     `Python\n` da fonte, e ` Python ` confere com `Python`); as propriedades do mapa de posições
     continuam valendo.
-  - Implementação: em `evidencia.py`, a tabela de unificação ampliada, os invisíveis removidos em
-    `normalizar_com_mapa` (o mapa pula o caractere removido) e as pontas aparadas em
-    `conferir_trecho` e em `localizar_trecho`, que devolve a posição sem os espaços das pontas. A
+  - Implementação: em `evidence.py`, a tabela de unificação ampliada, os invisíveis removidos em
+    `normalize_with_map` (o mapa pula o caractere removido) e as pontas aparadas em
+    `verify_excerpt` e em `locate_excerpt`, que devolve a posição sem os espaços das pontas. A
     divisão das aspas em duplas e simples é leitura da opção (2), que só diz "unificadas".
-  - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -q` passa sem nenhum teste
+  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -q` passa sem nenhum teste
     `_provisorio` da Q-01-2.
 
 - [ ] **01.26 Marcador do anonimizador no trecho** · RN-302, RN-303, RN-204 · Tamanho P · Depende de: 01.6, 01.7 · (Q-01-12 respondida no #2: opção (b), e o corte de marcador na ponta é recusado)
   - Teste primeiro: `test_rn302_trecho_so_de_marcadores_e_invalido` (`[NOME]`, `[NOME] [EMAIL]`);
     `test_rn302_trecho_com_marcador_e_texto_da_pessoa_vale` (`apresentei o projeto a [NOME] e à
     diretoria`); `test_rn302_posicao_que_corta_um_marcador_e_recusada` (`Docker [LINK_1`,
-    `ME] Python`), em `conferir_trecho` e em `localizar_trecho`.
-  - Implementação: em `evidencia.py`, a trava de letra ou dígito ignora o texto dos marcadores
-    (`MARCADORES_DO_ANONIMIZADOR`); `_posicoes_validas` recusa início ou fim dentro de um
-    marcador; `localizar_trecho` não devolve ocorrência que corte marcador. A contagem de
+    `ME] Python`), em `verify_excerpt` e em `locate_excerpt`.
+  - Implementação: em `evidence.py`, a trava de letra ou dígito ignora o texto dos marcadores
+    (`ANONYMIZER_MARKERS`); `_posicoes_validas` recusa início ou fim dentro de um
+    marcador; `locate_excerpt` não devolve ocorrência que corte marcador. A contagem de
     palavras da 01.7 já descarta marcadores e pedaços deles.
-  - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -k "rn302" -q` passa. A
+  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -k "rn302" -q` passa. A
     resposta muda o texto da RN-302, a atualizar em `docs/regras-de-negocio.md` com pedido do autor.
 
 - [ ] **01.27 Lista de itens curtos tem teto 1** · RN-303 · Tamanho P · Depende de: 01.2, 01.7 · (Q-01-3 respondida no #2: (a1), (b1) e (c2), com "item curto" de até 3 palavras) · (bloqueada pela entrada de `MAX_PALAVRAS_ITEM_LISTA` na seção 13 das RN)
@@ -435,11 +435,11 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `1) Python 2) Docker 3) SQL`; `• Python • Docker • SQL`; `Python; SQL; Docker`;
     `Spring Boot, Google Cloud Platform`); `test_rn303_frase_com_virgulas_nao_e_lista`
     (`liderei o time, entreguei o projeto no prazo`); `test_rn303_um_item_so_nao_e_lista`.
-  - Implementação: `config.py` ganha `MAX_PALAVRAS_ITEM_LISTA` (3); em `evidencia.py`, o trecho
+  - Implementação: `config.py` ganha `MAX_PALAVRAS_ITEM_LISTA` (3); em `evidence.py`, o trecho
     dividido por vírgula, ponto e vírgula, marcador (•, ·, -) ou numeração (`1)`, `1.`, `a)`) em
     2 itens ou mais, todos com até `MAX_PALAVRAS_ITEM_LISTA` palavras, tem teto 1, qualquer que
-    seja o tamanho total; `teto_trecho_curto` recebe o parâmetro novo.
-  - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -k "rn303" -q` passa. O
+    seja o tamanho total; `short_excerpt_cap` recebe o parâmetro novo.
+  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -k "rn303" -q` passa. O
     parâmetro novo entra na tabela da seção 13 com pedido do autor (regra de ouro 7).
 
 ## Decisões técnicas
@@ -452,38 +452,38 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     "ΟΔΟΣ";
   - cada pedaço que a NFC normaliza junto é indivisível: corte no meio dele é recusado, mesmo
     quando teria correspondente no original.
-- **Custo da normalização.** O pior caso de `normalizar_com_mapa` é quadrático numa sequência
+- **Custo da normalização.** O pior caso de `normalize_with_map` é quadrático numa sequência
   longa de acentos combinantes (cerca de 0,3 s para 30 mil). O currículo tem no máximo
   `MAX_CARACTERES_CURRICULO` (30 mil) caracteres, e prosa desse tamanho leva cerca de 50 ms.
   Rever se mensagens da conversa sem limite de tamanho passarem por aqui.
-- **Parâmetros no domínio.** O contrato do import-linter proíbe `gradus.dominio` de importar
+- **Parâmetros no domínio.** O contrato do import-linter proíbe `gradus.domain` de importar
   `gradus.config`. Por isso cada função do domínio recebe os parâmetros de que precisa como
   argumentos nomeados, sem valor padrão (nenhum número da seção 13 fica no domínio). `config.py`
-  monta `Parametros` a partir do ambiente, com os valores iniciais da seção 13, e quem compõe a
+  monta `Parameters` a partir do ambiente, com os valores iniciais da seção 13, e quem compõe a
   aplicação repassa. Um teste confere que os valores iniciais batem com a tabela do documento.
 - **Entidades.** Dataclasses congeladas, coleções em tuplas, enums `StrEnum` com os nomes da
   especificação, invariantes locais em `__post_init__`. Entram só as entidades que as regras desta
-  etapa usam; as outras entram com as suas etapas. A seção 4 não dá `matriz_id` à `Lacuna`; a
-  RN-410 é atendida por um contêiner `MapaLacunas` com `matriz_id`, `matriz_versao` e `degrau_id`.
-- **Lacunas e pontos fortes (01.13).** `pontos_fortes` recebe o `MapaLacunas`: o degrau é o do
+  etapa usam; as outras entram com as suas etapas. A seção 4 não dá `matriz_id` à `Gap`; a
+  RN-410 é atendida por um contêiner `GapMap` com `matriz_id`, `matriz_versao` e `degrau_id`.
+- **Lacunas e pontos fortes (01.13).** `pontos_fortes` recebe o `GapMap`: o degrau é o do
   mapa, o mapa precisa ser da mesma matriz e versão (RN-410), e competência que está no mapa não
   é ponto forte, porque pela Q-01-5 (A) a lacuna INFORMACAO continua lacuna. Avaliação repetida
   da mesma competência é recusada (o adaptador da etapa 5 trata repetição na saída do LLM como
   schema inválido), e competência sem avaliação fica no nível 0 (RN-301). Para as próximas
   tarefas: a 01.16 recebe a matriz e confere `matriz_id` e `matriz_versao` do mapa antes de
   reordenar; e um recálculo do mapa com avaliações novas (RN-514, check-in) precisa preservar as
-  lacunas INFORMACAO, que `calcular_lacunas` sozinho não recria.
-- **Integridade da matriz (01.4).** Além dos IDs únicos, a `Matriz` recusa: chave de
-  `Degrau.nivel_esperado` que não é competência da matriz (a completude de cada degrau é da
+  lacunas INFORMACAO, que `compute_gaps` sozinho não recria.
+- **Integridade da matriz (01.4).** Além dos IDs únicos, a `Matrix` recusa: chave de
+  `Rung.expected_level` que não é competência da matriz (a completude de cada degrau é da
   RN-403, etapa 2); indicador com ID `GEN_1` a `GEN_4`, reservados pela seção 2.1; e `ordem` de
   degrau repetida ou menor que 1 (sem RN: a seção 4 só diz `int`, e a ordem posiciona o degrau
-  no cargo). `Competencia` e `Degrau` guardam mapas em `MappingProxyType`; cópia e pickle
+  no cargo). `Competency` e `Rung` guardam mapas em `MappingProxyType`; cópia e pickle
   funcionam por `__reduce__`, `dataclasses.asdict` não (adaptadores convertem campo a campo).
-  A 01.13 monta cada `Lacuna` já com a `ordem` final, e a 01.16 troca `nivel_atual` e
+  A 01.13 monta cada `Gap` já com a `ordem` final, e a 01.16 troca `nivel_atual` e
   `distancia` no mesmo `dataclasses.replace`, porque a entidade confere a RN-503 a cada criação.
 - **Posições do trecho.** `inicio` e `fim` são contados em caracteres (code points) do texto
   anonimizado original, com `fim` exclusivo, como no fatiamento do Python. A conferência compara
-  textos normalizados; o trecho guardado é sempre o pedaço literal da fonte (`trecho_literal`),
+  textos normalizados; o trecho guardado é sempre o pedaço literal da fonte (`literal_excerpt`),
   não a cópia devolvida pelo LLM, porque o glossário define evidência como "trecho literal".
 - **Leituras provisórias.** Q-01-2, Q-01-3 e Q-01-6 não bloqueiam tarefas: o plano adota a leitura
   literal e, onde ela não decide, a mais estrita (nada é atribuído na dúvida). Cada uma fica numa
@@ -497,14 +497,14 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
 - **Casos sem dado.** Sem competências observadas, `nivel_evidenciado` é 0, porque o nível 0 da
   seção 2.1 é "nenhuma evidência válida". Competência da matriz sem avaliação conta como nível 0
   (RN-301). Avaliação de competência que não está na matriz-alvo é erro de programação.
-- **Ordem.** `Lacuna.ordem` começa em 1 e é recalculada sempre que a distância muda, porque a
+- **Ordem.** `Gap.order` começa em 1 e é recalculada sempre que a distância muda, porque a
   RN-505 ordena pelo estado atual. Nenhuma saída ordenada depende de iterar `set` ou `dict` de
   textos (o `PYTHONHASHSEED` muda essa ordem entre processos); 01.24 confere isso.
 - **Horas em aritmética exata.** `fractions.Fraction` em toda a alocação; arredondamento só na
   saída do agendamento, pela regra de Q-01-9. Com `float`, a propriedade "nunca passa do total"
   falharia por erro de arredondamento.
-- **Alocação desacoplada do plano.** `alocacao.py` trabalha com `ItemAlocavel` e devolve horas e
-  semanas por ID; a etapa 7 converte para `ItemPlano` e filtra itens FEITO e DESCARTADO (RN-612).
+- **Alocação desacoplada do plano.** `allocation.py` trabalha com `ItemAlocavel` e devolve horas e
+  semanas por ID; a etapa 7 converte para `PlanItem` e filtra itens FEITO e DESCARTADO (RN-612).
 - **Módulo `objetivo.py`.** A RN-104 e a RN-401 não cabem nos módulos listados na "Estrutura" do
   CLAUDE.md; o módulo novo deve ser acrescentado lá quando a tarefa 01.11 for concluída.
 - **Textos da escala fora do domínio.** O domínio guarda só os IDs `GEN_n` e os níveis; as
@@ -527,9 +527,9 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
 - **Testes de propriedade lentos ou instáveis no CI.** Perfis do Hypothesis com `deadline=None` e
   estratégias com tamanho limitado; falha encontrada vira exemplo fixo (`@example`).
 - **Entidades mudarem nas etapas seguintes.** Só entram as entidades usadas aqui, e a alocação não
-  depende de `ItemPlano`.
-- **PRs desta etapa disparam o workflow de avaliação** (mudam `dominio/**`); ele só passa a rodar
-  quando `avaliacao/rodar.py` existir (tarefa 04.16), sem chave de LLM até a etapa 5.
+  depende de `PlanItem`.
+- **PRs desta etapa disparam o workflow de avaliação** (mudam `domain/**`); ele só passa a rodar
+  quando `evaluation/run.py` existir (tarefa 04.16), sem chave de LLM até a etapa 5.
 
 ## Questões abertas sobre as regras
 
@@ -546,7 +546,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   caracteres, o que deve derrubar muitas evidências verdadeiras); (C) as posições do LLM são uma
   dica: valem se conferirem; se não, vale a ocorrência única do trecho na fonte, e trecho repetido
   com posição errada é inválido. Tarefas bloqueadas: nenhuma desta etapa (01.6 entrega
-  `conferir_trecho`, estrito, e `localizar_trecho`, que servem às três opções); a resposta define o
+  `verify_excerpt`, estrito, e `locate_excerpt`, que servem às três opções); a resposta define o
   schema de saída do LLM e os casos de uso das etapas 5 e 6.
 
 - **Q-01-2** (respondida no #2: opção (2) e item (d2)) (RN-302): qual é o conjunto exato da normalização? (a) Quais caracteres contam como
@@ -622,10 +622,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   nenhuma lacuna ALTA, pergunta as MEDIA. Opções para (b): (B1) fica NAO_CLASSIFICADA; (B2) vira
   PENDENTE. Tarefas bloqueadas: 01.18.
 
-- **Q-01-8** (respondida no #2: opção (B)) (RN-610 passo 3, RN-611, RN-606, seção 4 `Plano.visao_geral`): qual item sai quando a
+- **Q-01-8** (respondida no #2: opção (B)) (RN-610 passo 3, RN-611, RN-606, seção 4 `Plan.overview`): qual item sai quando a
   última lacuna tem vários itens, e o que a visão geral guarda? A RN-505 ordena lacunas, não itens,
   e uma lacuna COMPETENCIA pode ter até MAX_TOPICOS_POR_LACUNA itens de estudo (RN-606). Além
-  disso, `Plano.visao_geral` é uma lista de `competencia_id`, mas a RN-611 fala de itens: se só
+  disso, `Plan.overview` é uma lista de `competencia_id`, mas a RN-611 fala de itens: se só
   parte dos itens de uma lacuna sai, a competência fica na trilha e na visão geral ao mesmo tempo.
   Opções: (A) sai só o último item da última lacuna (pede uma ordem dos itens dentro da lacuna,
   como a ordem dos tópicos), e a visão geral passa a listar itens; (B) sai a última lacuna inteira,
@@ -656,14 +656,14 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
 
 - **Q-01-10** (respondida no #2: opção (A)) (RN-506, RN-609, RN-611): em que ordem aparecem os pontos fortes, e como desempatar
   "por prioridade" na visão geral e em "a confirmar"? A RN-506 não define ordem, e
-  `Plano.pontos_fortes` é uma lista; a RN-609 e a RN-611 dizem só "por prioridade". Opções: (A)
+  `Plan.strengths` é uma lista; a RN-609 e a RN-611 dizem só "por prioridade". Opções: (A)
   visão geral e "a confirmar" na ordem completa da RN-505 (prioridade, distância, posição na
   matriz); pontos fortes por prioridade e depois posição na matriz; (B) as três listas por
   prioridade e depois posição na matriz; (C) pontos fortes na ordem da matriz. Tarefas bloqueadas:
   nenhuma desta etapa (01.13 devolve os pontos fortes como conjunto, e 01.20 devolve os itens que
   saem sem ordenar para exibição); a resposta é usada na montagem do plano, na etapa 7.
 
-- **Q-01-11** (respondida no #2: opção (A)) (seção 4 `Sessao`, RN-208, RN-508, RN-514, RN-705, RN-706, RN-708): quais transições
+- **Q-01-11** (respondida no #2: opção (A)) (seção 4 `Session`, RN-208, RN-508, RN-514, RN-705, RN-706, RN-708): quais transições
   da máquina de estados não descritas valem? As RN listam os estados, mas só permitem derivar
   CURRICULO → OBJETIVO (RN-309), OBJETIVO → LACUNAS ou PLANO (RN-508, "sem lacunas"), LACUNAS →
   PLANO (RN-508) e LACUNAS ou PLANO → OBJETIVO (RN-514), que 01.22 implementa. Faltam: (a) o que

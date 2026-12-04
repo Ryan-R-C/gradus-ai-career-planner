@@ -1,1 +1,1 @@
-"""Entrada HTTP (FastAPI) e composição das dependências."""
+"""HTTP entry point (FastAPI) and dependency composition."""

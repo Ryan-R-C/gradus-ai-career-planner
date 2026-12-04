@@ -1,7 +1,7 @@
-"""Proteções que valem para a suíte inteira.
+"""Safeguards for the whole suite.
 
-- `dados/referencias/` precisa terminar a sessão exatamente como começou (RN-405: as cópias
-  locais só mudam pelo script, nunca por teste).
+- `dados/referencias/` must end the session exactly as it started (RN-405: the local copies only
+  change through the script, never through a test).
 """
 
 from collections.abc import Iterator
@@ -9,21 +9,21 @@ from pathlib import Path
 
 import pytest
 
-REFERENCIAS = Path(__file__).resolve().parents[2] / "dados" / "referencias"
+REFERENCES = Path(__file__).resolve().parents[2] / "dados" / "referencias"
 
 
-def _retrato() -> dict[str, bytes]:
-    if not REFERENCIAS.exists():
+def _snapshot() -> dict[str, bytes]:
+    if not REFERENCES.exists():
         return {}
     return {
-        str(p.relative_to(REFERENCIAS)): p.read_bytes()
-        for p in sorted(REFERENCIAS.rglob("*"))
+        str(p.relative_to(REFERENCES)): p.read_bytes()
+        for p in sorted(REFERENCES.rglob("*"))
         if p.is_file()
     }
 
 
 @pytest.fixture(scope="session", autouse=True)
-def dados_referencias_intactos() -> Iterator[None]:
-    antes = _retrato()
+def references_untouched() -> Iterator[None]:
+    before = _snapshot()
     yield
-    assert _retrato() == antes, "um teste gravou em dados/referencias/"
+    assert _snapshot() == before, "a test wrote to dados/referencias/"

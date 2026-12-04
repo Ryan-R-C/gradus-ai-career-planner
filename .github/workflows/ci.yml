@@ -26,33 +26,33 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
-      - name: Dependências
+      - name: Dependencies
         run: uv sync --locked
       - name: Lint
         run: uv run ruff check .
-      - name: Formatação
+      - name: Formatting
         run: uv run ruff format --check .
-      - name: Tipos
+      - name: Types
         run: uv run mypy src
-      - name: Contratos de arquitetura
+      - name: Architecture contracts
         run: uv run lint-imports
-      - name: Testes
+      - name: Tests
         run: uv run pytest -q
-      - name: Matrizes (RN-404)
-        if: hashFiles('backend/src/gradus/adaptadores/matrizes/__main__.py') != ''
-        run: uv run python -m gradus.adaptadores.matrizes
+      - name: Matrices (RN-404)
+        if: hashFiles('backend/src/gradus/adapters/matrices/__main__.py') != ''
+        run: uv run python -m gradus.adapters.matrices
 
-  rastreabilidade:
-    name: Rastreabilidade
+  traceability:
+    name: Traceability
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - name: Toda RN está em alguma etapa do plano
+      - name: Every RN is in some stage of the plan
         if: hashFiles('docs/plano/README.md') != ''
-        run: python3 scripts/rastreabilidade_rn.py
-      - name: RN com teste e implementação (informativo)
-        run: python3 scripts/rastreabilidade_rn.py --codigo >> "$GITHUB_STEP_SUMMARY"
+        run: python3 scripts/rn_traceability.py
+      - name: RN with test and implementation (informational)
+        run: python3 scripts/rn_traceability.py --code >> "$GITHUB_STEP_SUMMARY"
 
   frontend:
     name: Frontend
@@ -60,17 +60,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Existe frontend?
-        id: existe
-        run: echo "sim=$([ -f frontend/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Is there a frontend?
+        id: exists
+        run: echo "yes=$([ -f frontend/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
-        if: steps.existe.outputs.sim == 'true'
+        if: steps.exists.outputs.yes == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Lint, tipos, testes e build
-        if: steps.existe.outputs.sim == 'true'
+      - name: Lint, types, tests and build
+        if: steps.exists.outputs.yes == 'true'
         working-directory: frontend
         run: |
           npm ci

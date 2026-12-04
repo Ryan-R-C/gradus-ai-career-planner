@@ -1,1 +1,1 @@
-"""Gradus: plano de carreira com IA."""
+"""Gradus: AI career planning."""
