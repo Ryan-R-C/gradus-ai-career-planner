@@ -6,6 +6,7 @@ a leitura provisória da Q-01-2 (issue #2, opção 1). Os testes que dependem de
 nomeado (\\N{...}).
 """
 
+import dataclasses
 import sys
 import unicodedata
 from itertools import pairwise
@@ -17,15 +18,28 @@ from hypothesis import strategies as st
 from gradus.dominio.evidencia import (
     ESPACOS,
     UNIFICACAO_ASPAS_E_TRAVESSOES,
+    FonteTexto,
+    MotivoDescarte,
     conferir_trecho,
     contar_palavras,
+    exemplo_sustenta_nivel,
     limites_de_pedaco,
     localizar_trecho,
+    motivo_para_nao_sustentar,
     normalizar_com_mapa,
     normalizar_texto,
     teto_trecho_curto,
+    trecho_da_resposta_na_mensagem,
     trecho_literal,
 )
+from gradus.dominio.modelos import (
+    ContextoExemplo,
+    DeclaraSaber,
+    Evidencia,
+    OrigemEvidencia,
+    RespostaEstruturada,
+)
+from tests.dominio import fabricas
 
 I_COM_PONTO = "\N{LATIN CAPITAL LETTER I WITH DOT ABOVE}"  # minúscula tem dois caracteres
 ACENTO_AGUDO = "\N{COMBINING ACUTE ACCENT}"
@@ -737,3 +751,185 @@ def test_rn303_vale_a_melhor_evidencia_e_nao_a_soma_provisorio() -> None:
 def test_rn303_minimo_de_palavras_menor_que_1_e_erro(minimo: int) -> None:
     with pytest.raises(ValueError, match="RN-303"):
         teto_trecho_curto(["[NOME]"], min_palavras_evidencia_nivel=minimo)
+
+
+# ---------------------------------------------------------------- RN-305 e RN-509 (01.8)
+
+FONTES = {
+    "mensagem-1": FonteTexto(origem=OrigemEvidencia.CONVERSA, texto=fabricas.MENSAGEM_SINTETICA),
+    "curriculo-sessao-1": FonteTexto(
+        origem=OrigemEvidencia.CURRICULO, texto=fabricas.FRASES_SINTETICAS[0]
+    ),
+}
+
+
+def test_rn305_exemplo_completo_de_trabalho_sustenta_nivel() -> None:
+    assert exemplo_sustenta_nivel(fabricas.exemplo())
+    assert motivo_para_nao_sustentar(fabricas.evidencia_de_conversa(), FONTES) is None
+
+
+@pytest.mark.parametrize(
+    "contexto",
+    [
+        ContextoExemplo.TRABALHO,
+        ContextoExemplo.ESTAGIO,
+        ContextoExemplo.VOLUNTARIADO,
+        ContextoExemplo.PROJETO_PROPRIO,
+    ],
+)
+def test_rn305_cada_contexto_aceito_sustenta(contexto: ContextoExemplo) -> None:
+    exemplo = fabricas.exemplo(contexto=contexto)
+    assert exemplo_sustenta_nivel(exemplo)
+    evidencia = fabricas.evidencia_de_conversa(exemplo_concreto=exemplo)
+    assert motivo_para_nao_sustentar(evidencia, FONTES) is None
+
+
+@pytest.mark.parametrize("contexto", [ContextoExemplo.CURSO, ContextoExemplo.OUTRO])
+def test_rn305_curso_ou_outro_nao_sustenta(contexto: ContextoExemplo) -> None:
+    exemplo = fabricas.exemplo(contexto=contexto)
+    assert not exemplo_sustenta_nivel(exemplo)
+    evidencia = fabricas.evidencia_de_conversa(exemplo_concreto=exemplo)
+    assert motivo_para_nao_sustentar(evidencia, FONTES) is MotivoDescarte.EXEMPLO_INSUFICIENTE
+
+
+@pytest.mark.parametrize("campo", ["situacao", "acao", "resultado"])
+@pytest.mark.parametrize("vazio", ["", "   ", "\n\t", "\N{NO-BREAK SPACE}"])
+def test_rn305_campo_vazio_ou_so_espacos_nao_sustenta(campo: str, vazio: str) -> None:
+    exemplo = fabricas.exemplo(**{campo: vazio})
+    assert not exemplo_sustenta_nivel(exemplo)
+    evidencia = fabricas.evidencia_de_conversa(exemplo_concreto=exemplo)
+    assert motivo_para_nao_sustentar(evidencia, FONTES) is MotivoDescarte.EXEMPLO_INSUFICIENTE
+
+
+def test_rn305_conversa_sem_exemplo_nao_sustenta() -> None:
+    sem_exemplo = dataclasses.replace(fabricas.evidencia_de_conversa(), exemplo=None)
+    assert not exemplo_sustenta_nivel(None)
+    assert motivo_para_nao_sustentar(sem_exemplo, FONTES) is MotivoDescarte.EXEMPLO_INSUFICIENTE
+
+
+def test_rn305_curriculo_nao_precisa_de_exemplo() -> None:
+    assert motivo_para_nao_sustentar(fabricas.evidencia_de_curriculo(), FONTES) is None
+
+
+def test_rn302_fonte_desconhecida_descarta_a_evidencia() -> None:
+    for evidencia in (fabricas.evidencia_de_curriculo(), fabricas.evidencia_de_conversa()):
+        outra_fonte = dataclasses.replace(evidencia, fonte_id="fonte-que-nao-existe")
+        motivo = motivo_para_nao_sustentar(outra_fonte, FONTES)
+        assert motivo is MotivoDescarte.FONTE_DESCONHECIDA
+    assert motivo_para_nao_sustentar(fabricas.evidencia_de_curriculo(), {}) is (
+        MotivoDescarte.FONTE_DESCONHECIDA
+    )
+
+
+def test_rn302_trecho_que_nao_confere_descarta_a_evidencia() -> None:
+    evidencia = fabricas.evidencia_de_curriculo(trecho="migração do Sistema Fictício Alfa")
+    deslocada = dataclasses.replace(evidencia, inicio=evidencia.inicio + 1, fim=evidencia.fim + 1)
+    assert deslocada.fim < len(fabricas.FRASES_SINTETICAS[0])
+    inventada = dataclasses.replace(evidencia, trecho="liderei a migração do sistema fictício")
+    for invalida in (deslocada, inventada):
+        assert motivo_para_nao_sustentar(invalida, FONTES) is MotivoDescarte.TRECHO_INVALIDO
+
+
+def test_rn302_trecho_invalido_vem_antes_do_exemplo_insuficiente() -> None:
+    """Um motivo por evidência, na ordem: fonte, trecho, exemplo."""
+    curso = fabricas.evidencia_de_conversa(exemplo_concreto=fabricas.exemplo(contexto="CURSO"))
+    invalida = dataclasses.replace(curso, trecho="trecho que a pessoa não escreveu")
+    assert motivo_para_nao_sustentar(invalida, FONTES) is MotivoDescarte.TRECHO_INVALIDO
+    sem_fonte = dataclasses.replace(invalida, fonte_id="fonte-que-nao-existe")
+    assert motivo_para_nao_sustentar(sem_fonte, FONTES) is MotivoDescarte.FONTE_DESCONHECIDA
+
+
+def test_rn305_trecho_de_mensagem_rotulado_curriculo_nao_dispensa_exemplo() -> None:
+    """Só a fonte diz se a evidência é do currículo; o rótulo da evidência não basta."""
+    frase = "migrei o processamento para filas de mensagens"
+    inicio = fabricas.MENSAGEM_SINTETICA.index(frase)
+    rotulada_curriculo = Evidencia(
+        id="ev-rotulo-errado",
+        origem=OrigemEvidencia.CURRICULO,
+        trecho=frase,
+        fonte_id="mensagem-1",
+        inicio=inicio,
+        fim=inicio + len(frase),
+    )
+    assert motivo_para_nao_sustentar(rotulada_curriculo, FONTES) is (
+        MotivoDescarte.FONTE_DESCONHECIDA
+    )
+    conversa_no_curriculo = dataclasses.replace(
+        fabricas.evidencia_de_conversa(fabricas.FRASES_SINTETICAS[0]),
+        fonte_id="curriculo-sessao-1",
+    )
+    assert motivo_para_nao_sustentar(conversa_no_curriculo, FONTES) is (
+        MotivoDescarte.FONTE_DESCONHECIDA
+    )
+
+
+def test_motivo_para_nao_sustentar_recusa_entrada_de_outro_tipo() -> None:
+    with pytest.raises(ValueError, match="Evidencia"):
+        motivo_para_nao_sustentar("ev-cv-1", FONTES)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="fontes"):
+        motivo_para_nao_sustentar(fabricas.evidencia_de_curriculo(), ["texto"])  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="FonteTexto"):
+        motivo_para_nao_sustentar(
+            fabricas.evidencia_de_curriculo(),
+            {"curriculo-sessao-1": fabricas.FRASES_SINTETICAS[0]},  # type: ignore[dict-item]
+        )
+    with pytest.raises(ValueError, match="OUTRA"):
+        FonteTexto(origem="OUTRA", texto="x")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="texto"):
+        FonteTexto(origem=OrigemEvidencia.CONVERSA, texto=None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="ExemploConcreto"):
+        exemplo_sustenta_nivel("exemplo")  # type: ignore[arg-type]
+
+
+def _resposta(**mudancas: object) -> RespostaEstruturada:
+    dados: dict[str, object] = {
+        "competencia_id": "COMP-FIC-A",
+        "trecho": "migrei o processamento para filas de mensagens",
+        "tem_exemplo": True,
+        "exemplo": fabricas.exemplo(),
+        "nivel_proposto": 3,
+        "indicador_id": "IND-FIC-A-3",
+        "declara_saber": DeclaraSaber.SIM,
+    }
+    dados.update(mudancas)
+    return RespostaEstruturada(**dados)  # type: ignore[arg-type]
+
+
+def test_rn509_trecho_invalido_na_mensagem_conta_como_sem_exemplo() -> None:
+    mensagem = fabricas.MENSAGEM_SINTETICA
+    assert trecho_da_resposta_na_mensagem(_resposta(), mensagem) is not None
+    for trecho in ("liderei a migração do sistema fictício", "", "   ", "—"):
+        assert trecho_da_resposta_na_mensagem(_resposta(trecho=trecho), mensagem) is None
+
+
+def test_rn509_trecho_e_localizado_pelo_codigo_na_primeira_ocorrencia() -> None:
+    """Q-01-1 (A), issue #2: o LLM devolve só o trecho; o código o localiza na mensagem, na
+    primeira ocorrência, e a posição devolvida confere (RN-302)."""
+    mensagem = "Usei filas no Sistema Fictício Alfa. Depois usei filas no Sistema Fictício Beta."
+    assert trecho_da_resposta_na_mensagem(_resposta(trecho="usei FILAS"), mensagem) == (0, 10)
+    variado = _resposta(trecho="MIGREI  o processamento\npara filas de mensagens")
+    inicio_fim = trecho_da_resposta_na_mensagem(variado, fabricas.MENSAGEM_SINTETICA)
+    assert inicio_fim is not None
+    assert conferir_trecho(fabricas.MENSAGEM_SINTETICA, variado.trecho, *inicio_fim)
+
+
+def test_rn509_sem_exemplo_declarado_ou_sem_exemplo_estruturado_e_sem_exemplo() -> None:
+    mensagem = fabricas.MENSAGEM_SINTETICA
+    assert trecho_da_resposta_na_mensagem(_resposta(tem_exemplo=False), mensagem) is None
+    assert trecho_da_resposta_na_mensagem(_resposta(exemplo=None), mensagem) is None
+
+
+def test_trecho_da_resposta_recusa_entrada_de_outro_tipo() -> None:
+    with pytest.raises(ValueError, match="RespostaEstruturada"):
+        trecho_da_resposta_na_mensagem("resposta", fabricas.MENSAGEM_SINTETICA)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="mensagem"):
+        trecho_da_resposta_na_mensagem(_resposta(), None)  # type: ignore[arg-type]
+
+
+def test_motivos_de_descarte_sao_os_do_plano() -> None:
+    assert [motivo.name for motivo in MotivoDescarte] == [
+        "TRECHO_INVALIDO",
+        "FONTE_DESCONHECIDA",
+        "EXEMPLO_INSUFICIENTE",
+        "INDICADOR_INVALIDO",
+    ]
