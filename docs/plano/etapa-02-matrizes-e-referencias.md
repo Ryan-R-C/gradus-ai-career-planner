@@ -169,7 +169,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   - Pronto quando: `uv run python -m gradus.adaptadores.matrizes` sai com 0 no repositório e o
     passo do CI roda no PR.
 
-- [ ] **02.7 Gerar e versionar as cópias locais** · RN-405 · Tamanho P · Depende de: 02.4 · (bloqueada por Q-02-1 e pela liberação de rede dos domínios oficiais)
+- [ ] **02.7 Gerar e versionar as cópias locais** · RN-405 · Tamanho P · Depende de: 02.4 · (bloqueada pela liberação de rede dos domínios oficiais (#18); Q-02-1 respondida no #3: opção (A))
   - Teste primeiro: `test_rn405_copias_locais_conferem_com_o_checksum_registrado` (recalcula o
     sha256 de cada arquivo de `dados/referencias/` e compara com `metadados.json`: edição à mão
     quebra o teste); `test_rn405_metadados_tem_data_de_coleta_e_versao`.
@@ -215,7 +215,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     publicada que descreve o degrau) e justificativa curta; casos sem fonte ficam `pendente_autor`.
   - Pronto quando: o teste passa e o autor fez o merge.
 
-- [ ] **02.11 TEC_DEV: arquivo da matriz** · RN-102, RN-403, RN-404, RN-105, RN-410 · Tamanho M · Depende de: 02.6, 02.7, 02.10 (com merge) · (bloqueada por Q-02-2, Q-02-4 e Q-02-5)
+- [ ] **02.11 TEC_DEV: arquivo da matriz** · RN-102, RN-403, RN-404, RN-105, RN-410 · Tamanho M · Depende de: 02.6, 02.7, 02.10 (com merge) · (Q-02-2 respondida no #3: opção (B); Q-02-4 respondida no #3: opção (B); Q-02-5 respondida no #3: opção (B))
   - Teste primeiro: `test_rn102_cargo_curado_com_nome_e_area_da_tabela` (parametrizado por uma
     lista explícita, hoje só TEC_DEV; a etapa 10 acrescenta os outros cinco);
     `test_rn403_tec_dev_passa_na_validacao_com_as_copias_locais`;
@@ -306,7 +306,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
 
 > Respostas do autor na issue #3 (uma issue `duvida-rn` por etapa, com estas questões em checklist).
 
-- **Q-02-1** (RN-405): como cumprir "baixadas por script" se a fonte oficial exige passo manual?
+- **Q-02-1** (respondida no #3: opção (A)) (RN-405): como cumprir "baixadas por script" se a fonte oficial exige passo manual?
   Conferido em 01/12/2026: o pacote completo da ESCO é entregue por link enviado a um e-mail,
   depois de aceitar uma declaração de privacidade; a página também oferece a ESCO Local API e a
   API de web services. O agente não pode preencher e-mail nem aceitar termos pelo autor. A mesma
@@ -319,7 +319,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   ambiente, se ela puder ser obtida sem formulário. Tarefas bloqueadas: 02.7 (02.4 é planejada
   para aceitar arquivo local e, se a resposta for (B), ganha o cliente da API).
 
-- **Q-02-2** (RN-403, RN-402, RN-404): quantas referências ESCO e CBO uma matriz curada pode ter, e
+- **Q-02-2** (respondida no #3: opção (B)) (RN-403, RN-402, RN-404): quantas referências ESCO e CBO uma matriz curada pode ter, e
   como a RN-402 casa a ocupação confirmada com uma matriz curada? A RN-403 pede "referências ESCO
   e CBO", e a RN-402 diz que, se a ocupação confirmada "tem as mesmas referências de um cargo
   curado, vale a matriz curada". Para desenvolvedor(a) de software, a ESCO e a CBO podem ter mais
@@ -328,7 +328,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   várias, e a RN-402 exige o mesmo conjunto. Tarefas bloqueadas: 02.11 (lista final de
   referências da TEC_DEV). 02.1 confere "ao menos uma ESCO e uma CBO", o que vale nas três opções.
 
-- **Q-02-3** (RN-410, RN-403): como manter acessíveis as versões antigas de uma matriz curada? A
+- **Q-02-3** (respondida no #3: opção (A)) (RN-410, RN-403): como manter acessíveis as versões antigas de uma matriz curada? A
   RN-410 diz que mudar a matriz não altera planos existentes, mas a RN-403 e o CLAUDE.md preveem
   um arquivo por cargo, e depois da mudança só a versão nova fica em `dados/matrizes/`. Para
   mostrar um plano antigo (nomes de competências, indicadores e níveis esperados da versão 1.0) ou
@@ -339,7 +339,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   Tarefas bloqueadas: nenhuma desta etapa (02.2 lê `dados/matrizes/<ID>.yaml`, como diz a RN-403;
   com (A) muda só o caminho). A resposta afeta as etapas 7, 8 e 12.
 
-- **Q-02-4** (RN-403, CLAUDE.md "Convenções"; mesma pergunta que Q-10-1): onde fica a fonte de
+- **Q-02-4** (respondida no #3: opção (B)) (RN-403, CLAUDE.md "Convenções"; mesma pergunta que Q-10-1): onde fica a fonte de
   cada item da matriz curada (competência, indicador, nível esperado, degrau, tipo de prova)? O
   modelo só tem `curadoria.fontes: list[url]` no nível da matriz e `fonte_oficial` nos requisitos;
   o CLAUDE.md pede "a fonte de cada mudança". Opções: (A) só na descrição do PR, com
@@ -349,7 +349,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   indicador e degrau, mudando o schema de 02.2. Tarefas bloqueadas: 02.11 (02.8 a 02.10 usam o
   arquivo de curadoria como material de revisão em qualquer opção).
 
-- **Q-02-5** (RN-403; mesma pergunta que Q-10-2): quem é o `autor` do bloco `curadoria` quando a
+- **Q-02-5** (respondida no #3: opção (B)) (RN-403; mesma pergunta que Q-10-2): quem é o `autor` do bloco `curadoria` quando a
   proposta é redigida pelo agente e revisada pelo autor do projeto, e qual é a `data`? Opções:
   (A) o revisor humano preenche autor e data no próprio PR antes do merge (o validador recusa
   campo vazio, e o PR fica vermelho até lá, o que conflita com "/verificar passando antes do PR";

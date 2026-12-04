@@ -284,14 +284,14 @@ o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 depen
 
 > Respostas do autor na issue #11 (uma issue `duvida-rn` por etapa, com estas questões em checklist).
 
-- **Q-10-1** (RN-403, CLAUDE.md "Convenções"): onde fica a fonte de *cada item* da matriz
+- **Q-10-1** (respondida pela Q-02-4 no #3: opção (B)) (RN-403, CLAUDE.md "Convenções"): onde fica a fonte de *cada item* da matriz
   (competência, indicador, nível esperado, nome de degrau, tipo de prova)? O modelo de dados só tem
   `curadoria.fontes: list[url]` no nível da matriz e `fonte_oficial` nos requisitos. Opções:
   (a) só na descrição do PR, com `curadoria.fontes` listando as URLs; (b) arquivo versionado ao lado
   da matriz (por exemplo `dados/matrizes/fontes/<ID>.md`); (c) campo `fontes` opcional em cada
   competência e degrau, mudando o schema da etapa 2. Tarefas bloqueadas: nenhuma para começar; se a
   resposta for (b) ou (c), as matrizes de 10.3 a 10.7 ganham uma tarefa de ajuste.
-- **Q-10-2** (RN-403): quem é o `autor` do bloco `curadoria` quando a proposta é escrita pelo agente
+- **Q-10-2** (respondida pela Q-02-5 no #3: opção (B)) (RN-403): quem é o `autor` do bloco `curadoria` quando a proposta é escrita pelo agente
   e revisada pelo autor do projeto? Opções: (a) o revisor humano, que preenche autor e data no próprio
   PR antes do merge (o validador rejeita o campo vazio, e o PR fica vermelho até lá); (b) o agente
   como autor, com a revisão registrada pelo merge (CODEOWNERS); (c) novo campo `revisada_por`.
@@ -324,7 +324,7 @@ o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 depen
   `referencia_esco`; (c) catálogo único de competências em `dados/matrizes/`, referenciado pelas
   matrizes. Como os IDs ficam gravados em planos, mudar depois é caro. Tarefas bloqueadas: 10.3 a
   10.7 (só a escolha dos IDs) e 11.10.
-- **Q-10-8** (RN-902): os casos obrigatórios (quem se subestima, intervalo sem emprego, currículo
+- **Q-10-8** (respondida pela Q-03-1 no #4: opção (b)) (RN-902): os casos obrigatórios (quem se subestima, intervalo sem emprego, currículo
   desorganizado, dado sensível na conversa, currículo em inglês com interface em português, link de
   prova pública, requisito formal faltando) valem **por cargo** ou **no conjunto**? "Requisito formal
   faltando" não se aplica a cargo com lista de requisitos vazia. Opções: (a) cada caso obrigatório ao
@@ -332,7 +332,7 @@ o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 depen
   **É a mesma pergunta da Q-03-1 (etapa 3): uma única issue, e a resposta vale para as duas.** Esta
   entrada só registra o que ela bloqueia aqui. Tarefas bloqueadas: 10.15 (só o teste
   `test_rn902_casos_obrigatorios_presentes`).
-- **Q-10-9** (RN-905, RN-814): com seis cargos (60 casos ou mais, mais os da etapa 11), rodar a
+- **Q-10-9** (respondida pela Q-05-6 no #6: opção (b)) (RN-905, RN-814): com seis cargos (60 casos ou mais, mais os da etapa 11), rodar a
   avaliação completa em todo PR que mexe em matriz, prompt ou domínio multiplica custo e tempo (o
   workflow tem limite de 45 minutos). A RN-905 exige o conjunto inteiro em todo PR? Opções: (a) sim,
   sempre o conjunto inteiro; (b) no PR, os casos dos cargos afetados mais um subconjunto fixo de

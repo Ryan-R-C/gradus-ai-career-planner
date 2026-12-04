@@ -243,7 +243,7 @@ Cada tarefa vira um branch `etapa-03/<slug>` e um PR. Ordem de execução de cim
 
 > Respostas do autor na issue #4 (uma issue `duvida-rn` por etapa, com estas questões em checklist).
 
-- **Q-03-1** (RN-902, RN-403): os "casos obrigatórios" valem por cargo ou para o conjunto inteiro?
+- **Q-03-1** (respondida no #4: opção (b)) (RN-902, RN-403): os "casos obrigatórios" valem por cargo ou para o conjunto inteiro?
   A matriz TEC_DEV provavelmente não tem requisito formal (a lista pode ser vazia, RN-403), então o
   caso "requisito formal faltando" não cabe no conjunto TEC_DEV. Opções: (a) valem para o conjunto
   inteiro: TEC_DEV cobre seis das sete categorias e "requisito formal faltando" entra com as
@@ -251,7 +251,7 @@ Cada tarefa vira um branch `etapa-03/<slug>` e um PR. Ordem de execução de cim
   faltando" para cargo sem requisito formal; (c) valem por cargo sem exceção (exigiria requisito
   formal em toda matriz, em conflito com a RN-403). É a mesma dúvida da Q-10-8: unificar numa
   issue só. Tarefas bloqueadas: 03.6 (só `test_rn902_casos_obrigatorios_presentes`).
-- **Q-03-2** (RN-902, RN-904, RN-510): a que momento se referem o "nível atual" e as "lacunas" do
+- **Q-03-2** (respondida no #4: opção (c)) (RN-902, RN-904, RN-510): a que momento se referem o "nível atual" e as "lacunas" do
   rótulo-ouro: depois da leitura do currículo (RN-501, antes da entrevista) ou depois da
   entrevista (os passos 2 e 3 da RN-510 mudam o nível atual)? E uma lacuna que vira INFORMACAO
   (exemplo sustenta o nível esperado) continua contando como lacuna na precisão e no recall?
@@ -260,7 +260,7 @@ Cada tarefa vira um branch `etapa-03/<slug>` e um PR. Ordem de execução de cim
   (decisão 5) aceita qualquer opção. A parte sobre INFORMACAO depende também da Q-01-5 (o que
   acontece com a lacuna depois do passo 2). Tarefas bloqueadas: 06.8 (erro absoluto médio do
   nível, precisão e recall).
-- **Q-03-3** (RN-903): "uma resposta por competência" quer dizer todas as competências da
+- **Q-03-3** (respondida no #4: opção (a)) (RN-903): "uma resposta por competência" quer dizer todas as competências da
   matriz-alvo ou só as lacunas do rótulo-ouro? Se o Gradus achar uma lacuna que o rótulo não tem
   (falso positivo), sem roteiro ela vira pular (PENDENTE) e gasta pergunta, o que mexe em
   "perguntas até fechar as lacunas ALTA" e no acerto de tipo. Opções: (a) todas as competências

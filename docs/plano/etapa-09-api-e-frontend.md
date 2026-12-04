@@ -292,7 +292,7 @@ rastreabilidade.
     texto livre opcional) e `src/telas/CargoAtual.tsx`.
   - Pronto quando: os testes passam.
 
-- [ ] **09.20 Links de prova pública** (bloqueada por Q-09-4 e Q-08-1) · RN-206, RN-307, RN-810 · Tamanho M · Depende de: 09.18
+- [ ] **09.20 Links de prova pública** (bloqueada por Q-08-1; Q-09-4 respondida pela Q-05-1 no #6: opção (a)) · RN-206, RN-307, RN-810 · Tamanho M · Depende de: 09.18
   - Teste primeiro: `test_rn206_so_links_confirmados_vao_para_a_conta`;
     `test_rn307_prova_publica_nao_muda_nivel`; `test_rn206_tipo_do_link_sugerido_pelo_dominio`.
   - Implementação: rota e tela de confirmação dos links (`[LINK_n]` com tipo sugerido), com a
@@ -376,7 +376,7 @@ rastreabilidade.
     descrição do PR.
   - Pronto quando: nenhum achado de nível A ou AA aberto sem issue; o autor aprovou o PR.
 
-- [ ] **09.29 Implantação da demo pública** (bloqueada por Q-09-1, Q-09-2, Q-07-11 e Q-08-6) · RN-101, RN-805, RN-814, RN-802, RN-804 · Tamanho M · Depende de: 09.8, 09.27, 08.6, 08.17, 07.17, 07.24
+- [ ] **09.29 Implantação da demo pública** (bloqueada por Q-09-1, Q-09-2 e Q-08-6; Q-07-11 respondida no #8: o agente compara provedores e propõe num ADR no início da 07.22) · RN-101, RN-805, RN-814, RN-802, RN-804 · Tamanho M · Depende de: 09.8, 09.27, 08.6, 08.17, 07.17, 07.24
   - Teste primeiro: `test_rn101_configuracao_de_producao_exige_provedores_teto_e_segredos` (a
     aplicação não sobe em produção sem as variáveis obrigatórias).
   - Implementação: na hospedagem escolhida: HTTPS, frontend e API na mesma origem, variáveis de
@@ -468,7 +468,7 @@ nova é sempre sessão nova), **Q-07-8** (idioma do plano quando a pessoa troca 
   bloqueadas: 09.3 (até a resposta, `POST /api/sessoes` recusa abrir sessão nova com outra aberta e a
   interface oferece retomar).
 
-- **Q-09-4** (RN-206, RN-307, RN-810, seção 4): a que competências a pessoa liga uma prova pública,
+- **Q-09-4** (respondida pela Q-05-1 no #6: opção (a)) (RN-206, RN-307, RN-810, seção 4): a que competências a pessoa liga uma prova pública,
   e quando? A RN-206 manda confirmar os links "e de quais competências" durante a sessão (o mapa de
   links não pode ser guardado), mas na etapa 1 só existem competências observadas, de rótulo livre e
   sem `id` (`CompetenciaObservada`), e a matriz-alvo ainda não foi escolhida; depois, a avaliação
