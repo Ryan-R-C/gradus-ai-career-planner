@@ -28,7 +28,7 @@ Para replanejar (depois de muitas respostas às dúvidas ou de mudança nas RN),
 
 | Etapa | Arquivo | Tarefas | Questões | Depende de | Status |
 | --- | --- | ---: | ---: | --- | --- |
-| 01 Domínio puro e testes | [etapa-01](etapa-01-dominio-puro.md) | 24 | 11 · #2 | — | PENDENTE |
+| 01 Domínio puro e testes | [etapa-01](etapa-01-dominio-puro.md) | 27 | 11 · #2 | — | PENDENTE |
 | 02 Matrizes e referências | [etapa-02](etapa-02-matrizes-e-referencias.md) | 11 | 5 · #3 | 01 (01.1, 01.2, 01.4) | PENDENTE |
 | 03 Conjunto de teste, personas e executor | [etapa-03](etapa-03-conjunto-de-teste.md) | 9 | 3 · #4 | 01, 02 | PENDENTE |
 | 04 Leitura do currículo e anonimização | [etapa-04](etapa-04-leitura-e-anonimizacao.md) | 16 | 6 · #5 | 01, 03 | PENDENTE |

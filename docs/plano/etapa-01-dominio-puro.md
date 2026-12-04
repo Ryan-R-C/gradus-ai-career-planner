@@ -402,6 +402,46 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Implementação: só `tests/dominio/test_propriedades.py`, mais as correções que os testes revelarem.
   - Pronto quando: `uv run pytest tests/dominio/test_propriedades.py -q` passa no perfil `ci`.
 
+- [ ] **01.25 Normalização ampla e pontas aparadas** · RN-302 · Tamanho P · Depende de: 01.5, 01.6 · (Q-01-2 respondida no #2: opção (2) e item (d2))
+  - Teste primeiro: trocar os testes `_provisorio` da Q-01-2 por
+    `test_rn302_unifica_todas_as_aspas_e_tracos` (aspas duplas “ ” „ « » ″ viram `"`; simples
+    ‘ ’ ‚ ′ viram `'`; traços ‐ ‑ ‒ – — ― − viram `-`);
+    `test_rn302_invisiveis_de_pdf_sao_removidos` (U+00AD e U+200B);
+    `test_rn302_pontas_com_espaco_sao_aparadas_antes_de_comparar` (`Python` confere com o pedaço
+    `Python\n` da fonte, e ` Python ` confere com `Python`); as propriedades do mapa de posições
+    continuam valendo.
+  - Implementação: em `evidencia.py`, a tabela de unificação ampliada, os invisíveis removidos em
+    `normalizar_com_mapa` (o mapa pula o caractere removido) e as pontas aparadas em
+    `conferir_trecho` e em `localizar_trecho`, que devolve a posição sem os espaços das pontas. A
+    divisão das aspas em duplas e simples é leitura da opção (2), que só diz "unificadas".
+  - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -q` passa sem nenhum teste
+    `_provisorio` da Q-01-2.
+
+- [ ] **01.26 Marcador do anonimizador no trecho** · RN-302, RN-303, RN-204 · Tamanho P · Depende de: 01.6, 01.7 · (Q-01-12 respondida no #2: opção (b), e o corte de marcador na ponta é recusado)
+  - Teste primeiro: `test_rn302_trecho_so_de_marcadores_e_invalido` (`[NOME]`, `[NOME] [EMAIL]`);
+    `test_rn302_trecho_com_marcador_e_texto_da_pessoa_vale` (`apresentei o projeto a [NOME] e à
+    diretoria`); `test_rn302_posicao_que_corta_um_marcador_e_recusada` (`Docker [LINK_1`,
+    `ME] Python`), em `conferir_trecho` e em `localizar_trecho`.
+  - Implementação: em `evidencia.py`, a trava de letra ou dígito ignora o texto dos marcadores
+    (`MARCADORES_DO_ANONIMIZADOR`); `_posicoes_validas` recusa início ou fim dentro de um
+    marcador; `localizar_trecho` não devolve ocorrência que corte marcador. A contagem de
+    palavras da 01.7 já descarta marcadores e pedaços deles.
+  - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -k "rn302" -q` passa. A
+    resposta muda o texto da RN-302, a atualizar em `docs/regras-de-negocio.md` com pedido do autor.
+
+- [ ] **01.27 Lista de itens curtos tem teto 1** · RN-303 · Tamanho P · Depende de: 01.2, 01.7 · (Q-01-3 respondida no #2: (a1), (b1) e (c2), com "item curto" de até 3 palavras) · (bloqueada pela entrada de `MAX_PALAVRAS_ITEM_LISTA` na seção 13 das RN)
+  - Teste primeiro: `test_secao13_config_max_palavras_item_lista_vale_3`;
+    `test_rn303_lista_de_itens_curtos_tem_teto_1` (`Python, Django, SQL, Docker, AWS, Linux`;
+    `1) Python 2) Docker 3) SQL`; `• Python • Docker • SQL`; `Python; SQL; Docker`;
+    `Spring Boot, Google Cloud Platform`); `test_rn303_frase_com_virgulas_nao_e_lista`
+    (`liderei o time, entreguei o projeto no prazo`); `test_rn303_um_item_so_nao_e_lista`.
+  - Implementação: `config.py` ganha `MAX_PALAVRAS_ITEM_LISTA` (3); em `evidencia.py`, o trecho
+    dividido por vírgula, ponto e vírgula, marcador (•, ·, -) ou numeração (`1)`, `1.`, `a)`) em
+    2 itens ou mais, todos com até `MAX_PALAVRAS_ITEM_LISTA` palavras, tem teto 1, qualquer que
+    seja o tamanho total; `teto_trecho_curto` recebe o parâmetro novo.
+  - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -k "rn303" -q` passa. O
+    parâmetro novo entra na tabela da seção 13 com pedido do autor (regra de ouro 7).
+
 ## Decisões técnicas
 
 - **Normalização estrita (RN-302, tarefa 01.5).** Três escolhas que só apertam a conferência e
