@@ -4,7 +4,7 @@
 
 Version 1.0 · 2026-11-30 · Origin: [product questions document](https://claude.ai/artifact/P3VykNyLfNvZ9VhiCX4apQ) (10 blocking decisions and the "Questões detalhadas" tab, closed on 2026-11-30).
 
-> This is the English translation of [`docs/regras-de-negocio.md`](regras-de-negocio.md), which is the source: if the two versions disagree, the Portuguese one prevails, and a rule changes there first. Identifiers (entities, fields, enum values and parameters) use the names in the code; [`docs/glossary.md`](glossary.md) maps each one to the name used in the Portuguese version. Rule IDs (`RN-xxx`), `[Q x.y]` references, data IDs (`TEC_DEV`, `GEN_1`), the anonymizer's markers (`[NOME]`, `[LINK_n]`) and the `[preencher]` placeholder stay as in the source.
+> This is the English translation of [`docs/regras-de-negocio.md`](regras-de-negocio.md), which is the source: if the two versions disagree, the Portuguese one prevails, and a rule changes there first. Identifiers (entities, fields, enum values and parameters) use the names in the code; [`docs/glossary.md`](glossary.md) maps each one to the name used in the Portuguese version. Rule IDs (`RN-xxx`), `[Q x.y]` references, data IDs (`TEC_DEV`, `GEN_1`), the anonymizer's markers (`[NOME]`, `[LINK_n]`) and the `[preencher]` and `{provedor}` placeholders stay as in the source. Interface texts quoted in the rules (labels, notes and messages) are given in English as a non-normative translation: the source defines them only in Portuguese, except RN-807, which defines both versions word for word.
 
 This file is the specification of the system's behavior. Each rule has a stable ID (`RN-xxx`), and the code and the tests that implement it cite that ID. Changing a rule is a product decision: this file is updated first, then the code.
 
@@ -311,7 +311,7 @@ Companies, educational institutions, job titles, cities and the dates of experie
 
 **RN-209 — Sensitive data.** [Q 2.9] The assistant MUST NOT ask about or infer sensitive data under the LGPD (racial or ethnic origin, religious belief, political opinion, membership of a trade union or of a religious, philosophical or political organization, health, sex life, genetic or biometric data), nor age, gender, pregnancy or family situation. The LLM output schemas have no field for any of this, and an excerpt with this kind of data about the person themselves MUST NOT become evidence (measured by RN-904). Health as a field of work, in nursing, is not sensitive data about the person.
 
-**RN-210 — Dates and gaps.** [Q 3.10] No rule uses the gap between jobs, age, year of graduation or time since an experience to define level, priority or text. A period without employment is never treated as a problem.
+**RN-210 — Dates and employment intervals.** [Q 3.10] No rule uses the interval between jobs, age, year of graduation or time since an experience to define level, priority or text. A period without employment is never treated as a problem.
 
 ---
 
@@ -404,7 +404,7 @@ accepted_level = min(proposed_level, indicator_level, RN-303_cap)
 
 **RN-509 — Structured answer.** [Q 5.6] The LLM converts each answer into a `StructuredAnswer`. If the schema is invalid, there is one retry; if it fails again, the answer counts as vague (RN-510, step 6). The excerpt is checked by RN-302 in the message; an invalid excerpt makes `has_example` false.
 
-**RN-510 — Classification.** [Q 5.6 to 5.11] The code decides the type; the first step met applies.
+**RN-510 — Classification.** [Q 5.6 a 5.11] The code decides the type; the first step met applies.
 
 1. The person skipped → PENDING.
 2. There is a valid example (RN-305) and the accepted level (RN-304) is ≥ expected → INFORMATION. The competency receives the evidence and the new level.
@@ -437,7 +437,7 @@ accepted_level = min(proposed_level, indicator_level, RN-303_cap)
 
 **RN-606 — Study track.** [Q 6.7] For each COMPETENCY gap, up to `MAX_TOPICS_PER_GAP` topics, each with a `done_criterion` in the format "how to know I learned it": something the person can do or show. Resources by RN-607.
 
-**RN-607 — Web search.** [Q 6.8 to 6.10] Study and proof resources come only from web search, under these conditions:
+**RN-607 — Web search.** [Q 6.8 a 6.10] Study and proof resources come only from web search, under these conditions:
 
 1. The code builds the query from the topic and the plan's language, without any data about the person.
 2. Only results from domains listed in `dados/dominios_permitidos.yaml` are accepted, a versioned file maintained by hand, with the area and languages of each domain.
@@ -491,9 +491,9 @@ The plan shows "spend X h per week, in weeks A to B". It MUST NOT say how long s
 
 ## 11. Interface, account and privacy
 
-**RN-801 — Sign-in.** [Q 2.10] Sign-in by email with a single-use magic link, valid for `MAGIC_LINK_VALIDITY_MIN` minutes, without a password. The token is stored only as a hash.
+**RN-801 — Sign-in.** [Q 2.10] Sign-in by email with a single-use magic link, valid for `MAGIC_LINK_VALIDITY_MINUTES` minutes, without a password. The token is stored only as a hash.
 
-**RN-802 — Consent.** [Q 2.11] Before the first analysis, the person MUST accept a privacy notice that says: what is stored (RN-803); that the anonymized text is sent to the LLM provider {provider}, which may process it outside Brazil; for how long the data is kept (RN-805); and how to delete it. The date of acceptance is stored in `consented_at`.
+**RN-802 — Consent.** [Q 2.11] Before the first analysis, the person MUST accept a privacy notice that says: what is stored (RN-803); that the anonymized text is sent to the LLM provider {provedor}, which may process it outside Brazil; for how long the data is kept (RN-805); and how to delete it. The date of acceptance is stored in `consented_at`.
 
 **RN-803 — What is stored.** [Q 2.8] The account stores: email, preferences, profile versions (experiences, evidence, competencies, self-reported level), confirmed public proofs, goals, assessments, gaps, plans, check-ins and the session state (stage, questions asked, classified gaps). MUST NOT be stored: the resume file; the full resume text, original or anonymized, after the session (RN-208); the full conversation messages; the anonymizer's marker map; unconfirmed links. Resuming the interview uses the saved state, not the conversation.
 
@@ -585,7 +585,7 @@ The initial values below must be calibrated on the test set and, when they chang
 | `CHECKIN_INTERVALS_WEEKS` | 2, 4 | RN-701 |
 | `DEFAULT_CHECKIN_INTERVAL` | 2 | RN-701 |
 | `MAX_CHECKIN_QUESTIONS` | 5 | RN-705 |
-| `MAGIC_LINK_VALIDITY_MIN` | 15 | RN-801 |
+| `MAGIC_LINK_VALIDITY_MINUTES` | 15 | RN-801 |
 | `INACTIVITY_DELETION_DAYS` | 180 | RN-805 |
 | `DELETION_NOTICE_DAYS` | 15 | RN-805 |
 | `MAX_ANALYSES_PER_ACCOUNT_DAY` | 3 | RN-814 |
@@ -603,4 +603,3 @@ WhatsApp; languages other than Portuguese and English; OCR of scanned resumes; r
 ## History
 
 - 1.0 — 2026-11-30 — Initial version, from the 10 decisions and the "Questões detalhadas" tab of the product document.
-- English translation — 2026-12-04 — No change to the rules.

@@ -53,14 +53,14 @@ def _split_top_level(text: str) -> list[str]:
     return [*parts, current]
 
 
-def section_4_model() -> dict[str, dict[str, str]]:
+def section_4_model(path: Path = SPECIFICATION) -> dict[str, dict[str, str]]:
     """Section 4's data model: {entity: {field: type as written, or "" without a type}}.
 
     Reads the `text` block of section 4: an entity starts at column 0, and its fields are the
     indented lines, several per line when separated by commas (`inicio, fim: int`). Comments
     (`# ...`) are ignored.
     """
-    text = SPECIFICATION.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8")
     section = re.split(r"^## 4\. ", text, maxsplit=1, flags=re.MULTILINE)[1].split("\n## ", 1)[0]
     block = section.split("```text\n", 1)[1].split("```", 1)[0]
     model: dict[str, dict[str, str]] = {}

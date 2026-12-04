@@ -99,7 +99,7 @@ needs network access, or another place to run the script (see "Consequences").
 ### What is left for the author to decide
 
 - **Q-02-1** (issue #3): how to obtain ESCO.
-- **CBO license for the subset.** The site's license is "NoDerivs", and subsetting columns may be
+- **CBO license for the subset.** The site's license is "SemDerivações" (NoDerivs), and subsetting columns may be
   read as a derivative work. This record is not legal advice. The practical options: (i) version
   the subset, as planned; (ii) version the whole CBO CSVs, unchanged, and subset only when
   reading; (iii) do not version the CBO and download it at build time.
