@@ -174,15 +174,18 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `teto_trecho_curto(trechos, *, min_palavras_evidencia_nivel) -> int`.
   - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -k rn303 -q` passa.
 
-- [ ] **01.8 Exemplo concreto da conversa** · RN-305, RN-509 · Tamanho P · Depende de: 01.3, 01.6
+- [x] **01.8 Exemplo concreto da conversa** · RN-305, RN-509 · Tamanho P · Depende de: 01.3, 01.6
   - Teste primeiro: `test_rn305_exemplo_completo_de_trabalho_sustenta_nivel`;
     `test_rn305_cada_contexto_aceito_sustenta` (parametrizado);
     `test_rn305_curso_ou_outro_nao_sustenta`; `test_rn305_campo_vazio_ou_so_espacos_nao_sustenta`;
     `test_rn305_conversa_sem_exemplo_nao_sustenta`; `test_rn305_curriculo_nao_precisa_de_exemplo`;
     `test_rn509_trecho_invalido_na_mensagem_conta_como_sem_exemplo`.
-  - Implementação: em `evidencia.py`, `exemplo_sustenta_nivel(exemplo) -> bool` e
-    `motivo_para_nao_sustentar(evidencia, textos_fonte) -> MotivoDescarte | None` (RN-302 e, para
-    CONVERSA, RN-305).
+  - Implementação: em `evidencia.py`, `MotivoDescarte`, `exemplo_sustenta_nivel(exemplo) ->
+    bool`, `FonteTexto(origem, texto)`, `motivo_para_nao_sustentar(evidencia, fontes) ->
+    MotivoDescarte | None` (RN-302 e, para CONVERSA, RN-305; evidência com origem diferente da
+    fonte é FONTE_DESCONHECIDA, porque só a fonte diz se a evidência dispensa exemplo) e
+    `trecho_da_resposta_na_mensagem(resposta, mensagem) -> (inicio, fim) | None` (RN-509: a
+    primeira ocorrência, pela Q-01-1 (A); None conta como sem exemplo).
   - Pronto quando: `uv run pytest tests/dominio/test_evidencia.py -k "rn305 or rn509" -q` passa.
 
 - [ ] **01.9 Nível aceito, na etapa 1 e contra a matriz** · RN-304, RN-301, RN-303, RN-305 · Tamanho M · Depende de: 01.4, 01.6, 01.7, 01.8
@@ -286,9 +289,11 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn510_3_exemplo_com_nivel_aceito_0_vira_competencia_sem_evidencia_aceita` (provisório, Q-01-6);
     `test_rn502_propriedade_classificacao_deterministica`.
   - Implementação: em `entrevista.py`, `classificar_resposta(*, lacuna, matriz, resposta,
-    evidencia, textos_fonte, pulou, min_palavras_evidencia_nivel, max_aprofundamentos) ->
+    evidencia, fontes, pulou, min_palavras_evidencia_nivel, max_aprofundamentos) ->
     Classificacao(tipo, aprofundar, nivel_aceito, evidencia_aceita)`. `resposta=None` representa
-    o schema inválido depois da nova tentativa (RN-509). `competencia_id` da resposta diferente
+    o schema inválido depois da nova tentativa (RN-509). "Exemplo válido" (RN-510) é o trecho
+    localizado por `trecho_da_resposta_na_mensagem` **e** a RN-305 (`exemplo_sustenta_nivel`);
+    trecho localizado com exemplo de CURSO ou OUTRO não é exemplo válido. `competencia_id` da resposta diferente
     do da lacuna é erro de programação (ValueError); o adaptador da etapa 6 trata como schema
     inválido.
   - Pronto quando: `uv run pytest tests/dominio/test_entrevista.py -k "rn509 or rn510 or rn511 or rn512" -q`

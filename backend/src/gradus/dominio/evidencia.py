@@ -2,8 +2,9 @@
 trecho curto (RN-303).
 
 Quem confere a evidência é o código, nunca o LLM. Este módulo traz a normalização (tarefa
-01.5), a conferência e a localização do trecho na fonte (tarefa 01.6) e o teto do trecho curto
-(RN-303, tarefa 01.7); as outras regras de evidência entram nas próximas tarefas da etapa 01.
+01.5), a conferência e a localização do trecho na fonte (tarefa 01.6), o teto do trecho curto
+(RN-303, tarefa 01.7) e o que faz uma evidência sustentar nível, com o exemplo concreto da
+conversa (RN-305 e RN-509 (parcial), tarefa 01.8); o nível aceito entra na tarefa 01.9.
 Só biblioteca padrão.
 
 O que depende da Q-01-2 (issue #2), com a opção 1 como leitura provisória, fica em três
@@ -13,11 +14,20 @@ pontos: `UNIFICACAO_ASPAS_E_TRAVESSOES`, `ESPACOS` e a decisão de manter os inv
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from enum import StrEnum
 from itertools import chain
 from types import MappingProxyType
 from typing import Final
 
-from gradus.dominio.modelos import NIVEL_MAX
+from gradus.dominio.modelos import (
+    NIVEL_MAX,
+    Evidencia,
+    ExemploConcreto,
+    OrigemEvidencia,
+    RespostaEstruturada,
+    contexto_sustenta_nivel,
+)
 
 UNIFICACAO_ASPAS_E_TRAVESSOES: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -305,3 +315,102 @@ def teto_trecho_curto(trechos: Iterable[str], *, min_palavras_evidencia_nivel: i
     if max(contagens) >= min_palavras_evidencia_nivel:
         return NIVEL_MAX
     return TETO_DO_TRECHO_CURTO
+
+
+# ---------------------------------------------------------------- o que sustenta nível (01.8)
+
+
+class MotivoDescarte(StrEnum):
+    """Por que uma evidência é descartada (RN-304 (parcial): o nível aceito é a tarefa 01.9).
+
+    Conta-se por motivo, sem texto da pessoa (RN-804).
+    """
+
+    TRECHO_INVALIDO = "TRECHO_INVALIDO"
+    FONTE_DESCONHECIDA = "FONTE_DESCONHECIDA"
+    EXEMPLO_INSUFICIENTE = "EXEMPLO_INSUFICIENTE"
+    INDICADOR_INVALIDO = "INDICADOR_INVALIDO"
+
+
+def exemplo_sustenta_nivel(exemplo: ExemploConcreto | None) -> bool:
+    """RN-305: o exemplo tem situação, ação e resultado preenchidos e um contexto que sustenta.
+
+    Campo só com espaços conta como vazio. Contexto CURSO ou OUTRO não sustenta. Se os campos
+    resumem o trecho sem acrescentar fatos, quem mede é a avaliação (RN-904).
+    """
+    if exemplo is None:
+        return False
+    if not isinstance(exemplo, ExemploConcreto):
+        raise ValueError(f"exemplo precisa ser um ExemploConcreto: {type(exemplo).__name__}")
+    campos = (exemplo.situacao, exemplo.acao, exemplo.resultado)
+    return all(campo.strip() for campo in campos) and contexto_sustenta_nivel(exemplo.contexto)
+
+
+@dataclass(frozen=True, kw_only=True)
+class FonteTexto:
+    """Texto anonimizado de uma fonte, com a origem dela: o currículo ou uma mensagem da pessoa.
+
+    A origem vem de quem guarda a fonte, nunca do rótulo da evidência: é ela que diz se a
+    evidência precisa de exemplo concreto (RN-305).
+    """
+
+    origem: OrigemEvidencia
+    texto: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "origem", OrigemEvidencia(self.origem))
+        if not isinstance(self.texto, str):
+            raise ValueError(f"texto da fonte precisa ser texto: {type(self.texto).__name__}")
+
+
+def motivo_para_nao_sustentar(
+    evidencia: Evidencia, fontes: Mapping[str, FonteTexto]
+) -> MotivoDescarte | None:
+    """RN-302 e RN-305: por que a evidência não sustenta nível, ou None se sustenta.
+
+    `fontes` leva cada fonte pelo `fonte_id`. Um motivo só, na ordem: fonte desconhecida (não
+    está em `fontes`, ou tem origem diferente da evidência), trecho que não confere nas
+    posições (RN-302) e, para evidência de CONVERSA, exemplo insuficiente (RN-305). Evidência
+    do currículo não precisa de exemplo, e só a fonte decide que ela é do currículo: uma frase
+    da conversa com o rótulo CURRICULO é descartada. O indicador é conferido junto com o nível
+    aceito (tarefa 01.9).
+    """
+    if not isinstance(evidencia, Evidencia):
+        raise ValueError(f"evidencia precisa ser uma Evidencia: {type(evidencia).__name__}")
+    if not isinstance(fontes, Mapping):
+        raise ValueError("fontes precisa ser um mapa {fonte_id: FonteTexto}")
+    fonte = fontes.get(evidencia.fonte_id)
+    if fonte is None:
+        return MotivoDescarte.FONTE_DESCONHECIDA
+    if not isinstance(fonte, FonteTexto):
+        raise ValueError(f"fontes só aceita FonteTexto: {type(fonte).__name__}")
+    if fonte.origem is not evidencia.origem:
+        return MotivoDescarte.FONTE_DESCONHECIDA
+    if not conferir_trecho(fonte.texto, evidencia.trecho, evidencia.inicio, evidencia.fim):
+        return MotivoDescarte.TRECHO_INVALIDO
+    if evidencia.origem is OrigemEvidencia.CONVERSA and not exemplo_sustenta_nivel(
+        evidencia.exemplo
+    ):
+        return MotivoDescarte.EXEMPLO_INSUFICIENTE
+    return None
+
+
+def trecho_da_resposta_na_mensagem(
+    resposta: RespostaEstruturada, mensagem: str
+) -> tuple[int, int] | None:
+    """RN-509 (parcial: a nova tentativa do schema é da etapa 5): posição do exemplo na mensagem.
+
+    Devolve `(inicio, fim)` da primeira ocorrência do trecho na mensagem, que é a posição da
+    evidência a criar (Q-01-1, opção (A), issue #2: o LLM não informa posições). Devolve None,
+    e a resposta conta como sem exemplo, quando o LLM não disse que há exemplo, não trouxe o
+    exemplo ou o trecho não está na mensagem. Se o exemplo sustenta nível é a RN-305
+    (`exemplo_sustenta_nivel`), conferida sobre a evidência criada.
+    """
+    if not isinstance(resposta, RespostaEstruturada):
+        raise ValueError(f"resposta precisa ser uma RespostaEstruturada: {type(resposta).__name__}")
+    if not isinstance(mensagem, str):
+        raise ValueError(f"mensagem precisa ser texto: {type(mensagem).__name__}")
+    if not resposta.tem_exemplo or resposta.exemplo is None:
+        return None
+    ocorrencias = localizar_trecho(mensagem, resposta.trecho)
+    return ocorrencias[0] if ocorrencias else None
