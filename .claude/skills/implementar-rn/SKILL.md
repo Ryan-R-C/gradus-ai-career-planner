@@ -13,9 +13,10 @@ argument-hint: "RN-xxx [RN-yyy ...]"
    em `/proxima-tarefa`) e responda com o link.
 3. Crie o branch `etapa-NN/rn-xxx-<slug>` a partir de `origin/main`, se ainda não estiver num.
 4. Escreva os testes primeiro, um por passo ou condição da regra, no formato
-   `test_rnXXX_<passo>_<comportamento>`, incluindo as bordas (igual, zero, máximo, vazio).
+   `test_rnXXX_<step>_<behavior>`, em inglês, incluindo as bordas (igual, zero, máximo, vazio).
    Para regras numéricas, um teste de propriedade com Hypothesis.
 5. Implemente na camada certa (regra pura no domínio), com a RN na docstring e os parâmetros
-   vindos de `config.py`.
+   vindos de `config.py`. O código é em inglês; os nomes que a RN define vêm de
+   `docs/glossary.md` (se faltar algum, acrescente a linha nas duas versões do glossário).
 6. Rode `/verificar`, peça revisão ao subagente `revisor-rn`, corrija e siga o passo 5 de
    `/proxima-tarefa` para entregar.

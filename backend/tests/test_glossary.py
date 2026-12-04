@@ -6,13 +6,20 @@ and true to the code (every enum value and every field that already exists).
 """
 
 import dataclasses
+import re
 from enum import StrEnum
 
 import pytest
 
 from gradus.config import Parameters
 from gradus.domain import evidence, gaps, models, self_perception, session
-from tests.specification import GLOSSARY_PT_BR, glossary_pairs, section_13_table
+from tests.specification import (
+    GLOSSARY_PT_BR,
+    glossary_pairs,
+    section_4_enum_values,
+    section_4_model,
+    section_13_table,
+)
 
 RULE_ENUMS: tuple[type[StrEnum], ...] = (
     models.Area,
@@ -104,3 +111,68 @@ def test_section4_glossary_covers_the_fields_of_the_rule_entities() -> None:
         if f.name not in same_name and f"{entity}.{f.name}" not in listed
     ]
     assert not missing, f"fields without a row in docs/glossary.md: {missing}"
+
+
+# ---------------------------------------------------------------- the glossary against the rules
+
+_SAME_NAME_FIELDS = frozenset({"id", "email", "area", "url"})
+"""Section 4 fields whose name is the same in the rules and in the code; the glossary skips them."""
+
+
+def _rules_side() -> dict[str, list[str]]:
+    """The glossary's rules names, by kind of row."""
+    parameters = set(section_13_table())
+    kinds: dict[str, list[str]] = {
+        "entity": [],
+        "field": [],
+        "subfield": [],
+        "enum": [],
+        "param": [],
+    }
+    for rules, _ in glossary_pairs():
+        if rules in parameters:
+            kinds["param"].append(rules)
+        elif rules.isupper():
+            kinds["enum"].append(rules)
+        else:
+            kinds[("entity", "field", "subfield")[rules.count(".")]].append(rules)
+    return kinds
+
+
+def test_section4_glossary_entities_are_the_rules_entities() -> None:
+    assert set(_rules_side()["entity"]) == set(section_4_model())
+
+
+def test_section4_glossary_fields_are_the_rules_fields() -> None:
+    rules_fields = {
+        f"{entity}.{field}"
+        for entity, fields in section_4_model().items()
+        for field in fields
+        if field not in _SAME_NAME_FIELDS
+    }
+    listed = set(_rules_side()["field"])
+    assert sorted(rules_fields - listed) == [], "section 4 fields missing from the glossary"
+    assert sorted(listed - rules_fields) == [], "glossary fields that section 4 does not have"
+
+
+@pytest.mark.parametrize("name", _rules_side()["subfield"])
+def test_section4_glossary_subfields_are_in_the_rules_field_type(name: str) -> None:
+    entity, field, subfield = name.split(".")
+    kind = section_4_model()[entity][field]
+    assert re.search(rf"[{{,]\s*{subfield}\b", kind), (
+        f"{subfield} is not in {entity}.{field}: {kind}"
+    )
+
+
+def test_section4_glossary_enum_values_are_the_rules_values() -> None:
+    assert set(_rules_side()["enum"]) == section_4_enum_values()
+
+
+def test_section4_glossary_code_names_are_unique_where_they_must_be() -> None:
+    """Two rules names may share a code name only as enum values of different enums (OTHER)."""
+    pairs = glossary_pairs()
+    kinds = _rules_side()
+    for kind in ("entity", "field", "subfield", "param"):
+        names = [code for rules, code in pairs if rules in kinds[kind]]
+        repeated = sorted({name for name in names if names.count(name) > 1})
+        assert not repeated, f"{kind} code names used more than once: {repeated}"

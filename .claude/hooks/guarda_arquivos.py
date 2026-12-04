@@ -63,11 +63,14 @@ def main() -> None:
             "Mude o script e rode-o."
         )
 
+    # A marca é `synthetic: true` no caminho novo e `sintetico: true` no antigo, como chave inteira
+    # (`not_synthetic: true` não vale).
+    marca = "sintetico" if relativo.startswith("backend/avaliacao/dados/") else "synthetic"
     if (
         ferramenta == "Write"
         and relativo.startswith(("backend/evaluation/data/", "backend/avaliacao/dados/"))
         and Path(relativo).suffix in {".yaml", ".yml", ".json"}
-        and not re.search(r"""["']?(synthetic|sintetico)["']?\s*:\s*true""", texto, re.IGNORECASE)
+        and not re.search(rf"""(?<![\w])["']?{marca}["']?\s*:\s*true\b""", texto, re.IGNORECASE)
     ):
         negar(
             "RN-901: todo caso em backend/evaluation/data/ declara `synthetic: true` nos "

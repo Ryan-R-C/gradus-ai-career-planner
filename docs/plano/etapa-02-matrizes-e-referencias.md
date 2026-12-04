@@ -71,9 +71,9 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `test_rn404_codigo_esco_ou_cbo_ausente_da_copia_local_e_erro`;
     `test_rn404_referencia_esco_de_competencia_ausente_da_copia_local_e_erro`;
     `test_rn404_todos_os_erros_sao_listados_de_uma_vez`;
-    `test_secao13_config_min_maior_que_max_falha_ao_carregar`.
-  - Implementação: `domain/matrix.py` com `validar_matriz(matriz, *, min_competencias,
-    max_competencias, referencia_existe) -> tuple[ErroMatriz, ...]`. `referencia_existe` é uma
+    `test_section13_config_min_maior_que_max_falha_ao_carregar`.
+  - Implementação: `domain/matrix.py` com `validate_matrix(matrix, *, min_competencies,
+    max_competencies, reference_exists) -> tuple[MatrixError, ...]`. `reference_exists` é uma
     função `(ReferenceSystem, identificador) -> bool` recebida do chamador, para o domínio
     continuar puro. `MatrixError` tem um código (enum) e o caminho do campo, sem texto livre.
     Regras comuns a CURADA e RASCUNHO: textos em pt e en, indicador em cada nível de 1 a 4, nível
@@ -96,7 +96,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `test_rn404_texto_sem_pt_ou_en_url_invalida_versao_vazia_ou_degrau_com_competencia_desconhecida_sao_erros_de_schema`
     (os casos que a entidade recusa ao ser construída, desde a 02.1, viram erro de schema antes);
     `test_rn404_todos_os_erros_de_schema_e_de_conteudo_sao_listados_de_uma_vez`;
-    `test_secao4_curada_nao_aceita_adicionada_pela_pessoa` (a seção 4 diz "só em RASCUNHO").
+    `test_section4_curada_nao_aceita_adicionada_pela_pessoa` (a seção 4 diz "só em RASCUNHO").
   - Implementação: `uv add pydantic pyyaml` e `uv add --dev types-PyYAML`. Esta é a biblioteca de
     YAML que a etapa 4 reaproveita para `dados/dominios_prova.yaml`. `adapters/matrices/schema.py`
     com modelos Pydantic que espelham a seção 4, com `extra="forbid"`;

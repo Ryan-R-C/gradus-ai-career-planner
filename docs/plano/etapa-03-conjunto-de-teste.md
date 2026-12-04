@@ -92,7 +92,7 @@ Cada tarefa vira um branch `etapa-03/<slug>` e um PR. Ordem de execução de cim
     `test_rn105_idiomas_com_os_nomes_da_secao_4`.
   - Implementação: enums `IdiomaCurriculo` e `IdiomaInterface` em `domain/models.py` (a etapa 1
     não os cria; a etapa 4 os usa). `uv add pydantic`, se a etapa 2 ainda não tiver adicionado.
-    `evaluation/casos.py`. Modelos Pydantic: `Metadados` (id, `sintetico:
+    `evaluation/casos.py`. Modelos Pydantic: `Metadados` (id, `synthetic:
     Literal[True]`, semente, idioma do currículo, idioma da interface, categorias, `matriz_id`,
     `matriz_versao`), `Curriculo` (template de texto), `RotuloOuro` (competências: id, nível pelo
     currículo, trechos, indicador opcional; lacunas: id, prioridade, tipo esperado, nível do

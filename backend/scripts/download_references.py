@@ -2,7 +2,7 @@
 
 Sources and formats are in ADR 0003 (docs/adr/0003-fontes-esco-e-cbo.md):
 
-- CBO 2002: CSVs from the Brazilian Ministry of Labour (MTE) on gov.br, separated by ";", with
+- CBO 2002: CSVs from the Ministério do Trabalho e Emprego (MTE) on gov.br, separated by ";", with
   the header `CODIGO;TITULO`, in UTF-8 or Latin-1. The script downloads the files or reads them
   from a local directory.
 - ESCO: the official CSV package, downloaded by the author from the portal (option A of Q-02-1,
@@ -52,7 +52,7 @@ MAX_BYTES_PER_FILE = 10 * 1024 * 1024
 CBO_BASE_URL = "https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/cbo/servicos/downloads/"
 """CBO downloads page, read on 2026-12-02 (ADR 0003)."""
 
-CBO_SOURCE = "CBO 2002, Ministério do Trabalho e Emprego (Brazilian Ministry of Labour, gov.br)"
+CBO_SOURCE = "CBO 2002, Ministério do Trabalho e Emprego (gov.br)"
 CBO_DEFAULT_VERSION = "CBO 2002"
 
 # (source file, generated file, code digits, unique code?). The address and header of the

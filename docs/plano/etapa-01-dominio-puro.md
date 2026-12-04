@@ -77,7 +77,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     DESEJAVEL → BAIXA); `test_rn304_gen_n_vale_n` (`GEN_1` a `GEN_4` valem 1 a 4; `GEN_0`, `GEN_5`
     e `gen_1` não são indicadores genéricos); `test_rn305_contextos_que_sustentam_nivel`
     (TRABALHO, ESTAGIO, VOLUNTARIADO e PROJETO_PROPRIO sim; CURSO e OUTRO não);
-    `test_secao22_tipos_de_lacuna_com_os_nomes_da_especificacao`.
+    `test_section22_tipos_de_lacuna_com_os_nomes_da_especificacao`.
   - Implementação: `domain/models.py` com `StrEnum`s nos nomes exatos da seção 4: `Area`,
     `Importance`, `Priority`, `GapType`, `EvidenceOrigin`, `ExampleContext`,
     `KnowledgeClaim`, `SelfPerception`, `TransitionType`, `SessionStage`, `MatrixSource`,
@@ -89,12 +89,12 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     passam a cobrir `models.py`.
 
 - [x] **01.2 Parâmetros desta etapa em `config.py`** · Seção 13, RN-303, RN-401, RN-508, RN-511, RN-603, RN-610 · Tamanho P · Depende de: 01.1
-  - Teste primeiro: `test_secao13_config_valor_inicial_min_palavras_6`;
-    `test_secao13_config_valores_iniciais_de_peso_minimo_e_simultaneos` (PESO_IMPORTANCIA 3, 2 e 1;
-    MIN_HORAS_ITEM 4; MAX_ITENS_SIMULTANEOS 2); `test_secao13_config_sobrescrita_por_variavel_de_ambiente`
-    (`TETO_PERGUNTAS=20` no ambiente vira 20); `test_secao13_config_valor_invalido_falha_com_o_nome_do_parametro`
+  - Teste primeiro: `test_section13_config_valor_inicial_min_palavras_6`;
+    `test_section13_config_valores_iniciais_de_peso_minimo_e_simultaneos` (PESO_IMPORTANCIA 3, 2 e 1;
+    MIN_HORAS_ITEM 4; MAX_ITENS_SIMULTANEOS 2); `test_section13_config_sobrescrita_por_variavel_de_ambiente`
+    (`MAX_QUESTIONS=20` no ambiente vira 20); `test_section13_config_valor_invalido_falha_com_o_nome_do_parametro`
     (texto não numérico, zero ou negativo; MAX_APROFUNDAMENTOS aceita 0);
-    `test_secao13_valores_iniciais_iguais_a_tabela_do_documento` (lê a tabela da seção 13 de
+    `test_section13_valores_iniciais_iguais_a_tabela_do_documento` (lê a tabela da seção 13 de
     `docs/regras-de-negocio.md` e compara com os valores iniciais de cada parâmetro presente em
     `config.py`, para o código não divergir do documento).
   - Implementação: `config.py` com `Parameters` (dataclass congelada) contendo
@@ -255,8 +255,8 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn506_essencial_ou_importante_no_esperado_ou_acima_e_ponto_forte`;
     `test_rn506_desejavel_nunca_e_ponto_forte`; `test_rn410_mapa_de_lacunas_registra_matriz_id_e_versao`;
     `test_rn502_propriedade_lacunas_nao_dependem_da_ordem_das_avaliacoes`.
-  - Implementação: `domain/gaps.py` com `calcular_lacunas(matriz, degrau_id, avaliacoes) ->
-    MapaLacunas(matriz_id, matriz_versao, degrau_id, lacunas)`, `ordenar_lacunas(lacunas, matriz)`
+  - Implementação: `domain/gaps.py` com `compute_gaps(matrix, rung_id, assessments) ->
+    GapMap(matrix_id, matrix_version, rung_id, gaps)`, `sort_gaps(gaps, matrix)`
     e `strengths(matriz, mapa, avaliacoes) -> frozenset[str]` (recebe o mapa, e não o
     `degrau_id`, para excluir as lacunas INFORMACAO pela Q-01-5 (A); ver "Decisões técnicas").
   - Pronto quando: `uv run pytest tests/domain/test_gaps.py -q` passa.
@@ -308,7 +308,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn505_ordem_e_recalculada_depois_da_mudanca_de_distancia`;
     `test_rn510_2_classificacao_informacao_e_recusada_ate_q_01_5`.
   - Implementação: em `interview.py`, `aplicar_classificacao(mapa, avaliacoes, competencia_id,
-    classificacao) -> tuple[MapaLacunas, avaliacoes]`, que atualiza a avaliação (nível e
+    classificacao) -> tuple[GapMap, avaliacoes]`, que atualiza a avaliação (nível e
     evidências) e a lacuna (nível, distância, tipo, aprofundamentos) e reordena. Classificação
     INFORMACAO é recusada com ValueError até 01.17.
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -q` passa.
@@ -371,8 +371,8 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn508_entrevista_encerrada_leva_a_plano`;
     `test_rn514_voltar_ao_objetivo_de_lacunas_ou_plano_zera_perguntas_feitas`;
     `test_rn511_pergunta_feita_soma_1_so_em_lacunas`;
-    `test_secao4_transicao_nao_prevista_e_recusada` (ex.: CURRICULO → PLANO);
-    `test_secao4_propriedade_qualquer_sequencia_de_eventos_mantem_estado_valido`
+    `test_section4_transicao_nao_prevista_e_recusada` (ex.: CURRICULO → PLANO);
+    `test_section4_propriedade_qualquer_sequencia_de_eventos_mantem_estado_valido`
     (`RuleBasedStateMachine` do Hypothesis: etapa sempre do enum, `perguntas_feitas` nunca
     negativo, eventos inválidos sempre recusados).
   - Implementação: `domain/session.py` com `Session` (dataclass congelada: id, conta_id, etapa,
@@ -383,7 +383,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
 
 - [ ] **01.23 Máquina de estados: CONCLUIDA e sessão de check-in** · Seção 4 (Sessao), RN-514, RN-705, RN-708 · Tamanho P · Depende de: 01.22 · (Q-01-11 respondida no #2: opção (A))
   - Teste primeiro: `test_rn514_voltar_ao_objetivo_a_partir_de_concluida`;
-    `test_secao4_plano_vai_para_concluida`; `test_rn705_sessao_de_checkin_comeca_em_checkin`;
+    `test_section4_plano_vai_para_concluida`; `test_rn705_sessao_de_checkin_comeca_em_checkin`;
     `test_rn708_mudanca_de_objetivo_no_checkin_leva_a_objetivo`, com os eventos e o comportamento
     que a resposta de Q-01-11 definir.
   - Implementação: eventos e transições que faltam em `session.py`, inclusive
@@ -430,7 +430,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     resposta muda o texto da RN-302, a atualizar em `docs/regras-de-negocio.md` com pedido do autor.
 
 - [ ] **01.27 Lista de itens curtos tem teto 1** · RN-303 · Tamanho P · Depende de: 01.2, 01.7 · (Q-01-3 respondida no #2: (a1), (b1) e (c2), com "item curto" de até 3 palavras) · (bloqueada pela entrada de `MAX_PALAVRAS_ITEM_LISTA` na seção 13 das RN)
-  - Teste primeiro: `test_secao13_config_max_palavras_item_lista_vale_3`;
+  - Teste primeiro: `test_section13_config_max_palavras_item_lista_vale_3`;
     `test_rn303_lista_de_itens_curtos_tem_teto_1` (`Python, Django, SQL, Docker, AWS, Linux`;
     `1) Python 2) Docker 3) SQL`; `• Python • Docker • SQL`; `Python; SQL; Docker`;
     `Spring Boot, Google Cloud Platform`); `test_rn303_frase_com_virgulas_nao_e_lista`
