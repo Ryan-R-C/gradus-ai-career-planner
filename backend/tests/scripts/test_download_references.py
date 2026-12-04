@@ -367,7 +367,7 @@ def test_rn405_missing_esco_column_fails_without_writing_anything(tmp_path: Path
 
 def test_rn405_unknown_key_in_the_esco_mapping_fails(tmp_path: Path) -> None:
     mapping = _mapping(columns__occupations__alt_label="COL_ALT_LABELS")
-    with pytest.raises(ReferencesError, match="alt_label"):
+    with pytest.raises(ReferencesError, match=r"unknown keys \['alt_label'\]"):
         _generate(tmp_path / "output", esco_mapping=mapping)
 
 

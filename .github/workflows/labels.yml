@@ -1,0 +1,34 @@
+# Creates (or updates) the labels that the autonomous flow uses. Runs when this file changes on main.
+# Label names and descriptions stay in Portuguese: they are the vocabulary of the issues and of the
+# plan (CLAUDE.md, "Fluxo autônomo").
+name: Labels
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/labels.yml"]
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  labels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Create labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          create() { gh label create "$1" --color "$2" --description "$3" --force; }
+          create duvida-rn   d93f0b "Regra ambígua, incompleta ou em conflito; o autor decide"
+          create bloqueado   b60205 "Parado à espera de decisão ou de outra tarefa"
+          create tarefa      0e8a16 "Tarefa do plano de desenvolvimento"
+          create plano       5319e7 "Mudança no plano de desenvolvimento"
+          create matriz      fbca04 "Matriz curada; exige fonte e revisão humana"
+          create privacidade 1d76db "Dado pessoal, anonimização, logs ou retenção"
+          for n in $(seq -w 1 14); do
+            create "etapa-$n" c5def5 "Etapa $n da ordem de implementação"
+          done

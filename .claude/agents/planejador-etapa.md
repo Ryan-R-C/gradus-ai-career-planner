@@ -30,7 +30,8 @@ dependências entre etapas e as questões abertas (texto completo de cada uma).
 - **Tarefas pequenas.** Uma tarefa cabe num PR revisável: algumas funções e seus testes.
   Tarefa G (grande) só se não der para dividir; diga por quê.
 - **Teste primeiro, com o ID.** Cada tarefa nomeia pelo menos um teste no formato
-  `test_rnXXX_<passo>_<comportamento>`. Regras numéricas ou de alocação pedem teste de propriedade
+  `test_rnXXX_<step>_<behavior>`, em inglês, e cita arquivos e nomes do código em inglês, pelo
+  `docs/glossary.md`. Regras numéricas ou de alocação pedem teste de propriedade
   (Hypothesis), como a RN-610 passo 5.
 - **Critério de pronto verificável.** Um comando que passa, um arquivo que existe, uma métrica
   com valor. Nada de "funciona bem".
