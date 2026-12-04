@@ -2,7 +2,7 @@
 
 [English](glossary.md)
 
-As regras de negócio ([`docs/regras-de-negocio.md`](regras-de-negocio.md)) são escritas em português, e o código, em inglês. Este glossário liga cada nome que as regras definem ao nome usado no código: entidades e campos (seção 4), valores de enum (seções 2 e 4) e parâmetros (seção 13). IDs de regra (`RN-xxx`), IDs de dados (`TEC_DEV`, `GEN_1`) e os marcadores do anonimizador (`[NOME]`, `[LINK_n]`, seção 5) não são traduzidos.
+As regras de negócio ([`docs/regras-de-negocio.md`](regras-de-negocio.md)) são escritas em português, com uma tradução em inglês em [`docs/business-rules.md`](business-rules.md) que já usa os nomes do código, e o código, em inglês. Este glossário liga cada nome que as regras definem ao nome usado no código: entidades e campos (seção 4), valores de enum (seções 2 e 4) e parâmetros (seção 13). IDs de regra (`RN-xxx`), IDs de dados (`TEC_DEV`, `GEN_1`) e os marcadores do anonimizador (`[NOME]`, `[LINK_n]`, seção 5) não são traduzidos.
 
 As tabelas de identificadores são iguais nas duas versões deste arquivo, e os testes as conferem contra as regras e o código (`backend/tests/test_glossary.py`). Quando uma regra ganhar um nome, acrescente a linha nas duas versões. Nomes criados pelo código que as regras não citam (por exemplo `Event` ou `MatrixErrorCode`) não entram aqui.
 

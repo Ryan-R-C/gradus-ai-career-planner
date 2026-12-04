@@ -1,6 +1,6 @@
 """Generates the local copies of CBO and ESCO in dados/referencias/ (RN-405; task 02.4).
 
-Sources and formats are in ADR 0003 (docs/adr/0003-fontes-esco-e-cbo.md):
+Sources and formats are in ADR 0003 (docs/adr/0003-esco-and-cbo-sources.md):
 
 - CBO 2002: CSVs from the Brazilian Ministry of Labour (MTE) on gov.br, separated by ";", with
   the header `CODIGO;TITULO`, in UTF-8 or Latin-1. The script downloads the files or reads them

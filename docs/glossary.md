@@ -2,7 +2,7 @@
 
 [Português](glossary.pt-BR.md)
 
-The business rules ([`docs/regras-de-negocio.md`](regras-de-negocio.md)) are written in Portuguese, and the code is in English. This glossary maps each name the rules define to the name used in the code: entities and fields (section 4), enum values (sections 2 and 4) and parameters (section 13). Rule IDs (`RN-xxx`), data IDs (`TEC_DEV`, `GEN_1`) and the anonymizer's markers (`[NOME]`, `[LINK_n]`, section 5) are not translated.
+The business rules ([`docs/regras-de-negocio.md`](regras-de-negocio.md)) are written in Portuguese, with an English translation in [`docs/business-rules.md`](business-rules.md) that already uses the code's names, and the code is in English. This glossary maps each name the rules define to the name used in the code: entities and fields (section 4), enum values (sections 2 and 4) and parameters (section 13). Rule IDs (`RN-xxx`), data IDs (`TEC_DEV`, `GEN_1`) and the anonymizer's markers (`[NOME]`, `[LINK_n]`, section 5) are not translated.
 
 The identifier tables are the same in both versions of this file, and the tests check them against the rules and the code (`backend/tests/test_glossary.py`). When a rule adds a name, add its row to both versions. Names the code creates that the rules do not mention (for example `Event` or `MatrixErrorCode`) are not listed.
 
