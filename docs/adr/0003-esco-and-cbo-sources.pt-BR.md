@@ -1,5 +1,7 @@
 # ADR 0003 — Fontes oficiais da ESCO e da CBO
 
+[English](0003-esco-and-cbo-sources.md)
+
 - Status: proposta. A escolha da fonte é do autor e vale com o merge deste ADR. A forma de
   obter a ESCO depende da resposta à Q-02-1 (issue #3).
 - Data: 02/12/2026
@@ -87,7 +89,7 @@ precisa de liberação de rede ou de outro lugar para rodar o script (ver "Conse
    fora, porque nenhuma RN o usa.
 5. **Limite de tamanho.** Proposta: até 10 MB por arquivo em `dados/referencias/`, já recortado.
    O script falha, sem gravar nada, se algum arquivo passar disso.
-6. **Versão modificada e atribuição.** O `metadados.json` de cada fonte registra que a cópia é um
+6. **Versão modificada e atribuição.** O `metadata.json` de cada fonte registra que a cópia é um
    recorte, de qual versão e de quais arquivos ("modified or adapted version … clearly
    indicated"). A frase de atribuição da ESCO entra nos textos fixos da interface e das
    exportações, na etapa 09 (RN-812).
@@ -118,7 +120,7 @@ precisa de liberação de rede ou de outro lugar para rodar o script (ver "Conse
   no navegador e registra aqui a data e os nomes dos arquivos de lá. Se a versão for mais nova
   que a do gov.br, a fonte oficial passa a ser ela: como o download tem reCAPTCHA, que nem
   script nem agente podem resolver, a CBO ganha passo manual, como a opção (A) da ESCO, e o
-  script lê o diretório local (`--cbo-origem DIRETORIO`). O cabeçalho de `cbo2002-familia.csv`
+  script lê o diretório local (`--cbo-source DIRETORIO`). O cabeçalho de `cbo2002-familia.csv`
   também nunca foi registrado: o script falha com mensagem clara se ele não for `CODIGO;TITULO`.
 - **Etapa 09:** frase de atribuição da ESCO nos textos fixos (pt e en) e nas exportações.
 - **Etapa 11:** a busca lexical da RN-402 e o rascunho da RN-406 podem receber rótulos ESCO em

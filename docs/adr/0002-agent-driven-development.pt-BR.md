@@ -1,5 +1,7 @@
 # ADR 0002 — Desenvolvimento conduzido por agentes
 
+[English](0002-agent-driven-development.md)
+
 - Status: aceita
 - Data: 01/12/2026
 
@@ -20,7 +22,7 @@ precisa trabalhar sozinho por longos períodos sem quebrar as regras de ouro do 
    `duvida-rn`, bloqueia só as tarefas afetadas e o agente segue com o que for independente.
 4. **Guardas automáticas.** Permissões e hooks em `.claude/settings.json`: formatação após cada
    edição, checagens antes de encerrar, bloqueio de segredos, de edição manual de
-   `dados/referencias/` e de caso de avaliação sem `sintetico: true`. Editar
+   `dados/referencias/` e de caso de avaliação sem `synthetic: true`. Editar
    `docs/regras-de-negocio.md` sempre pede aprovação.
 5. **Portões no GitHub.** A `main` só aceita PR com o CI verde. O autor faz o merge.
 

@@ -1,5 +1,7 @@
 # ADR 0001 — Stack e arquitetura
 
+[English](0001-stack-and-architecture.md)
+
 - Status: aceita
 - Data: 01/12/2026
 
@@ -18,7 +20,7 @@ ambiente.
 
 A arquitetura é a Clean Architecture descrita no CLAUDE.md. Os contratos entre camadas são
 conferidos no CI pelo import-linter (`backend/pyproject.toml`) e pelos testes em
-`backend/tests/arquitetura/` (domínio só com biblioteca padrão, sem I/O, relógio ou
+`backend/tests/architecture/` (domínio só com biblioteca padrão, sem I/O, relógio ou
 aleatoriedade).
 
 Dependências de execução entram com `uv add` na etapa que precisar delas, não antes.
@@ -26,4 +28,4 @@ Dependências de execução entram com `uv add` na etapa que precisar delas, nã
 ## Consequências
 
 - Trocar uma peça da stack exige um novo ADR que substitua este.
-- O mypy roda com rigor máximo em `dominio` e `portas`, e no modo padrão no resto.
+- O mypy roda com rigor máximo em `domain` e `ports`, e no modo padrão no resto.
