@@ -58,7 +58,7 @@ seguintes chamam estas funções.
 
 - `backend/src/gradus/config.py`: parâmetros desta etapa.
 - `backend/src/gradus/domain/`: `models.py`, `evidence.py`, `self_perception.py`,
-  `objetivo.py` (módulo novo, ver Decisões), `gaps.py`, `interview.py`, `allocation.py`,
+  `goal.py` (módulo novo, ver Decisões), `gaps.py`, `interview.py`, `allocation.py`,
   `plan.py` (só a RN-603 nesta etapa) e `session.py`.
 - `backend/tests/test_config.py`.
 - `backend/tests/domain/`: `__init__.py`, `conftest.py` (perfis do Hypothesis), `factories.py`
@@ -200,10 +200,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     desconhecidas: se o nível é ≥ 1, ao menos uma evidência devolvida passa em `verify_excerpt`
     na sua fonte e, se for de CONVERSA, em `example_supports_level`);
     `test_rn304_propriedade_nivel_aceito_nunca_passa_do_proposto_nem_do_indicador`.
-  - Implementação: em `evidence.py`, `aceitar_nivel_generico(...)` (etapa 1, `GEN_n`) e
-    `aceitar_nivel_na_matriz(matriz, competencia_id, ...)`, sobre um núcleo comum que devolve
-    `NivelAceito(nivel, evidencias_validas, descartes)`; `descartes` conta por `DiscardReason`
-    (TRECHO_INVALIDO, FONTE_DESCONHECIDA, EXEMPLO_INSUFICIENTE, INDICADOR_INVALIDO), sem texto.
+  - Implementação: em `evidence.py`, `accept_generic_level(...)` (etapa 1, `GEN_n`) e
+    `accept_level_in_matrix(matrix, competency_id, ...)`, sobre um núcleo comum que devolve
+    `AcceptedLevel(level, valid_evidence, discards)`; `discards` conta por `DiscardReason`
+    (INVALID_EXCERPT, UNKNOWN_SOURCE, INSUFFICIENT_EXAMPLE, INVALID_INDICATOR), sem texto.
     `min_palavras_evidencia_nivel` chega como argumento.
   - Pronto quando: `uv run pytest tests/domain/test_evidence.py tests/domain/test_accepted_level.py -q`
     passa e a rastreabilidade mostra RN-301 e RN-304 com teste e implementação (os testes do
@@ -222,7 +222,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     competencias_de_maior_nivel)`. A escolha de qual evidência citar fica para a etapa 5.
   - Pronto quando: `uv run pytest tests/domain/test_self_perception.py -q` passa.
 
-- [ ] **01.11 Validação do objetivo e horizonte** · RN-401, RN-603, RN-410 · Tamanho P · Depende de: 01.2, 01.4
+- [x] **01.11 Validação do objetivo e horizonte** · RN-401, RN-603, RN-410 · Tamanho P · Depende de: 01.2, 01.4
   - Teste primeiro: `test_rn401_limites_de_prazo_e_horas_sao_aceitos` (1 e o máximo);
     `test_rn401_fora_dos_limites_e_recusado` (0 e máximo + 1);
     `test_rn401_degrau_inexistente_na_matriz_e_recusado`;
@@ -230,10 +230,12 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn401_tipo_de_empresa_e_opcional`;
     `test_rn603_horizonte_e_o_menor_entre_parametro_e_prazo_vezes_4` (com HORIZONTE_SEMANAS 13:
     prazo 1 → 4, 3 → 12, 4 → 13, 60 → 13); `test_rn410_objetivo_valido_leva_matriz_id_e_versao`.
-  - Implementação: `domain/objetivo.py` com `validar_objetivo(...) -> tuple[ErroObjetivo, ...]`
-    (CARGO_AUSENTE, DEGRAU_INEXISTENTE, PRAZO_FORA_DO_LIMITE, HORAS_FORA_DO_LIMITE);
-    `domain/plan.py` com `calcular_horizonte_semanas(prazo_meses, *, horizonte_semanas)`.
-  - Pronto quando: `uv run pytest tests/domain/test_objetivo.py tests/domain/test_plan.py -q` passa.
+  - Implementação: `domain/goal.py` com `validate_goal(...) -> tuple[GoalError, ...]`
+    (TARGET_ROLE_MISSING, RUNG_NOT_FOUND, DEADLINE_OUT_OF_RANGE, HOURS_OUT_OF_RANGE) e
+    `build_goal(...) -> Goal`; `domain/plan.py` com `compute_horizon_weeks(deadline_months, *,
+    horizon_weeks)`.
+  - Pronto quando: `uv run pytest tests/domain/test_goal.py tests/domain/test_plan.py -q` passa
+    (`test_objetivo.py` virou `test_goal.py`, com o módulo `goal.py`).
 
 - [ ] **01.12 Tipo de transição** · RN-104 · Tamanho P · Depende de: 01.4 · (Q-01-4 respondida no #2: opção (B))
   - Teste primeiro: `test_rn104_mesmo_cargo_curado_e_subir_nivel`;
@@ -241,8 +243,8 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn104_area_diferente_e_mudanca_area`; `test_rn104_cargo_atual_em_outra_e_mudanca_area`;
     mais os casos que a resposta de Q-01-4 definir (cargo atual digitado, alvo rascunho, cargo
     atual em OUTRA com o mesmo cargo).
-  - Implementação: em `objetivo.py`, `derivar_tipo_transicao(cargo_atual, matriz_alvo) -> TransitionType`.
-  - Pronto quando: `uv run pytest tests/domain/test_objetivo.py -k rn104 -q` passa.
+  - Implementação: em `goal.py`, `derivar_tipo_transicao(cargo_atual, matriz_alvo) -> TransitionType`.
+  - Pronto quando: `uv run pytest tests/domain/test_goal.py -k rn104 -q` passa.
 
 - [x] **01.13 Lacunas, prioridade, ordem e pontos fortes** · RN-503, RN-504, RN-505, RN-506, RN-410, RN-502 · Tamanho M · Depende de: 01.4
   - Teste primeiro: `test_rn503_e_lacuna_quando_esperado_maior_que_atual`;
@@ -397,7 +399,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     cenário sintético em dois subprocessos, com `PYTHONHASHSEED` 0 e 1, e compara lacunas, ordem,
     tipos e horas); `test_rn502_propriedade_resultado_nao_depende_da_ordem_de_entrada`;
     `test_rn301_propriedade_cadeia_nunca_atribui_nivel_sem_evidencia_valida` (propostas
-    aleatórias, como as de um LLM que inventa, passam por `aceitar_nivel_na_matriz`,
+    aleatórias, como as de um LLM que inventa, passam por `accept_level_in_matrix`,
     `compute_gaps`, `classificar_resposta` e `aplicar_classificacao`; toda avaliação com
     nível ≥ 1 tem evidência que confere na fonte).
   - Implementação: só `tests/domain/test_propriedades.py`, mais as correções que os testes revelarem.
@@ -531,8 +533,23 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   falharia por erro de arredondamento.
 - **Alocação desacoplada do plano.** `allocation.py` trabalha com `ItemAlocavel` e devolve horas e
   semanas por ID; a etapa 7 converte para `PlanItem` e filtra itens FEITO e DESCARTADO (RN-612).
-- **Módulo `objetivo.py`.** A RN-104 e a RN-401 não cabem nos módulos listados na "Estrutura" do
-  CLAUDE.md; o módulo novo deve ser acrescentado lá quando a tarefa 01.11 for concluída.
+- **Módulo `goal.py`.** A RN-104 e a RN-401 não cabem nos módulos listados na "Estrutura" do
+  CLAUDE.md; o módulo (chamado `objetivo.py` antes do código em inglês) entrou lá na 01.11.
+- **Objetivo (01.11).** `validate_goal` devolve os erros em ordem fixa (`GoalError`:
+  TARGET_ROLE_MISSING, RUNG_NOT_FOUND, DEADLINE_OUT_OF_RANGE, HOURS_OUT_OF_RANGE), como códigos
+  para os arquivos de tradução; `build_goal` monta o `Goal` com `matrix_id` e `matrix_version` da
+  matriz ou levanta `InvalidGoal` com esses erros. Escolhas sem RN:
+  - sem matriz (cargo não confirmado), o degrau não é conferido: só sai TARGET_ROLE_MISSING;
+  - degrau ausente ou em branco é RUNG_NOT_FOUND; o ID é comparado sem normalizar. O
+    formulário da etapa 9 escolhe o degrau numa lista da matriz e não envia degrau vazio, então
+    não há código separado para "degrau não escolhido";
+  - tipo de empresa em branco vale como não respondido (None);
+  - valor de outro tipo (texto no prazo, `bool`, `float`) ou prazo e horas ausentes (`None`) são
+    erro de programação (`ValueError`), não erro da pessoa: a obrigatoriedade de prazo e horas fica
+    no schema do formulário (campo obrigatório no Pydantic, resposta 422), que entrega inteiros e
+    texto. O caso de uso captura `InvalidGoal`, não `ValueError`, para um defeito não virar
+    resposta à pessoa;
+  - o tipo de transição chega pronto de quem chama (01.12).
 - **Textos da escala fora do domínio.** O domínio guarda só os IDs `GEN_n` e os níveis; as
   descrições da seção 2.1 vão para os arquivos de tradução (RN-812) e para os prompts (etapa 5).
 - **Dados de teste sintéticos** (RN-901): matrizes com IDs e nomes visivelmente fictícios e frases

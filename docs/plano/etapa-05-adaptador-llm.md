@@ -17,7 +17,7 @@ dado pessoal medido sobre o texto completo de cada chamada.
 | RN | O que esta etapa entrega | Completa? |
 | --- | --- | --- |
 | RN-306 | Extração por schema (experiências, competências observadas com `GEN_n`, sugestão de cargo atual); cada item validado pelas funções do domínio e descartado se não passar | parcial (contrato de posições na Q-01-1) |
-| RN-301, RN-302, RN-303, RN-304, RN-305 | Toda proposta do LLM (extração, avaliação, exemplo da RN-309) passa por `aceitar_nivel_generico` ou `aceitar_nivel_na_matriz` (etapa 1); descartes contados por motivo | parcial (regras no domínio, etapa 1; respostas da entrevista na etapa 6) |
+| RN-301, RN-302, RN-303, RN-304, RN-305 | Toda proposta do LLM (extração, avaliação, exemplo da RN-309) passa por `accept_generic_level` ou `accept_level_in_matrix` (etapa 1); descartes contados por motivo | parcial (regras no domínio, etapa 1; respostas da entrevista na etapa 6) |
 | RN-501 | Avaliação de cada competência da matriz-alvo, temperatura 0, chave de cache (`perfil_versao`, `matriz_id`, `matriz_versao`, versão do prompt); sem currículo na sessão, só evidência da conta | parcial (cache persistido na etapa 8) |
 | RN-502 | Schemas sem campo de decisão (nível aceito, lacuna, prioridade, ordem, tipo, horas); lacunas calculadas pelo domínio | parcial (entrevista na etapa 6; plano na etapa 7) |
 | RN-308 | Autopercepção calculada depois da extração, com a evidência a citar escolhida por código | parcial (textos do assistente na etapa 9) |
@@ -38,9 +38,9 @@ dado pessoal medido sobre o texto completo de cada chamada.
 ## Depende de
 
 - Etapa 1: `normalize_text`, `verify_excerpt`, `locate_excerpt` e `literal_excerpt` (01.5,
-  01.6), `aceitar_nivel_generico` e `aceitar_nivel_na_matriz` com `NivelAceito` e `DiscardReason`
-  (01.9), `assess_self_perception` (01.10), `validar_objetivo` (01.11), `derivar_tipo_transicao`
-  (01.12, bloqueada pela Q-01-4), `compute_gaps` e `GapMap` (01.13), `Session` e
+  01.6), `accept_generic_level` e `accept_level_in_matrix` com `AcceptedLevel` e `DiscardReason`
+  (01.9), `assess_self_perception` (01.10), `validate_goal` e `build_goal` (01.11),
+  `derivar_tipo_transicao` (01.12), `compute_gaps` e `GapMap` (01.13), `Session` e
   `transition` (01.22), `Parameters` (01.2).
 - Etapa 2: matriz TEC_DEV, porta `MatrixRepository` e o leitor YAML (02.2); `pydantic` já
   adicionado em 02.2.
@@ -166,7 +166,7 @@ Até a resposta da Q-05-4, tudo roda com o cliente falso; só 05.5 e 05.15 preci
     `test_rn308_autopercepcao_e_evidencia_a_citar_depois_da_extracao`.
   - Implementação: em `use_cases/analyze_resume.py`, `analisar_curriculo(entrada,
     nivel_autodeclarado, portas, memoria)`: `preparar_curriculo` → `llm.extrair_perfil` →
-    `aceitar_nivel_generico` por item, com `fonte_id` do currículo da sessão → `Profile` →
+    `accept_generic_level` por item, com `fonte_id` do currículo da sessão → `Profile` →
     `assess_self_perception`; a evidência citada na SUBESTIMACAO é a primeira evidência válida da
     primeira competência de `competencias_de_maior_nivel` (decisão 6).
   - Pronto quando: `uv run pytest tests/use_cases` passa.
@@ -197,7 +197,7 @@ Até a resposta da Q-05-4, tudo roda com o cliente falso; só 05.5 e 05.15 preci
     `test_rn309_exemplo_de_curso_ou_outro_nao_sustenta`; `test_rn207_exemplo_anonimizado_antes_do_llm`;
     `test_rn309_nivel_aceito_menor_que_o_pedido` (comportamento conforme a Q-05-2).
   - Implementação: `prompts/exemplo_perfil/v1.md`; `estruturar_exemplo` na porta; mensagem por
-    `anonimizar_mensagem` → LLM → `aceitar_nivel_generico` com origem CONVERSA (RN-305).
+    `anonimizar_mensagem` → LLM → `accept_generic_level` com origem CONVERSA (RN-305).
   - Pronto quando: os testes passam com o cliente falso.
 
 - [ ] **05.11 Cargo atual sugerido e confirmado** · RN-310, RN-104 · Tamanho P · Depende de: 05.7 · Bloqueio parcial: Q-05-3 (escolha da experiência e conferência das datas)
@@ -229,9 +229,9 @@ Até a resposta da Q-05-4, tudo roda com o cliente falso; só 05.5 e 05.15 preci
     `test_rn410_avaliacao_registra_matriz_e_versao`;
     `test_rn502_lacunas_calculadas_pelo_dominio_e_nao_pelo_llm` (cliente falso que devolve campos
     extras de lacuna: o schema reprova).
-  - Implementação: `use_cases/set_goal.py`: `validar_objetivo` → `derivar_tipo_transicao`
-    (quando 01.12 estiver pronta) → busca no repositório pela chave da RN-501 → senão
-    `llm.avaliar_contra_matriz` → `aceitar_nivel_na_matriz` por competência → guarda pela chave →
+  - Implementação: `use_cases/set_goal.py`: `validate_goal` → `derivar_tipo_transicao`
+    (quando 01.12 estiver pronta) → `build_goal` → busca no repositório pela chave da RN-501 →
+    senão `llm.avaliar_contra_matriz` → `accept_level_in_matrix` por competência → guarda pela chave →
     `compute_gaps` → evento `GOAL_CONFIRMED`. Porta `AccountRepository` só com
     `buscar_avaliacao` e `guardar_avaliacao`, e adaptador em memória.
   - Pronto quando: `uv run pytest tests/use_cases` passa.

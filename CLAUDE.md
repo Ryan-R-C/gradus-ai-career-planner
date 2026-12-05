@@ -87,6 +87,7 @@ gradus-ai-career-planner/
 │   │   │   ├── evidence.py         # RN-301 a RN-305
 │   │   │   ├── self_perception.py  # RN-308
 │   │   │   ├── matrix.py           # invariantes da matriz (RN-403, RN-404)
+│   │   │   ├── goal.py             # objetivo (RN-401, RN-410) e tipo de transição (RN-104)
 │   │   │   ├── gaps.py             # RN-502 a RN-506
 │   │   │   ├── interview.py        # RN-507 a RN-514
 │   │   │   ├── plan.py             # RN-601 a RN-612
