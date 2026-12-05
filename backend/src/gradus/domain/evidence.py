@@ -1,10 +1,12 @@
-"""Evidence: normalization, verification and location of the excerpt in the source (RN-302) and
-the short-excerpt cap (RN-303).
+"""Evidence: normalization, verification and location of the excerpt in the source (RN-302), the
+short-excerpt cap (RN-303), the conversation's example (RN-305) and the accepted level (RN-304,
+RN-301).
 
 Evidence is checked by code, never by the LLM. This module holds normalization (task 01.5),
 verification and location of the excerpt in the source (task 01.6), the short-excerpt cap
 (RN-303, task 01.7) and what makes evidence support a level, with the conversation's concrete
-example (RN-305 and RN-509 (partial), task 01.8); the accepted level comes in task 01.9.
+example (RN-305 and RN-509 (partial), task 01.8) and the accepted level, in stage 1 and against the
+matrix (RN-304 and RN-301, task 01.9).
 Standard library only.
 
 What depends on Q-01-2 (issue #2), with option 1 as the provisional reading, sits in three
@@ -13,8 +15,9 @@ places: `QUOTE_AND_DASH_UNIFICATION`, `SPACES` and the decision to keep invisibl
 
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Iterable, Mapping, Set
+from dataclasses import dataclass, field
 from enum import StrEnum
 from itertools import chain
 from types import MappingProxyType
@@ -22,11 +25,14 @@ from typing import Final
 
 from gradus.domain.models import (
     MAX_LEVEL,
+    MIN_LEVEL,
     ConcreteExample,
     Evidence,
     EvidenceOrigin,
+    Matrix,
     StructuredAnswer,
     context_supports_level,
+    generic_indicator_level,
 )
 
 QUOTE_AND_DASH_UNIFICATION: Final[Mapping[str, str]] = MappingProxyType(
@@ -298,6 +304,19 @@ def count_words(excerpt: str) -> int:
     return sum(1 for word in words if _has_letter_or_digit(word))
 
 
+def _require_min_words(min_evidence_words_for_level: int) -> None:
+    if (
+        isinstance(min_evidence_words_for_level, bool)
+        or not isinstance(min_evidence_words_for_level, int)
+        or min_evidence_words_for_level < 1
+    ):
+        msg = (
+            "RN-303: MIN_EVIDENCE_WORDS_FOR_LEVEL must be an integer of at least 1, "
+            f"not {min_evidence_words_for_level!r}"
+        )
+        raise ValueError(msg)
+
+
 def short_excerpt_cap(excerpts: Iterable[str], *, min_evidence_words_for_level: int) -> int:
     """RN-303: the level cap given by a competency's valid evidence.
 
@@ -307,12 +326,7 @@ def short_excerpt_cap(excerpts: Iterable[str], *, min_evidence_words_for_level: 
     parameter comes from the caller, read from `config.py`. With no evidence there is no cap to
     compute, because without valid evidence the level is 0; the call raises `ValueError`.
     """
-    if min_evidence_words_for_level < 1:
-        msg = (
-            "RN-303: MIN_EVIDENCE_WORDS_FOR_LEVEL must be at least 1, "
-            f"not {min_evidence_words_for_level}"
-        )
-        raise ValueError(msg)
+    _require_min_words(min_evidence_words_for_level)
     counts = [count_words(excerpt) for excerpt in excerpts]
     if not counts:
         msg = "RN-303: short-excerpt cap requested without any evidence"
@@ -326,9 +340,10 @@ def short_excerpt_cap(excerpts: Iterable[str], *, min_evidence_words_for_level: 
 
 
 class DiscardReason(StrEnum):
-    """Why a piece of evidence is discarded (RN-304 (partial): accepted level is task 01.9).
+    """RN-304: why the code discards something the LLM proposed, counted without text (RN-804).
 
-    Counted by reason, without the person's text (RN-804).
+    The first three discard a piece of evidence; INVALID_INDICATOR discards the proposed level
+    itself, when the cited indicator does not exist or belongs to another competency.
     """
 
     INVALID_EXCERPT = "INVALID_EXCERPT"
@@ -418,3 +433,174 @@ def answer_excerpt_in_message(answer: StructuredAnswer, message: str) -> tuple[i
         return None
     occurrences = locate_excerpt(message, answer.excerpt)
     return occurrences[0] if occurrences else None
+
+
+# ---------------------------------------------------------------- accepted level (01.9)
+
+
+@dataclass(frozen=True, kw_only=True)
+class AcceptedLevel:
+    """RN-304: the level the code accepts, the evidence that passed the check and the discards.
+
+    `valid_evidence` keeps the order received and is never empty with level 1 or above (RN-301).
+    It may hold evidence with level 0 (for instance, when the indicator does not exist): that
+    evidence passed the check but is not accepted. By Q-01-6 (A), "accepted" means level 1 or
+    above, so with level 0 the caller neither links the evidence to the competency nor turns it
+    into a RESUME_ADJUSTMENT item (RN-512); decide by `level`, never by `valid_evidence` alone.
+    `discards` has one count per `DiscardReason`, zero included, and no text (RN-804). Copy and
+    pickle work (`__reduce__`).
+    """
+
+    level: int
+    valid_evidence: tuple[Evidence, ...]
+    discards: Mapping[DiscardReason, int] = field(hash=False)
+
+    def __post_init__(self) -> None:
+        if isinstance(self.level, bool) or not isinstance(self.level, int):
+            raise ValueError(f"level must be an integer: {self.level!r}")
+        if not MIN_LEVEL <= self.level <= MAX_LEVEL:
+            raise ValueError(f"level must go from {MIN_LEVEL} to {MAX_LEVEL}: {self.level}")
+        valid = _evidence_tuple(self.valid_evidence)
+        if self.level > MIN_LEVEL and not valid:
+            raise ValueError(f"RN-301: level {self.level} without valid evidence")
+        if not isinstance(self.discards, Mapping):
+            raise ValueError(f"discards must be a mapping: {type(self.discards).__name__}")
+        counts = {reason: self.discards.get(reason, 0) for reason in DiscardReason}
+        if set(self.discards) - set(DiscardReason) or not all(
+            type(count) is int and count >= 0 for count in counts.values()
+        ):
+            raise ValueError("discards must be a count of at least 0 per DiscardReason")
+        object.__setattr__(self, "valid_evidence", valid)
+        object.__setattr__(self, "discards", MappingProxyType(counts))
+
+    def __reduce__(self) -> tuple[object, ...]:
+        return (_rebuild_accepted_level, (self.level, self.valid_evidence, dict(self.discards)))
+
+
+def _rebuild_accepted_level(
+    level: int, valid_evidence: tuple[Evidence, ...], discards: dict[DiscardReason, int]
+) -> AcceptedLevel:
+    return AcceptedLevel(level=level, valid_evidence=valid_evidence, discards=discards)
+
+
+def _evidence_tuple(evidence: Iterable[Evidence]) -> tuple[Evidence, ...]:
+    """The evidence as a tuple, refusing what is not an ordered collection of `Evidence` or
+    repeats an ID. A set is refused: its order would depend on the hash seed."""
+    if isinstance(evidence, str | Mapping | Set | Evidence) or not isinstance(evidence, Iterable):
+        raise ValueError(f"evidence must be a collection of Evidence: {type(evidence).__name__}")
+    items = tuple(evidence)
+    seen: set[str] = set()
+    for item in items:
+        if not isinstance(item, Evidence):
+            raise ValueError(f"evidence only accepts Evidence: {type(item).__name__}")
+        if item.id in seen:
+            raise ValueError(f"evidence repeats the ID {item.id!r}")
+        seen.add(item.id)
+    return items
+
+
+def _require_indicator_id(indicator_id: object) -> None:
+    if indicator_id is not None and not isinstance(indicator_id, str):
+        raise ValueError(f"indicator_id must be text or None: {type(indicator_id).__name__}")
+
+
+def _accept(
+    *,
+    proposed_level: int,
+    indicator_level: int | None,
+    evidence: Iterable[Evidence],
+    sources: Mapping[str, TextSource],
+    min_evidence_words_for_level: int,
+) -> AcceptedLevel:
+    """RN-304 and RN-301: the common core, once the indicator's level is known.
+
+    `indicator_level` None means a nonexistent indicator, or one from another competency: level
+    0, counted as INVALID_INDICATOR when a level was proposed. Each piece of evidence goes through
+    `reason_not_to_support` (RN-302, RN-305); the discarded ones are counted by reason. Without
+    valid evidence the level is 0 (RN-301). Otherwise, the level is the lowest of the proposed
+    level, the indicator's level and the RN-303 cap computed over the valid evidence.
+    """
+    if (
+        isinstance(proposed_level, bool)
+        or not isinstance(proposed_level, int)
+        or not MIN_LEVEL <= proposed_level <= MAX_LEVEL
+    ):
+        raise ValueError(
+            f"proposed_level must be an integer from {MIN_LEVEL} to {MAX_LEVEL}: {proposed_level!r}"
+        )
+    _require_min_words(min_evidence_words_for_level)
+    discards: Counter[DiscardReason] = Counter()
+    valid: list[Evidence] = []
+    for item in _evidence_tuple(evidence):
+        reason = reason_not_to_support(item, sources)
+        if reason is None:
+            valid.append(item)
+        else:
+            discards[reason] += 1
+    if indicator_level is None and proposed_level > MIN_LEVEL:
+        discards[DiscardReason.INVALID_INDICATOR] += 1
+    if indicator_level is None or not valid:
+        level = MIN_LEVEL
+    else:
+        cap = short_excerpt_cap(
+            [item.excerpt for item in valid],
+            min_evidence_words_for_level=min_evidence_words_for_level,
+        )
+        level = min(proposed_level, indicator_level, cap)
+    return AcceptedLevel(level=level, valid_evidence=tuple(valid), discards=dict(discards))
+
+
+def accept_generic_level(
+    *,
+    proposed_level: int,
+    indicator_id: str | None,
+    evidence: Iterable[Evidence],
+    sources: Mapping[str, TextSource],
+    min_evidence_words_for_level: int,
+) -> AcceptedLevel:
+    """RN-304 in stage 1: the indicator is `GEN_n`, worth n (section 2.1).
+
+    Any other ID, a matrix indicator included, is a nonexistent indicator and gives level 0.
+    The parameter comes from the caller, read from `config.py`.
+    """
+    _require_indicator_id(indicator_id)
+    indicator_level = None if indicator_id is None else generic_indicator_level(indicator_id)
+    return _accept(
+        proposed_level=proposed_level,
+        indicator_level=indicator_level,
+        evidence=evidence,
+        sources=sources,
+        min_evidence_words_for_level=min_evidence_words_for_level,
+    )
+
+
+def accept_level_in_matrix(
+    matrix: Matrix,
+    competency_id: str,
+    *,
+    proposed_level: int,
+    indicator_id: str | None,
+    evidence: Iterable[Evidence],
+    sources: Mapping[str, TextSource],
+    min_evidence_words_for_level: int,
+) -> AcceptedLevel:
+    """RN-304 against the target matrix: the indicator's level is where it appears in the matrix.
+
+    An indicator that is not in the matrix (`GEN_n` included) or that belongs to another
+    competency gives level 0. A competency outside the matrix is a programming error
+    (`ValueError`). The parameter comes from the caller, read from `config.py`.
+    """
+    if not isinstance(matrix, Matrix):
+        raise ValueError(f"matrix must be a Matrix: {type(matrix).__name__}")
+    if matrix.competency(competency_id) is None:
+        raise ValueError(f"{competency_id!r} is not a competency of matrix {matrix.id}")
+    _require_indicator_id(indicator_id)
+    located = None if indicator_id is None else matrix.locate_indicator(indicator_id)
+    indicator_level = located[1] if located is not None and located[0].id == competency_id else None
+    return _accept(
+        proposed_level=proposed_level,
+        indicator_level=indicator_level,
+        evidence=evidence,
+        sources=sources,
+        min_evidence_words_for_level=min_evidence_words_for_level,
+    )

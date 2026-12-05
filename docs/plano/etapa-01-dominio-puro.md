@@ -188,7 +188,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     primeira ocorrência, pela Q-01-1 (A); None conta como sem exemplo).
   - Pronto quando: `uv run pytest tests/domain/test_evidence.py -k "rn305 or rn509" -q` passa.
 
-- [ ] **01.9 Nível aceito, na etapa 1 e contra a matriz** · RN-304, RN-301, RN-303, RN-305 · Tamanho M · Depende de: 01.4, 01.6, 01.7, 01.8
+- [x] **01.9 Nível aceito, na etapa 1 e contra a matriz** · RN-304, RN-301, RN-303, RN-305 · Tamanho M · Depende de: 01.4, 01.6, 01.7, 01.8
   - Teste primeiro: `test_rn304_nivel_aceito_e_o_menor_dos_tres` (parametrizado: proposto,
     indicador e teto da RN-303 alternando como o menor); `test_rn304_indicador_inexistente_ou_none_da_0`;
     `test_rn304_indicador_de_outra_competencia_da_0`; `test_rn304_gen_n_citado_contra_matriz_e_inexistente`;
@@ -205,8 +205,9 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `NivelAceito(nivel, evidencias_validas, descartes)`; `descartes` conta por `DiscardReason`
     (TRECHO_INVALIDO, FONTE_DESCONHECIDA, EXEMPLO_INSUFICIENTE, INDICADOR_INVALIDO), sem texto.
     `min_palavras_evidencia_nivel` chega como argumento.
-  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -q` passa e a rastreabilidade
-    mostra RN-301 e RN-304 com teste e implementação.
+  - Pronto quando: `uv run pytest tests/domain/test_evidence.py tests/domain/test_accepted_level.py -q`
+    passa e a rastreabilidade mostra RN-301 e RN-304 com teste e implementação (os testes do
+    nível aceito ficaram em arquivo próprio).
 
 - [x] **01.10 Autopercepção** · RN-308 · Tamanho P · Depende de: 01.3
   - Teste primeiro: `test_rn308_evidenciado_maior_que_autodeclarado_e_subestimacao`;
@@ -426,8 +427,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     (`ANONYMIZER_MARKERS`); `_posicoes_validas` recusa início ou fim dentro de um
     marcador; `locate_excerpt` não devolve ocorrência que corte marcador. A contagem de
     palavras da 01.7 já descarta marcadores e pedaços deles.
-  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -k "rn302" -q` passa. A
-    resposta muda o texto da RN-302, a atualizar em `docs/regras-de-negocio.md` com pedido do autor.
+  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -k "rn302" -q` passa e
+    `test_pending_01_26_marker_only_excerpt_supports_no_level` (em `test_accepted_level.py`)
+    perde o `xfail` e passa. A resposta muda o texto da RN-302, a atualizar em
+    `docs/regras-de-negocio.md` com pedido do autor.
 
 - [ ] **01.27 Lista de itens curtos tem teto 1** · RN-303 · Tamanho P · Depende de: 01.2, 01.7 · (Q-01-3 respondida no #2: (a1), (b1) e (c2), com "item curto" de até 3 palavras) · (bloqueada pela entrada de `MAX_PALAVRAS_ITEM_LISTA` na seção 13 das RN)
   - Teste primeiro: `test_section13_config_max_palavras_item_lista_vale_3`;
@@ -439,8 +442,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     dividido por vírgula, ponto e vírgula, marcador (•, ·, -) ou numeração (`1)`, `1.`, `a)`) em
     2 itens ou mais, todos com até `MAX_PALAVRAS_ITEM_LISTA` palavras, tem teto 1, qualquer que
     seja o tamanho total; `short_excerpt_cap` recebe o parâmetro novo.
-  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -k "rn303" -q` passa. O
-    parâmetro novo entra na tabela da seção 13 com pedido do autor (regra de ouro 7).
+  - Pronto quando: `uv run pytest tests/domain/test_evidence.py -k "rn303" -q` passa e
+    `test_pending_01_27_list_of_short_items_has_cap_1` (em `test_accepted_level.py`) perde o
+    `xfail` e passa. O parâmetro novo entra na tabela da seção 13 com pedido do autor (regra de
+    ouro 7).
 
 ## Decisões técnicas
 
@@ -473,6 +478,27 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   tarefas: a 01.16 recebe a matriz e confere `matriz_id` e `matriz_versao` do mapa antes de
   reordenar; e um recálculo do mapa com avaliações novas (RN-514, check-in) precisa preservar as
   lacunas INFORMACAO, que `compute_gaps` sozinho não recria.
+- **Nível aceito (01.9).** `accept_generic_level` e `accept_level_in_matrix` (em
+  `evidence.py`, testes em `tests/domain/test_accepted_level.py`) devolvem
+  `AcceptedLevel(level, valid_evidence, discards)`. Escolhas sem RN, neutras para a regra de
+  ouro 1 ou mais estritas, nenhuma em conflito com as respostas de #2 e #3:
+  - indicador inexistente, `None` ou de outra competência conta uma vez como
+    `INVALID_INDICATOR`, mas só quando o LLM propôs nível 1 ou mais (com proposta 0 não há
+    nível a justificar);
+  - as evidências válidas voltam mesmo com nível 0 (por exemplo, indicador inexistente), na
+    ordem recebida (por isso `set` é recusado). Pela Q-01-6 (A), "aceita" quer dizer nível ≥ 1:
+    com nível 0, quem chama não liga a evidência à competência nem gera AJUSTE_CURRICULO
+    (RN-512). A decisão é por `level`, nunca só por `valid_evidence`;
+  - ID de evidência repetido é erro (`ValueError`), como avaliação repetida na 01.13. O LLM
+    citar o mesmo trecho duas vezes é previsível (Q-01-1 (A) localiza a primeira ocorrência):
+    o caso de uso da etapa 5 deduplica evidências idênticas (mesma `source_id`, `start` e
+    `end`) antes da chamada, e só ID repetido com conteúdo diferente chega aqui, como schema
+    inválido;
+  - `discards` traz as quatro razões, com zero quando não houve descarte, e nenhum texto.
+    Proposta ≥ 1 com indicador válido e nenhuma evidência válida dá nível 0 sem descarte
+    próprio; se isso deve ser contado está no #45 (não bloqueia: o nível não muda);
+  - a evidência volta como chegou; trocar o trecho pelo pedaço literal da fonte
+    (`literal_excerpt`) é de quem cria a evidência, na etapa 5.
 - **Integridade da matriz (01.4).** Além dos IDs únicos, a `Matrix` recusa: chave de
   `Rung.expected_level` que não é competência da matriz (a completude de cada degrau é da
   RN-403, etapa 2); indicador com ID `GEN_1` a `GEN_4`, reservados pela seção 2.1; e `ordem` de
@@ -528,6 +554,12 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   estratégias com tamanho limitado; falha encontrada vira exemplo fixo (`@example`).
 - **Entidades mudarem nas etapas seguintes.** Só entram as entidades usadas aqui, e a alocação não
   depende de `PlanItem`.
+- **Nível aceito herda as lacunas de 01.26 e 01.27.** Até essas tarefas, um trecho só de
+  marcadores (`[NOME] [EMAIL]`) sustenta nível 1, e uma lista de itens curtos com seis palavras
+  ou mais (`Python, Django, SQL, Docker, AWS, Linux`) não tem teto. A 01.26 entra antes de
+  qualquer caso de uso da etapa 5 chamar `accept_*`; os dois casos estão em
+  `test_accepted_level.py` como `xfail(strict=True)` e falham assim que a tarefa entrar, para
+  perderem a marca.
 - **PRs desta etapa disparam o workflow de avaliação** (mudam `domain/**`); ele só passa a rodar
   quando `evaluation/run.py` existir (tarefa 04.16), sem chave de LLM até a etapa 5.
 
