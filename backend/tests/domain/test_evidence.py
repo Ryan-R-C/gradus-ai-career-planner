@@ -746,10 +746,10 @@ def test_rn303_the_best_evidence_counts_not_the_sum_provisional() -> None:
     assert short_excerpt_cap(excerpts, min_evidence_words_for_level=MIN_WORDS) == 1
 
 
-@pytest.mark.parametrize("minimum", [0, -1])
-def test_rn303_minimum_words_below_1_is_an_error(minimum: int) -> None:
+@pytest.mark.parametrize("minimum", [0, -1, True, 6.0, "6"])
+def test_rn303_minimum_words_below_1_is_an_error(minimum: object) -> None:
     with pytest.raises(ValueError, match="RN-303"):
-        short_excerpt_cap(["[NOME]"], min_evidence_words_for_level=minimum)
+        short_excerpt_cap(["[NOME]"], min_evidence_words_for_level=minimum)  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------- RN-305 and RN-509 (01.8)
