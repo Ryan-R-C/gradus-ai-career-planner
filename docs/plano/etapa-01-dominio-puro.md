@@ -38,7 +38,7 @@ seguintes chamam estas funções.
 | RN-505 | Ordem das lacunas | sim |
 | RN-506 | Pontos fortes (como conjunto) | sim; ordem de exibição em Q-01-10 (etapa 7) |
 | RN-507 | Escolha da próxima lacuna a perguntar | parcial (redação da pergunta pelo LLM na etapa 6) |
-| RN-508 | Fim da entrevista por teto, por pedido e "sem lacunas" | condição (a) depois de Q-01-7 |
+| RN-508 | Fim da entrevista por teto, por pedido e "sem lacunas" | condição (a) na 01.18 (Q-01-7 respondida: (B) e (B1)) |
 | RN-509 | Trecho inválido conta como sem exemplo; resposta sem schema válido entra como vaga | parcial (nova tentativa de schema na etapa 6) |
 | RN-510 | Classificação, passos 1 a 6, e atualização da lacuna | atualização do passo 2 depois de Q-01-5 |
 | RN-511 | Limite de aprofundamentos e contagem em `perguntas_feitas` | sim |
@@ -262,15 +262,15 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `degrau_id`, para excluir as lacunas INFORMACAO pela Q-01-5 (A); ver "Decisões técnicas").
   - Pronto quando: `uv run pytest tests/domain/test_gaps.py -q` passa.
 
-- [ ] **01.14 Próxima pergunta e fim da entrevista por teto, pedido ou falta de lacunas** · RN-507, RN-508, RN-511 · Tamanho P · Depende de: 01.2, 01.13
+- [x] **01.14 Próxima pergunta e fim da entrevista por teto, pedido ou falta de lacunas** · RN-507, RN-508, RN-511 · Tamanho P · Depende de: 01.2, 01.13
   - Teste primeiro: `test_rn507_escolhe_a_primeira_nao_classificada_na_ordem`;
     `test_rn507_sem_nao_classificada_nao_ha_proxima`;
     `test_rn507_lacuna_em_aprofundamento_continua_sendo_a_proxima`;
     `test_rn508_b_termina_quando_perguntas_feitas_chega_ao_teto` (teto − 1 continua; teto termina);
     `test_rn508_c_termina_quando_a_pessoa_pede`; `test_rn508_sem_lacunas_a_etapa_3_e_pulada`.
-  - Implementação: `domain/interview.py` com `proxima_lacuna(mapa) -> Gap | None` e
-    `motivo_fim_entrevista(mapa, *, perguntas_feitas, pediu_encerrar, teto_perguntas) ->
-    MotivoFim | None` (SEM_LACUNAS, TETO, PEDIDO_DA_PESSOA). A condição (a) entra em 01.18.
+  - Implementação: `domain/interview.py` com `next_gap(gap_map) -> Gap | None` e
+    `interview_end_reason(gap_map, *, questions_asked, wants_to_stop, max_questions) ->
+    InterviewEndReason | None` (NO_GAPS, QUESTION_LIMIT, PERSON_REQUEST). A condição (a) entra em 01.18.
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -k "rn507 or rn508" -q` passa.
 
 - [ ] **01.15 Classificação da resposta** · RN-510 (passos 1 a 6), RN-509, RN-511, RN-512, RN-304, RN-305 · Tamanho M · Depende de: 01.9, 01.13
@@ -322,12 +322,23 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -q` passa.
 
 - [ ] **01.18 Fim da entrevista pela condição (a)** · RN-508, RN-510 (passo 6), RN-511 · Tamanho P · Depende de: 01.14 · (Q-01-7 respondida no #2: (a) opção (B); (b) opção (B1))
-  - Teste primeiro: `test_rn508_a_termina_sem_lacuna_alta_nao_classificada`;
-    `test_rn508_a_so_lacunas_media_e_baixa` e `test_rn511_teto_atingido_com_aprofundamento_pendente`,
-    com o comportamento que a resposta de Q-01-7 definir.
-  - Implementação: `motivo_fim_entrevista` ganha SEM_ALTA_NAO_CLASSIFICADA (ou o que a resposta
-    definir) e o tratamento da lacuna que esperava aprofundamento quando a entrevista acaba.
-  - Pronto quando: `uv run pytest tests/domain/test_interview.py -k rn508 -q` passa.
+  - Teste primeiro: `test_rn508_a_ends_when_no_gap_is_unclassified` (todas as lacunas
+    classificadas, abaixo do teto, termina; mapa vazio continua NO_GAPS);
+    `test_rn508_a_goes_on_to_medium_and_low_after_high` (ALTA todas classificadas e uma MEDIA
+    NAO_CLASSIFICADA: não termina, e `next_gap` devolve a MEDIA);
+    `test_rn511_limit_reached_with_follow_up_pending_stays_unclassified` (B1); rever
+    `test_rn508_b_limit_ends_even_with_every_gap_classified` com a ordem dos motivos.
+  - Implementação: `interview_end_reason` ganha o motivo da condição (a) com a resposta (B):
+    termina quando não resta lacuna NAO_CLASSIFICADA, de qualquer prioridade; e, pela (B1), a
+    lacuna que esperava aprofundamento quando a entrevista acaba fica NAO_CLASSIFICADA.
+  - Ordem dos motivos: NO_GAPS, depois a condição (a), depois (b) e (c). Um mapa vazio também
+    satisfaz "nenhuma NAO_CLASSIFICADA", e (a) e (b) podem valer juntas quando a última pergunta
+    classifica a última lacuna no teto.
+  - Pronto quando: `uv run pytest tests/domain/test_interview.py -k rn508 -q` passa e
+    `test_pending_01_18_interview_ends_when_no_gap_is_left_to_ask` perde o `xfail` e passa. A
+    resposta (B) muda o texto da RN-508 (a) ("nenhuma lacuna ALTA está NAO_CLASSIFICADA" passa a
+    "nenhuma lacuna está NAO_CLASSIFICADA"), a atualizar em `docs/regras-de-negocio.md` e em
+    `docs/business-rules.md` com pedido do autor.
 
 - [ ] **01.19 Alocação: pesos e horas proporcionais** · RN-610 (passos 1, 2 e 5) · Tamanho M · Depende de: 01.2, 01.13
   - Teste primeiro: `test_rn610_1_so_prova_e_estudo_recebem_horas`;
@@ -478,6 +489,16 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   tarefas: a 01.16 recebe a matriz e confere `matriz_id` e `matriz_versao` do mapa antes de
   reordenar; e um recálculo do mapa com avaliações novas (RN-514, check-in) precisa preservar as
   lacunas INFORMACAO, que `compute_gaps` sozinho não recria.
+- **Próxima pergunta e fim da entrevista (01.14).** `next_gap` segue a ordem do mapa (RN-505,
+  garantida por `compute_gaps` e `sort_gaps`); lacuna em aprofundamento continua
+  NAO_CLASSIFICADA e por isso continua sendo a próxima; lacuna PENDENTE não volta. Escolhas sem
+  RN:
+  - quando mais de uma condição vale ao mesmo tempo, o motivo segue uma ordem do plano, sem
+    RN (a RN-508 lista "sem lacunas" por último): sem lacunas primeiro, porque nada foi
+    perguntado, depois a condição (a) (01.18), depois o teto (b) e o pedido da pessoa (c);
+  - `questions_asked` acima do teto também termina pelo teto;
+  - até a 01.18, um mapa com lacunas, todas classificadas, e abaixo do teto não tem próxima
+    pergunta nem motivo de fim; o caso está em `test_interview.py` como `xfail(strict=True)`.
 - **Nível aceito (01.9).** `accept_generic_level` e `accept_level_in_matrix` (em
   `evidence.py`, testes em `tests/domain/test_accepted_level.py`) devolvem
   `AcceptedLevel(level, valid_evidence, discards)`. Escolhas sem RN, neutras para a regra de

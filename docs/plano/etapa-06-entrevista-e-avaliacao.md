@@ -35,7 +35,7 @@ de 0 (RN-905).
 
 ## Depende de
 
-- Etapa 1: `proxima_lacuna` e `motivo_fim_entrevista` (01.14), `classificar_resposta` e
+- Etapa 1: `next_gap` e `interview_end_reason` (01.14), `classificar_resposta` e
   `Classificacao` (01.15), `aplicar_classificacao` (01.16; INFORMACAO em 01.17, bloqueada pela
   Q-01-5), condição (a) do fim (01.18, Q-01-7), `Session`, `Event` e `transition` (01.22),
   propriedades de determinismo (01.24), `Parameters` com `TETO_PERGUNTAS` e
