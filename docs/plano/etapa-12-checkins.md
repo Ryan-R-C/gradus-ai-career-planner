@@ -116,7 +116,8 @@ Cada tarefa vira um branch `etapa-12/<slug>` e um PR. Ordem de execução de cim
     as respostas); `test_rn705_so_pergunta_lacunas_pendente_ou_nao_classificada`;
     `test_rn705_aprofundamento_conta_no_teto`; `test_rn705_pessoa_pode_pular_ou_encerrar`.
   - Implementação: reaproveitar `domain/interview.py` com teto e conjunto de lacunas elegíveis como
-    parâmetros.
+    parâmetros. `next_gap` (01.14) olha só NAO_CLASSIFICADA, como na etapa 3; no check-in, as
+    PENDENTE também são elegíveis.
   - Bloqueio: Q-12-5 (ordem entre PENDENTE e NAO_CLASSIFICADA e aprofundamentos já usados).
   - Pronto quando: os testes passam.
 

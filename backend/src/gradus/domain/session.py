@@ -96,8 +96,8 @@ def transition(session: Session, event: Event, *, has_gaps: bool | None = None) 
     - RN-309: RESUME + PROFILE_CONFIRMED → GOAL.
     - RN-508: GOAL + GOAL_CONFIRMED → GAPS, or PLAN when there are no gaps (stage 3 is
       skipped). `has_gaps` says whether the list of gaps computed against the target rung is not
-      empty, the literal reading of "no gaps"; it is not "there is a HIGH gap to ask about",
-      which depends on Q-01-7. It is required for this event and forbidden for the others.
+      empty, the literal reading of "no gaps"; it is not "there is a HIGH gap to ask about"
+      (condition (a), task 01.18). It is required for this event and forbidden for the others.
     - RN-511: GAPS + QUESTION_ASKED → GAPS, with one more question (follow-up included).
       Whether the interview is over is decided elsewhere, by the RN-508 conditions.
     - RN-508: GAPS + INTERVIEW_ENDED → PLAN.
