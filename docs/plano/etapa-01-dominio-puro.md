@@ -329,7 +329,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     definir) e o tratamento da lacuna que esperava aprofundamento quando a entrevista acaba.
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -k rn508 -q` passa.
 
-- [ ] **01.19 Alocação: pesos e horas proporcionais** · RN-610 (passos 1, 2 e 5) · Tamanho M · Depende de: 01.2, 01.13
+- [x] **01.19 Alocação: pesos e horas proporcionais** · RN-610 (passos 1, 2 e 5) · Tamanho M · Depende de: 01.2, 01.13
   - Teste primeiro: `test_rn610_1_so_prova_e_estudo_recebem_horas`;
     `test_rn610_1_peso_da_lacuna_e_peso_importancia_vezes_distancia`;
     `test_rn610_1_itens_da_mesma_lacuna_dividem_o_peso_em_partes_iguais`;
@@ -338,9 +338,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn610_5_propriedade_soma_das_horas_nunca_passa_do_total` (Hypothesis: 0 a 30 itens, as
     três importâncias, distâncias de 1 a 4, várias lacunas com vários itens, horas por semana de
     1 a MAX_HORAS_SEMANA, horizonte de 1 a HORIZONTE_SEMANAS).
-  - Implementação: `domain/allocation.py` com `ItemAlocavel(id, tipo, competencia_id, importancia,
-    distancia, posicao_lacuna, posicao_no_grupo)` e `distribuir_horas(itens, *, horas_semana,
-    horizonte_semanas, peso_importancia) -> Mapping[str, Fraction]`, em aritmética exata.
+  - Implementação: `domain/allocation.py` com `AllocatableItem(id, kind, competency_id,
+    importance, distance, gap_order, position_in_group)` e `distribute_hours(items, *,
+    weekly_hours, horizon_weeks, importance_weight) -> Mapping[str, Fraction]`, em aritmética
+    exata.
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa.
 
 - [ ] **01.20 Alocação: saída de itens abaixo do mínimo** · RN-610 (passos 3 e 5), RN-611 · Tamanho P · Depende de: 01.19 · (Q-01-8 respondida no #2: opção (B))
@@ -351,6 +352,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn611_itens_que_saem_sao_devolvidos_para_a_visao_geral`.
   - Implementação: em `allocation.py`, `alocar_horas(itens, *, horas_semana, horizonte_semanas,
     peso_importancia, min_horas_item) -> ResultadoAlocacao(horas_por_item, saem_para_visao_geral)`.
+    Só os itens de `RECEIVES_HOURS` (PROVA e ESTUDO) entram no passo 3: uma lacuna só com
+    AJUSTE_CURRICULO (INFORMACAO, distância 0) pode ser a última pela RN-505, e tirá-la não muda
+    o cálculo, então o laço não andaria. Se a lacuna que sai pela Q-01-8 (B) leva junto os seus
+    ajustes (pela RN-604 eles ficam na semana 1), abrir `duvida-rn` ao começar a tarefa.
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa.
 
 - [ ] **01.21 Alocação: agendamento semanal** · RN-610 (passos 4 e 5), RN-603 · Tamanho M · Depende de: 01.11, 01.20 · (Q-01-9 respondida no #2: opção (B))
@@ -361,9 +366,12 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     X × (B − A + 1) ≤ `horas_semana` × `horizonte_semanas`, com X já no valor que o plano vai
     mostrar); `test_rn610_4_propriedade_carga_de_cada_semana_nunca_passa_de_horas_semana`.
   - Implementação: em `allocation.py`, `agendar(...) -> tuple[Agendamento(item_id, horas_semana,
-    semana_inicio, semana_fim), ...]`, pela regra que a resposta de Q-01-9 definir.
-  - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa e a rastreabilidade
-    mostra RN-610 com teste e implementação.
+    semana_inicio, semana_fim), ...]`, pela regra que a resposta de Q-01-9 definir. Só os
+    itens de `RECEIVES_HOURS` contam em `MAX_ITENS_SIMULTANEOS`; os AJUSTE_CURRICULO ficam na
+    semana 1 sem horas (RN-604).
+  - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa, a rastreabilidade
+    mostra RN-610 com teste e implementação e as docstrings de `allocation.py` perdem a marca
+    `(partial)`.
 
 - [x] **01.22 Máquina de estados: fluxo das etapas 1 a 4** · Seção 4 (Sessao), RN-309, RN-508, RN-511, RN-514 · Tamanho M · Depende de: 01.1
   - Teste primeiro: `test_rn309_perfil_confirmado_leva_de_curriculo_a_objetivo`;
@@ -499,6 +507,21 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     próprio; se isso deve ser contado está no #45 (não bloqueia: o nível não muda);
   - a evidência volta como chegou; trocar o trecho pelo pedaço literal da fonte
     (`literal_excerpt`) é de quem cria a evidência, na etapa 5.
+- **Alocação: pesos e horas (01.19).** `distribute_hours` devolve as horas por ID, só dos itens
+  PROVA e ESTUDO, na ordem recebida, num mapa imutável. Decisões:
+  - item AJUSTE_CURRICULO entra na lista, mas não recebe horas (RN-604) nem conta na divisão do
+    peso da lacuna: pelo passo 2, cada item recebe horas proporcionais ao seu peso, então uma
+    fatia do peso daria horas ao ajuste;
+  - distância de 0 a 4 para AJUSTE_CURRICULO, porque a lacuna INFORMACAO continua lacuna com
+    distância 0 (RN-503 e Q-01-5 (A)); de 1 a 4 para PROVA e ESTUDO, cujo peso precisa ser
+    positivo. Ajuste de competência que não é lacuna não entra na alocação: não tem `Gap.order`
+    e não recebe horas;
+  - itens da mesma lacuna (mesmo `competency_id`) precisam trazer a mesma importância,
+    distância e `gap_order` (`Gap.order`); duas lacunas não dividem `gap_order`, e
+    `position_in_group` não se repete numa lacuna. Essas posições ordenam os passos 3 e 4, e
+    qualquer divergência é `ValueError`. Posições esparsas são aceitas (itens FEITO e
+    DESCARTADO filtrados antes, RN-612);
+  - a docstring cita `RN-610 (partial)`, pela decisão do #38, até a 01.21 completar a regra.
 - **Integridade da matriz (01.4).** Além dos IDs únicos, a `Matrix` recusa: chave de
   `Rung.expected_level` que não é competência da matriz (a completude de cada degrau é da
   RN-403, etapa 2); indicador com ID `GEN_1` a `GEN_4`, reservados pela seção 2.1; e `ordem` de
