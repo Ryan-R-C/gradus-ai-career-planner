@@ -8,7 +8,7 @@
 Ao fim da etapa existem: a validação das matrizes (invariantes no domínio, schema YAML no
 adaptador e o comando `python -m gradus.adapters.matrices`, que o CI já chama), as cópias
 locais da ESCO (pt e en) e da CBO, geradas por `backend/scripts/download_references.py` com data de
-coleta, e a primeira matriz curada, `dados/matrizes/TEC_DEV.yaml`, em pt e en, com fonte para
+coleta, e a primeira matriz curada, `dados/matrizes/TEC_DEV/1.0.yaml`, em pt e en, com fonte para
 cada item e revisada pelo autor antes do merge.
 
 ## Regras cobertas
@@ -36,15 +36,16 @@ cada item e revisada pelo autor antes do merge.
 
 - `backend/src/gradus/domain/matrix.py`: `validate_matrix` e `MatrixError`.
 - `backend/src/gradus/config.py`: `MIN_COMPETENCIAS_MATRIZ`, `MAX_COMPETENCIAS_MATRIZ`.
-- `backend/src/gradus/ports/repositorio_matrizes.py` e `backend/src/gradus/ports/references.py`.
-- `backend/src/gradus/adapters/matrices/`: `schema.py`, `leitor.py`, `repositorio_yaml.py`,
+- `backend/src/gradus/ports/matrix_repository.py` e `backend/src/gradus/ports/references.py`.
+- `backend/src/gradus/adapters/matrices/`: `schema.py`, `reader.py`, `yaml_repository.py`,
   `__main__.py`.
 - `backend/src/gradus/adapters/references/local.py`.
 - `backend/scripts/download_references.py`.
 - `docs/adr/NNNN-referencias-esco-e-cbo.md` (próximo número livre; ver Riscos sobre a numeração).
 - `dados/referencias/` (gerado pelo script) e `dados/referencias/metadata.json`.
 - `dados/matrizes/curadoria/TEC_DEV.yaml` (material de curadoria com fonte por item) e
-  `dados/matrizes/TEC_DEV.yaml`; `dados/README.md` passa a citar `matrizes/curadoria/`.
+  `dados/matrizes/TEC_DEV/1.0.yaml` (um arquivo por versão, Q-02-3 (A)); `dados/README.md` cita
+  `matrizes/curadoria/` e o layout por versão.
 - `backend/tests/domain/test_matrix.py`, `backend/tests/adapters/matrices/`,
   `backend/tests/adapters/references/`, `backend/tests/scripts/`, `backend/tests/dados/`.
 - Dependências novas: `pydantic` e `pyyaml` (execução), `types-PyYAML` (dev).
@@ -86,7 +87,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `python3 ../scripts/rn_traceability.py --code` mostra RN-403 e RN-404 com teste e
     implementação.
 
-- [ ] **02.2 Schema YAML, leitor e porta `MatrixRepository`** · RN-404, RN-403, seção 4 · Tamanho M · Depende de: 02.1
+- [x] **02.2 Schema YAML, leitor e porta `MatrixRepository`** · RN-404, RN-403, seção 4 · Tamanho M · Depende de: 02.1
   - Teste primeiro: `test_rn404_yaml_valido_vira_matriz_do_dominio` (fixture sintética em
     `tests/adapters/matrices/fixtures/`); `test_rn404_campo_obrigatorio_ausente_e_erro_de_schema`;
     `test_rn404_campo_desconhecido_e_erro_de_schema`; `test_rn404_tag_yaml_de_objeto_python_e_recusada`;
@@ -100,11 +101,12 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   - Implementação: `uv add pydantic pyyaml` e `uv add --dev types-PyYAML`. Esta é a biblioteca de
     YAML que a etapa 4 reaproveita para `dados/dominios_prova.yaml`. `adapters/matrices/schema.py`
     com modelos Pydantic que espelham a seção 4, com `extra="forbid"`;
-    `adapters/matrices/leitor.py` (`yaml.safe_load` → schema → entidades do domínio →
-    `validate_matrix`); `ports/repositorio_matrizes.py` (`Protocol` com `obter(matriz_id)` e
-    `listar()`); `adapters/matrices/repositorio_yaml.py`, que lê só os arquivos
-    `dados/matrizes/*.yaml` do primeiro nível. Se houver log, só ID da matriz e código do erro
-    (RN-804).
+    `adapters/matrices/reader.py` (`read_matrix_file`: YAML seguro → schema → entidades do
+    domínio → `validate_matrix`); `ports/matrix_repository.py` (`Protocol` com
+    `get(matrix_id, version)`, `latest(matrix_id)` e `list_matrices()`, pela Q-02-3 (A));
+    `adapters/matrices/yaml_repository.py` (`YamlMatrixRepository`), que lê
+    `dados/matrizes/<ID>/<versão>.yaml`, menos `curadoria/`. Se houver log, só a pasta, o
+    arquivo e o código do erro (RN-804).
   - Pronto quando: `uv sync --locked` funciona com o `uv.lock` atualizado e
     `uv run pytest tests/adapters/matrices -q` passa.
 
@@ -160,8 +162,10 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `test_rn404_comando_lista_erros_por_arquivo_e_campo`;
     `test_rn404_comando_confere_codigos_nas_copias_locais`;
     `test_rn404_toda_matriz_de_dados_matrizes_e_valida` (parametrizado pelos arquivos de
-    `dados/matrizes/*.yaml`; as etapas 10 e 11 contam com ele).
-  - Implementação: `adapters/matrices/__main__.py`: valida todos os `dados/matrizes/*.yaml`
+    `dados/matrizes/<ID>/<versão>.yaml`; as etapas 10 e 11 contam com ele).
+  - Implementação: `adapters/matrices/__main__.py`, sobre `read_matrix_file` e os erros
+    `MatrixFileError` da 02.2: valida todos os `dados/matrizes/<ID>/<versão>.yaml` (pode usar
+    `YamlMatrixRepository.errors`)
     com o adaptador `References` local e os parâmetros de `config.py`; imprime quantas matrizes
     validou e os erros por arquivo; sai com código diferente de 0 se alguma CURADA for inválida.
     O caminho de `dados/` vem de um argumento, com padrão que funciona rodando de `backend/`, como
@@ -221,7 +225,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `test_rn403_tec_dev_passa_na_validacao_com_as_copias_locais`;
     `test_rn403_todo_item_da_tec_dev_tem_fonte_e_nenhum_pendente` (conforme a resposta de Q-02-4);
     `test_rn404_codigos_da_tec_dev_existem_nas_copias_locais`; `test_rn410_tec_dev_tem_versao`.
-  - Implementação: `dados/matrizes/TEC_DEV.yaml`, montado só com o conteúdo aprovado em 02.8 a
+  - Implementação: `dados/matrizes/TEC_DEV/1.0.yaml`, montado só com o conteúdo aprovado em 02.8 a
     02.10; códigos ESCO e CBO (`referencias` e `referencia_esco`) procurados nos arquivos de
     `dados/referencias/`, nunca de memória; bloco `curadoria` preenchido como a resposta de Q-02-5
     definir; `versao: "1.0"`. O arquivo de curadoria fica, sai ou muda de lugar conforme Q-02-4.
@@ -252,10 +256,17 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
 - **IDs únicos em toda a matriz** (competência, indicador, degrau, requisito, tipo de prova): a
   RN-304 pressupõe que cada indicador pertence a uma só competência e a um só nível. O construtor
   da `Matrix` (01.4) já recusa duplicados; o schema de 02.2 detecta antes e devolve erro legível.
-- **Arquivo e versão.** Uma matriz por arquivo `dados/matrizes/<ID>.yaml`, com `id` igual ao nome
-  do arquivo (RN-403 e CLAUDE.md). Campos com os nomes da seção 4; indicadores com chaves 1 a 4.
-  `versao` no formato `MAIOR.MENOR` (ex.: "1.0"), e toda mudança de conteúdo sobe a versão no
-  mesmo PR. A etapa 10 segue o mesmo padrão.
+- **Arquivo e versão.** Um arquivo por versão, nunca apagado: `dados/matrizes/<ID>/<versão>.yaml`
+  (Q-02-3 (A)), com `id` igual ao nome da pasta e `version` igual ao nome do arquivo (RN-403 e
+  CLAUDE.md). Uma versão nova é um arquivo novo; a anterior continua servindo os planos que a
+  registraram (RN-410). Chaves com os nomes do código, pelo glossário
+  (`competencies`, `rungs`, `expected_level`), decisão registrada no #42 para os caminhos dos
+  erros baterem com o arquivo; valores de enum também como no código (`CURATED`,
+  `ESSENTIAL`); indicadores com chaves 1 a 4.
+  `versao` no formato `MAIOR.MENOR` (ex.: "1.0"), com dígitos ASCII e sem zero à esquerda (uma
+  grafia por número, para "1.0" e "1.00" nunca virarem duas versões iguais), conferido pelo
+  schema porque é também o nome do arquivo; toda mudança de conteúdo vira um arquivo de versão
+  nova no mesmo PR. A etapa 10 segue o mesmo padrão.
 - **Material de curadoria.** Enquanto a matriz não está completa, ela não valida (a RN-403 exige
   todas as competências com indicadores nos quatro níveis) e não pode entrar em `dados/matrizes/`
   sem deixar o CI vermelho. Por isso as propostas de 02.8 a 02.10 ficam em
@@ -269,9 +280,40 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   mas o CLAUDE.md já pressupõe YAML; o PR de 02.2 registra a escolha. Conferidas no PyPI em
   01/12/2026: PyYAML 6.0.x (MIT), pydantic 2.x (MIT), types-PyYAML (Apache-2.0).
 - **Comando sem matrizes sai com 0**, para o passo do CI poder existir antes da TEC_DEV.
+- **Leitor e repositório (02.2).**
+  - Tipos estritos no schema: `version: 1.0` (número) é recusado, para "1.10" nunca virar 1.1;
+    a versão vai entre aspas no YAML. Data também estrita: texto e data com hora são recusados.
+  - Opcionais no YAML: `esco_reference` (None) e `added_by_person` (falso) da competência. As
+    demais chaves são obrigatórias; `curation` é obrigatória e pode ser nula.
+  - Chave repetida no mesmo mapa é erro (`duplicate_key`, com a linha): o PyYAML guardaria só a
+    última sem avisar.
+  - Listas e mapas precisam ser sequência e mapa do YAML (um `!!set` mudaria de ordem a cada
+    execução) e valores de enum precisam ser texto.
+  - A chave de mesclagem `<<` também é recusada (`merge_key`), pelo mesmo motivo da chave
+    repetida; e qualquer falha dos construtores do YAML (data impossível, `!!int abc`,
+    aninhamento profundo) vira `invalid_yaml`, nunca exceção.
+  - Os erros de schema saem numa passada só: `id` diferente da pasta, `version` diferente do
+    arquivo, os de campo (Pydantic) e os que cruzam campos (ID repetido, degrau com competência
+    desconhecida, ordem repetida, `added_by_person` em CURADA), calculados sobre o mapa cru. Os
+    de conteúdo exigem a matriz montada, então saem numa segunda passada, quando o schema
+    passa. A tarefa pedia "schema e conteúdo de uma vez"; as duas passadas são a leitura
+    possível, já que o conteúdo precisa da entidade.
+  - Cada erro é `MatrixFileError(file, path, code, layer, line)`, sem valor de campo copiado
+    do arquivo (RN-804). O caminho usa as chaves e os IDs dos itens (com a posição entre
+    colchetes quando o ID se repete); parte que não tem cara de chave ou ID vira `<key>`.
+  - O repositório lê tudo na construção, guarda todas as versões válidas e recusa matriz
+    RASCUNHO na pasta (`not_curated`, RN-407) e `.yaml` solto na raiz (`misplaced_file`).
+    Pastas e arquivos ocultos, links simbólicos e outras extensões são ignorados. Versão nova
+    inválida não esconde as anteriores. Pasta inexistente é erro de configuração
+    (`NotADirectoryError`, sem caminho absoluto na mensagem). Cópia local ausente
+    (`MissingLocalCopy`) não é erro da matriz e sobe.
 
 ## Riscos
 
+- **Versão antiga que deixa de validar.** Com um arquivo por versão (Q-02-3 (A)), uma regra de
+  conteúdo nova pode reprovar uma versão antiga que planos ainda registram, e o repositório
+  deixaria de servi-la. Mitigação: o comando da 02.6 roda sobre todas as versões no CI, então
+  a regra nova aparece no próprio PR que a cria, e quem decide é o autor.
 - **A ESCO pede e-mail e aceite antes do download.** Na página de download do portal oficial
   (esco.ec.europa.eu, conferida em 01/12/2026), o pacote completo chega por um link enviado ao
   e-mail informado, depois de aceitar uma declaração de privacidade; a página também oferece a
@@ -336,8 +378,8 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   um arquivo próprio (ex.: `dados/matrizes/TEC_DEV/1.0.yaml`), nunca apagado; (B) um arquivo por
   cargo, e avaliações e planos guardam no banco uma cópia do que mostram (etapa 8); (C) um arquivo
   por cargo, e versões antigas são lidas do histórico do git (indisponível na demo publicada).
-  Tarefas bloqueadas: nenhuma desta etapa (02.2 lê `dados/matrizes/<ID>.yaml`, como diz a RN-403;
-  com (A) muda só o caminho). A resposta afeta as etapas 7, 8 e 12.
+  Tarefas bloqueadas: nenhuma desta etapa. A 02.2 já lê `dados/matrizes/<ID>/<versão>.yaml`, e a
+  porta serve qualquer versão. A resposta afeta as etapas 7, 8 e 12.
 
 - **Q-02-4** (respondida no #3: opção (B)) (RN-403, CLAUDE.md "Convenções"; mesma pergunta que Q-10-1): onde fica a fonte de
   cada item da matriz curada (competência, indicador, nível esperado, degrau, tipo de prova)? O

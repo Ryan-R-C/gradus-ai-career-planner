@@ -204,7 +204,7 @@ Até a resposta da Q-05-4, tudo roda com o cliente falso; só 05.5 e 05.15 preci
   - Teste primeiro: `test_rn310_sugestao_com_matriz_ou_degrau_inexistente_vira_texto_livre`;
     `test_rn310_pessoa_corrige_escolhendo_cargo_curado_e_degrau`;
     `test_rn310_cargo_escrito_exige_area`.
-  - Implementação: `confirmar_cargo_atual(perfil, escolha, repositorio_matrizes)`; a sugestão do
+  - Implementação: `confirmar_cargo_atual(perfil, escolha, matrix_repository)`; a sugestão do
     LLM só é mostrada; o valor que fica é o que a pessoa confirma.
   - Pronto quando: os testes passam.
 

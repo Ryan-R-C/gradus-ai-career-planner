@@ -73,7 +73,7 @@ gradus-ai-career-planner/
 ├── scripts/
 │   └── rn_traceability.py          # RN x plano e RN x código
 ├── dados/
-│   ├── matrizes/                   # matrizes curadas em YAML, uma por cargo (RN-403); revisão humana obrigatória
+│   ├── matrizes/                   # matrizes curadas em YAML, <ID>/<versão>.yaml, nunca apagadas (RN-403, Q-02-3); revisão humana obrigatória
 │   ├── referencias/                # cópias locais da ESCO (pt, en) e da CBO, geradas por script (RN-405); não editar
 │   ├── dominios_permitidos.yaml    # busca na web (RN-607)
 │   ├── dominios_prova.yaml         # tipo de link por domínio (RN-206)
