@@ -81,10 +81,14 @@ QUOTE_AND_DASH_UNIFICATION: Final[Mapping[str, str]] = MappingProxyType(
 )
 """RN-302: quotes and dashes unified by normalization (Q-01-2, option (2): every variant).
 
-Double quotes become `"`, single quotes `'` and dashes the plain hyphen. The split into double
-and single is a reading of the answer, which only says "unified"; primes go with the quotes they
-look like. Look-alikes of another kind stay: the acute and grave accents (symbols) and the
-modifier letter apostrophe (a letter, so unifying it would change a word).
+Double quotes become `"`, single quotes `'` and dashes the plain hyphen. The set is a decided
+list, not a Unicode property: the Latin typographic quotes and dashes (General Punctuation and
+Latin-1, with the angle quotes, the two primes the question named, the minus sign and the two-
+and three-em dashes) and their fullwidth and small forms. CJK, ornamental, reversed-prime and
+superscript or subscript forms are left out; issue #50 asks the author to confirm the set. The
+split into double and single is a reading of the answer, which only says "unified". Look-alikes
+of another kind stay: the acute and grave accents (symbols) and the modifier letter apostrophe
+(a letter, so unifying it would change a word).
 """
 
 INVISIBLE_CHARACTERS: Final = frozenset(
@@ -99,8 +103,11 @@ INVISIBLE_CHARACTERS: Final = frozenset(
 )
 """RN-302: invisible characters removed by normalization (Q-01-2, option (2)).
 
-The format characters that PDF and DOCX extraction leaves inside words. They are removed before
-NFC, so "e" + invisible + combining accent becomes "é", like the text the person sees.
+A decided list: the format characters that join or break words without showing (soft hyphen,
+zero-width space, zero-width non-joiner and joiner, word joiner and the byte order mark).
+Bidirectional marks and the invisible math operators are left out; issue #50 asks the author to
+confirm the set. They are removed before NFC, so "e" + invisible + combining accent becomes "é",
+like the text the person sees.
 """
 
 SPACES: Final = frozenset(

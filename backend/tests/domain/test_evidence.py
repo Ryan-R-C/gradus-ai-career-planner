@@ -210,7 +210,8 @@ def test_rn302_unifies_all_quotes_and_dashes(character: str, expected: str) -> N
     assert normalize_text(f"{character}Filas{character}2021") == f"{expected}filas{expected}2021"
 
 
-def test_rn302_unification_table_has_every_variant_and_nothing_else() -> None:
+def test_rn302_unification_table_is_the_decided_set() -> None:
+    """The list decided in task 01.25; issue #50 asks the author to confirm it."""
     assert dict(QUOTE_AND_DASH_UNIFICATION) == {
         **dict.fromkeys(DOUBLE_QUOTES, '"'),
         **dict.fromkeys(SINGLE_QUOTES, "'"),
@@ -240,9 +241,28 @@ def test_rn302_invisible_pdf_characters_are_removed(invisible: str) -> None:
     assert normalize_with_map(f"{invisible}a{invisible}") == ("a", (1, 3))
 
 
-def test_rn302_invisible_set_is_the_plan_one() -> None:
+def test_rn302_invisible_set_is_the_decided_one() -> None:
+    """The list decided in task 01.25; issue #50 asks the author to confirm it."""
     assert frozenset(INVISIBLES) == INVISIBLE_CHARACTERS
     assert not INVISIBLE_CHARACTERS & frozenset(SPACES)
+
+
+@pytest.mark.parametrize(
+    ("source", "start", "end"),
+    [
+        ("\N{ZERO WIDTH NO-BREAK SPACE}Python", 0, 7),  # a byte order mark at the start
+        ("\N{ZERO WIDTH NO-BREAK SPACE}Python", 1, 7),
+        (f"Sei {ZERO_WIDTH_SPACE}\N{WORD JOINER}Python", 4, 12),
+        (f"Sei {ZERO_WIDTH_SPACE}\N{WORD JOINER}Python", 5, 12),  # in the middle of the run
+        (f"Sei {ZERO_WIDTH_SPACE}\N{WORD JOINER}Python", 6, 12),
+        (f"Python{ZERO_WIDTH_SPACE}{ZERO_WIDTH_SPACE}", 0, 7),  # in the trailing run
+    ],
+)
+def test_rn302_any_position_in_a_run_of_invisibles_is_a_cut(
+    source: str, start: int, end: int
+) -> None:
+    assert verify_excerpt(source, "Python", start, end)
+    assert normalize_text(literal_excerpt(source, start, end)) == "python"
 
 
 def test_rn302_invisible_inside_a_composed_character_does_not_open_a_cut() -> None:
@@ -413,9 +433,19 @@ def _trimmed(text: str, start: int, end: int) -> tuple[int, int]:
 
 
 def _cuts_in_the_original(text: str) -> list[int]:
-    """Positions of the original where a cut does not split a character (by 01.5's map)."""
+    """Test oracle: positions of the original where a cut does not split a character.
+
+    The starts of the map's pieces (01.5) and, going back from each of them, every position in
+    the run of invisible characters right before it: the leading run, the runs between pieces and
+    the trailing run (the map's last entry is `len(text)`).
+    """
     _, position_map = normalize_with_map(text)
-    return sorted({position_map[k] for k in piece_boundaries(position_map)})
+    cuts = {position_map[k] for k in piece_boundaries(position_map)}
+    for position in list(cuts):
+        while position > 0 and text[position - 1] in INVISIBLES:
+            position -= 1
+            cuts.add(position)
+    return sorted(cuts)
 
 
 def test_rn302_excerpt_at_the_right_positions_is_valid() -> None:

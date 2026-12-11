@@ -416,7 +416,9 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `verify_excerpt` e em `locate_excerpt`, que devolve a posição sem os espaços das pontas. A
     divisão das aspas em duplas e simples é leitura da opção (2), que só diz "unificadas".
   - Pronto quando: `uv run pytest tests/domain/test_evidence.py -q` passa sem nenhum teste
-    `_provisorio` da Q-01-2.
+    `_provisorio` da Q-01-2. A resposta muda o texto da RN-302 (invisíveis removidos, pontas
+    aparadas, trecho sem letra nem dígito inválido), a atualizar em `docs/regras-de-negocio.md`
+    e em `docs/business-rules.md` com pedido do autor.
 
 - [ ] **01.26 Marcador do anonimizador no trecho** · RN-302, RN-303, RN-204 · Tamanho P · Depende de: 01.6, 01.7 · (Q-01-12 respondida no #2: opção (b), e o corte de marcador na ponta é recusado)
   - Teste primeiro: `test_rn302_trecho_so_de_marcadores_e_invalido` (`[NOME]`, `[NOME] [EMAIL]`);
@@ -457,19 +459,24 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - cada pedaço que a NFC normaliza junto é indivisível: corte no meio dele é recusado, mesmo
     quando teria correspondente no original.
 - **Normalização ampla (01.25, Q-01-2 (2) e (d2)).**
-  - A unificação vai além da lista da tarefa, pela leitura de "todas as variantes": aspas
+  - A unificação vai além da lista da tarefa, pela leitura de "todas as variantes" (a questão
+    citava os caracteres como exemplos). É uma lista decidida, não uma propriedade Unicode; o
+    #50 pede ao autor que confirme os dois conjuntos, sem bloquear nada. Aspas
     duplas “ ” „ ‟ « » ″ ＂ viram `"`; simples ‘ ’ ‚ ‛ ‹ › ′ ＇ viram `'`; traços ‐ ‑ ‒ – — ― −
     ⸺ ⸻ ﹘ ﹣ － viram `-`. Ficam fora os parecidos de outra natureza: acento agudo e grave
     (símbolos) e o apóstrofo modificador ʼ (letra, que mudaria a palavra).
-  - Os invisíveis removidos são os seis caracteres de formatação que a extração de PDF e DOCX
-    deixa dentro das palavras: U+00AD, U+200B, U+200C, U+200D, U+2060 e U+FEFF.
+  - Os invisíveis removidos são seis caracteres de formatação que juntam ou quebram palavras
+    sem aparecer: U+00AD, U+200B, U+200C, U+200D, U+2060 e U+FEFF. Marcas de direção e
+    operadores matemáticos invisíveis ficam de fora (ver #50).
   - A remoção vem antes da NFC: "e" + invisível + acento vira "é", e nenhuma posição entre eles
     é corte válido. Entre dois pedaços, qualquer posição na sequência de invisíveis que os
     separa é corte.
   - Aparar as pontas (d2) fica na comparação, não em `normalize_text`, que continua só
     colapsando os espaços. `verify_excerpt` aceita posições que incluem espaços e invisíveis
-    nas pontas; `locate_excerpt` devolve a posição sem eles, então o trecho guardado
-    (`literal_excerpt`) não começa nem termina com espaço ou invisível.
+    nas pontas; `locate_excerpt` devolve a posição sem eles. Quando as posições vêm de
+    `locate_excerpt` (Q-01-1 (A)), o trecho guardado (`literal_excerpt`) não começa nem termina
+    com espaço ou invisível; por isso o caso de uso das etapas 5 e 6 grava as posições de
+    `locate_excerpt`, não as que recebe.
   - Os testes `_provisional` da RN-303 (Q-01-3 e Q-01-12) ficam para as tarefas deles.
 - **Custo da normalização.** O pior caso de `normalize_with_map` é quadrático numa sequência
   longa de acentos combinantes (cerca de 0,3 s para 30 mil). O currículo tem no máximo
@@ -558,7 +565,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
 - **Seis tarefas bloqueadas por questões** (01.12, 01.17, 01.18, 01.20, 01.21, 01.23). As tarefas
   são pequenas e isoladas, e as demais seguem. As questões desta etapa devem ser as primeiras a
   virar issue, porque as etapas 5 a 7 dependem delas.
-- **Leitura provisória errada.** Se a resposta de Q-01-2, Q-01-3 ou Q-01-6 for outra, a mudança
+- **Leitura provisória errada.** Se a resposta de Q-01-3 ou Q-01-6 for outra, a mudança
   fica numa constante ou numa função, mas os testes de propriedade e os conjuntos de teste da
   etapa 3 podem precisar de ajuste.
 - **Unicode e posições.** NFC e minúsculas mudam o comprimento do texto ("İ" vira dois
