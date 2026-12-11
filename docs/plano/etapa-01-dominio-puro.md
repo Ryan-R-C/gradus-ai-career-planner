@@ -403,7 +403,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Implementação: só `tests/domain/test_propriedades.py`, mais as correções que os testes revelarem.
   - Pronto quando: `uv run pytest tests/domain/test_propriedades.py -q` passa no perfil `ci`.
 
-- [ ] **01.25 Normalização ampla e pontas aparadas** · RN-302 · Tamanho P · Depende de: 01.5, 01.6 · (Q-01-2 respondida no #2: opção (2) e item (d2))
+- [x] **01.25 Normalização ampla e pontas aparadas** · RN-302 · Tamanho P · Depende de: 01.5, 01.6 · (Q-01-2 respondida no #2: opção (2) e item (d2))
   - Teste primeiro: trocar os testes `_provisorio` da Q-01-2 por
     `test_rn302_unifica_todas_as_aspas_e_tracos` (aspas duplas “ ” „ « » ″ viram `"`; simples
     ‘ ’ ‚ ′ viram `'`; traços ‐ ‑ ‒ – — ― − viram `-`);
@@ -449,14 +449,28 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
 
 ## Decisões técnicas
 
-- **Normalização estrita (RN-302, tarefa 01.5).** Três escolhas que só apertam a conferência e
-  ficam provisórias até a resposta da Q-01-2 (issue #2):
-  - as pontas do trecho não são aparadas: "Python" não confere com o pedaço "Python\n";
+- **Normalização estrita (RN-302, tarefa 01.5).** Duas escolhas que só apertam a conferência (a
+  terceira, não aparar as pontas, caiu com a resposta (d2) da Q-01-2; ver 01.25):
   - a minúscula é feita por pedaço, sem o contexto da palavra, então Σ vira sempre σ, também
     no fim da palavra (onde `str.lower()` do texto inteiro daria ς): "οδος" não confere com
     "ΟΔΟΣ";
   - cada pedaço que a NFC normaliza junto é indivisível: corte no meio dele é recusado, mesmo
     quando teria correspondente no original.
+- **Normalização ampla (01.25, Q-01-2 (2) e (d2)).**
+  - A unificação vai além da lista da tarefa, pela leitura de "todas as variantes": aspas
+    duplas “ ” „ ‟ « » ″ ＂ viram `"`; simples ‘ ’ ‚ ‛ ‹ › ′ ＇ viram `'`; traços ‐ ‑ ‒ – — ― −
+    ⸺ ⸻ ﹘ ﹣ － viram `-`. Ficam fora os parecidos de outra natureza: acento agudo e grave
+    (símbolos) e o apóstrofo modificador ʼ (letra, que mudaria a palavra).
+  - Os invisíveis removidos são os seis caracteres de formatação que a extração de PDF e DOCX
+    deixa dentro das palavras: U+00AD, U+200B, U+200C, U+200D, U+2060 e U+FEFF.
+  - A remoção vem antes da NFC: "e" + invisível + acento vira "é", e nenhuma posição entre eles
+    é corte válido. Entre dois pedaços, qualquer posição na sequência de invisíveis que os
+    separa é corte.
+  - Aparar as pontas (d2) fica na comparação, não em `normalize_text`, que continua só
+    colapsando os espaços. `verify_excerpt` aceita posições que incluem espaços e invisíveis
+    nas pontas; `locate_excerpt` devolve a posição sem eles, então o trecho guardado
+    (`literal_excerpt`) não começa nem termina com espaço ou invisível.
+  - Os testes `_provisional` da RN-303 (Q-01-3 e Q-01-12) ficam para as tarefas deles.
 - **Custo da normalização.** O pior caso de `normalize_with_map` é quadrático numa sequência
   longa de acentos combinantes (cerca de 0,3 s para 30 mil). O currículo tem no máximo
   `MAX_CARACTERES_CURRICULO` (30 mil) caracteres, e prosa desse tamanho leva cerca de 50 ms.
@@ -511,7 +525,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   anonimizado original, com `fim` exclusivo, como no fatiamento do Python. A conferência compara
   textos normalizados; o trecho guardado é sempre o pedaço literal da fonte (`literal_excerpt`),
   não a cópia devolvida pelo LLM, porque o glossário define evidência como "trecho literal".
-- **Leituras provisórias.** Q-01-2, Q-01-3 e Q-01-6 não bloqueiam tarefas: o plano adota a leitura
+- **Leituras provisórias.** Q-01-2 (aplicada na 01.25), Q-01-3 e Q-01-6 não bloqueiam tarefas: o plano adota a leitura
   literal e, onde ela não decide, a mais estrita (nada é atribuído na dúvida). Cada uma fica numa
   constante ou função única, com teste marcado "provisório" no nome ou na docstring, e a resposta
   muda só esse ponto.

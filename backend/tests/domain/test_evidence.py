@@ -1,10 +1,9 @@
-"""Evidence: text normalization with a position map (RN-302; task 01.5).
+"""Evidence: text normalization with a position map (RN-302; tasks 01.5 and 01.25).
 
-The quote and dash table, the set of spaces and the decision to keep invisible characters follow
-the provisional reading of Q-01-2 (issue #2, option 1). Tests that depend on it say
-"provisional" in their name. Invisible or look-alike characters appear as named escapes
-(\\N{...}). Sources and excerpts are Portuguese on purpose: they stand in for what a person
-writes.
+The quote and dash table, the removed invisible characters and the trimmed ends follow the
+answer to Q-01-2 (issue #2): option (2), wide, and item (d2). Invisible or look-alike characters
+appear as named escapes (\\N{...}). Sources and excerpts are Portuguese on purpose: they stand
+in for what a person writes.
 """
 
 import dataclasses
@@ -17,6 +16,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from gradus.domain.evidence import (
+    INVISIBLE_CHARACTERS,
     QUOTE_AND_DASH_UNIFICATION,
     SPACES,
     DiscardReason,
@@ -50,6 +50,54 @@ HANGUL_V = "\N{HANGUL JUNGSEONG A}"
 HANGUL_T = "\N{HANGUL JONGSEONG KIYEOK}"
 SIGMA = "\N{GREEK CAPITAL LETTER SIGMA}"  # str.lower() picks "σ" or "ς" by context
 INFORMATION_SEPARATORS = ["\x1c", "\x1d", "\x1e", "\x1f"]  # str.isspace() says yes
+ZERO_WIDTH_SPACE = "\N{ZERO WIDTH SPACE}"
+
+# Q-01-2, option (2): every variant of quotes and dashes is unified. Double and single quotes
+# stay apart (the answer only says "unified"); primes go with the quotes they look like.
+DOUBLE_QUOTES = [
+    "\N{LEFT DOUBLE QUOTATION MARK}",
+    "\N{RIGHT DOUBLE QUOTATION MARK}",
+    "\N{DOUBLE LOW-9 QUOTATION MARK}",
+    "\N{DOUBLE HIGH-REVERSED-9 QUOTATION MARK}",
+    "\N{LEFT-POINTING DOUBLE ANGLE QUOTATION MARK}",
+    "\N{RIGHT-POINTING DOUBLE ANGLE QUOTATION MARK}",
+    "\N{DOUBLE PRIME}",
+    "\N{FULLWIDTH QUOTATION MARK}",
+]
+SINGLE_QUOTES = [
+    "\N{LEFT SINGLE QUOTATION MARK}",
+    "\N{RIGHT SINGLE QUOTATION MARK}",
+    "\N{SINGLE LOW-9 QUOTATION MARK}",
+    "\N{SINGLE HIGH-REVERSED-9 QUOTATION MARK}",
+    "\N{SINGLE LEFT-POINTING ANGLE QUOTATION MARK}",
+    "\N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK}",
+    "\N{PRIME}",
+    "\N{FULLWIDTH APOSTROPHE}",
+]
+DASHES = [
+    "\N{HYPHEN}",
+    "\N{NON-BREAKING HYPHEN}",
+    "\N{FIGURE DASH}",
+    "\N{EN DASH}",
+    "\N{EM DASH}",
+    "\N{HORIZONTAL BAR}",
+    "\N{MINUS SIGN}",
+    "\N{TWO-EM DASH}",
+    "\N{THREE-EM DASH}",
+    "\N{SMALL EM DASH}",
+    "\N{SMALL HYPHEN-MINUS}",
+    "\N{FULLWIDTH HYPHEN-MINUS}",
+]
+# Q-01-2, option (2): invisible characters common in PDF and DOCX text are removed.
+INVISIBLES = [
+    "\N{SOFT HYPHEN}",
+    ZERO_WIDTH_SPACE,
+    "\N{ZERO WIDTH NON-JOINER}",
+    "\N{ZERO WIDTH JOINER}",
+    "\N{WORD JOINER}",
+    "\N{ZERO WIDTH NO-BREAK SPACE}",
+]
+EDGES = frozenset(SPACES) | frozenset(INVISIBLES)  # what (d2) trims at the ends
 
 # Characters that tend to break normalization and the position map: NFC composition, lowercase
 # that changes length, composition that only shows up after lowercasing ("J" + caron), Hangul
@@ -85,11 +133,15 @@ TRICKY = [
     "\N{RIGHT SINGLE QUOTATION MARK}",
     "\N{EN DASH}",
     "\N{EM DASH}",
+    "\N{DOUBLE LOW-9 QUOTATION MARK}",
+    "\N{LEFT-POINTING DOUBLE ANGLE QUOTATION MARK}",
+    "\N{PRIME}",
+    "\N{MINUS SIGN}",
+    "\N{NON-BREAKING HYPHEN}",
     "-",
     '"',
     "'",
-    "\N{SOFT HYPHEN}",
-    "\N{ZERO WIDTH SPACE}",
+    *INVISIBLES,
     "a",
     "Ç",
 ]
@@ -124,78 +176,85 @@ def test_rn302_normalizes_nfc_lowercase_and_spaces(text: str, expected: str) -> 
         ("a\N{NO-BREAK SPACE}b", "a b"),
         ("a\N{EM SPACE}\N{IDEOGRAPHIC SPACE}b", "a b"),
         ("a\N{LINE SEPARATOR}\N{NARROW NO-BREAK SPACE}b", "a b"),
-        ("  início e fim  ", " início e fim "),  # collapses, does not trim
+        ("  início e fim  ", " início e fim "),  # collapses; the ends are trimmed only to compare
     ],
 )
-def test_rn302_unicode_spaces_become_one_space_provisional(text: str, expected: str) -> None:
-    """Q-01-2: every Unicode space becomes one space (option 1); the ends are not trimmed (d)."""
+def test_rn302_unicode_spaces_become_one_space(text: str, expected: str) -> None:
+    """Q-01-2: every Unicode space becomes one space. Normalizing does not trim the ends;
+    `verify_excerpt` and `locate_excerpt` do, item (d2)."""
     assert normalize_text(text) == expected
 
 
-def test_rn302_spaces_are_the_unicode_white_space_provisional() -> None:
-    """Q-01-2, option 1: the 25 White_Space characters, that is, `str.isspace()` minus U+001C-1F."""
+def test_rn302_spaces_are_the_unicode_white_space() -> None:
+    """The 25 White_Space characters, that is, `str.isspace()` minus U+001C-1F."""
     isspace = {chr(c) for c in range(sys.maxunicode + 1) if chr(c).isspace()}
     assert len(SPACES) == 25
     assert set(SPACES) == isspace - set(INFORMATION_SEPARATORS)
 
 
 @pytest.mark.parametrize("separator", INFORMATION_SEPARATORS)
-def test_rn302_information_separators_are_not_spaces_provisional(separator: str) -> None:
+def test_rn302_information_separators_are_not_spaces(separator: str) -> None:
     assert normalize_text(f"a{separator}b") == f"a{separator}b"
 
 
 @pytest.mark.parametrize(
-    ("text", "expected"),
+    ("character", "expected"),
     [
-        ("\N{LEFT DOUBLE QUOTATION MARK}filas\N{RIGHT DOUBLE QUOTATION MARK}", '"filas"'),
-        ("\N{LEFT SINGLE QUOTATION MARK}filas\N{RIGHT SINGLE QUOTATION MARK}", "'filas'"),
-        ("2019\N{EN DASH}2021", "2019-2021"),
-        ("APIs \N{EM DASH} REST e gRPC", "apis - rest e grpc"),
-        ("full-stack", "full-stack"),
+        *((quote, '"') for quote in DOUBLE_QUOTES),
+        *((quote, "'") for quote in SINGLE_QUOTES),
+        *((dash, "-") for dash in DASHES),
     ],
 )
-def test_rn302_unifies_quotes_and_dashes_provisional(text: str, expected: str) -> None:
-    """Q-01-2, option 1: “ ” become ", ‘ ’ become ', – and — become -."""
-    assert normalize_text(text) == expected
+def test_rn302_unifies_all_quotes_and_dashes(character: str, expected: str) -> None:
+    """Q-01-2, option (2): every variant of quotes and dashes is unified."""
+    assert normalize_text(f"{character}Filas{character}2021") == f"{expected}filas{expected}2021"
 
 
-def test_rn302_quote_and_dash_table_provisional() -> None:
-    """Q-01-2, option 1. Single and double quotes remain different."""
+def test_rn302_unification_table_has_every_variant_and_nothing_else() -> None:
     assert dict(QUOTE_AND_DASH_UNIFICATION) == {
-        "\N{LEFT DOUBLE QUOTATION MARK}": '"',
-        "\N{RIGHT DOUBLE QUOTATION MARK}": '"',
-        "\N{LEFT SINGLE QUOTATION MARK}": "'",
-        "\N{RIGHT SINGLE QUOTATION MARK}": "'",
-        "\N{EN DASH}": "-",
-        "\N{EM DASH}": "-",
+        **dict.fromkeys(DOUBLE_QUOTES, '"'),
+        **dict.fromkeys(SINGLE_QUOTES, "'"),
+        **dict.fromkeys(DASHES, "-"),
     }
 
 
 @pytest.mark.parametrize(
     "character",
     [
-        "\N{LEFT-POINTING DOUBLE ANGLE QUOTATION MARK}",
-        "\N{RIGHT-POINTING DOUBLE ANGLE QUOTATION MARK}",
-        "\N{DOUBLE LOW-9 QUOTATION MARK}",
-        "\N{SINGLE LOW-9 QUOTATION MARK}",
-        "\N{PRIME}",
-        "\N{DOUBLE PRIME}",
-        "\N{HYPHEN}",
-        "\N{NON-BREAKING HYPHEN}",
-        "\N{FIGURE DASH}",
-        "\N{HORIZONTAL BAR}",
-        "\N{MINUS SIGN}",
+        "\N{ACUTE ACCENT}",  # a symbol (Sk), sometimes typed as an apostrophe
+        "\N{GRAVE ACCENT}",
+        "\N{MODIFIER LETTER APOSTROPHE}",  # a letter (Lm): unifying it would change a word
+        "\N{BULLET}",
+        "_",
     ],
 )
-def test_rn302_variants_outside_the_table_stay_as_they_are_provisional(character: str) -> None:
-    """Q-01-2, option 1: « » „ ‚ ′ ″ ‐ ‑ ‒ ― − are not unified (they would be under option 2)."""
+def test_rn302_lookalikes_that_are_not_quotes_or_dashes_stay(character: str) -> None:
     assert normalize_text(f"a{character}b") == f"a{character}b"
 
 
-@pytest.mark.parametrize("invisible", ["\N{SOFT HYPHEN}", "\N{ZERO WIDTH SPACE}"])
-def test_rn302_invisible_characters_are_kept_provisional(invisible: str) -> None:
-    """Q-01-2, option 1: soft hyphen and zero-width space are not removed."""
-    assert normalize_text(f"inter{invisible}net") == f"inter{invisible}net"
+@pytest.mark.parametrize("invisible", INVISIBLES)
+def test_rn302_invisible_pdf_characters_are_removed(invisible: str) -> None:
+    """Q-01-2, option (2). The map skips the removed character."""
+    assert normalize_text(f"inter{invisible}net") == "internet"
+    assert normalize_with_map(f"a{invisible}b") == ("ab", (0, 2, 3))
+    assert normalize_with_map(f"{invisible}a{invisible}") == ("a", (1, 3))
+
+
+def test_rn302_invisible_set_is_the_plan_one() -> None:
+    assert frozenset(INVISIBLES) == INVISIBLE_CHARACTERS
+    assert not INVISIBLE_CHARACTERS & frozenset(SPACES)
+
+
+def test_rn302_invisible_inside_a_composed_character_does_not_open_a_cut() -> None:
+    """Removing comes before NFC: "e" + invisible + accent is "é", and no cut splits it."""
+    source = f"Fiz o cafe{ZERO_WIDTH_SPACE}{ACUTE_ACCENT} da equipe"
+    start = source.index("cafe")
+    assert normalize_text(source) == "fiz o café da equipe"
+    assert verify_excerpt(source, "café", start, start + 6)
+    assert not verify_excerpt(source, "cafe", start, start + 4)
+    assert not verify_excerpt(source, "cafe", start, start + 5)
+    assert locate_excerpt(source, "café") == ((start, start + 6),)
+    assert locate_excerpt(source, "cafe") == ()
 
 
 def test_rn302_map_of_composition_and_of_a_lowercase_that_becomes_two() -> None:
@@ -273,6 +332,7 @@ def test_rn302_property_result_is_in_nfc(text: str) -> None:
 
 def _normalize_whole(text: str) -> str:
     """Reference: the same sequence applied to the whole text at once."""
+    text = "".join(character for character in text if character not in INVISIBLES)
     text = unicodedata.normalize("NFC", unicodedata.normalize("NFC", text).lower())
     text = text.translate(str.maketrans(dict(QUOTE_AND_DASH_UNIFICATION)))
     output: list[str] = []
@@ -298,13 +358,26 @@ def test_rn302_property_equal_to_normalizing_the_whole_text(text: str) -> None:
     assert normalize_text(text) == _normalize_whole(text)
 
 
+@given(texts, st.lists(st.tuples(st.integers(0, 40), st.sampled_from(INVISIBLES)), max_size=5))
+@example(f"cafe{ACUTE_ACCENT}", [(4, ZERO_WIDTH_SPACE)])
+def test_rn302_property_invisibles_never_change_the_normalization(
+    text: str, insertions: list[tuple[int, str]]
+) -> None:
+    with_invisibles = text
+    for position, invisible in insertions:
+        position = min(position, len(with_invisibles))
+        with_invisibles = with_invisibles[:position] + invisible + with_invisibles[position:]
+    assert normalize_text(with_invisibles) == normalize_text(text)
+
+
 # --------------------------------------------------------------------------------------------
 # Verifying and locating the excerpt in the source (RN-302; task 01.6).
 #
 # `verify_excerpt` is strict: the normalized excerpt must equal the normalized [start, end)
 # piece of the source, and the positions must fall on character boundaries of the original.
-# `locate_excerpt` finds the occurrences. Both serve any answer to Q-01-1. The "no letter or
-# digit is invalid" check is the provisional reading of Q-01-2 (option 1).
+# `locate_excerpt` finds the occurrences. Both serve any answer to Q-01-1. By the answer to
+# Q-01-2, an excerpt with no letter or digit is invalid, and both trim spaces and invisible
+# characters at the ends before comparing (d2).
 # --------------------------------------------------------------------------------------------
 
 SOURCE = (
@@ -323,6 +396,20 @@ def _positions(source: str, piece: str) -> tuple[int, int]:
 def _has_letter_or_digit(text: str) -> bool:
     """Test oracle, independent of the implementation: category L* or Nd."""
     return any(unicodedata.category(c)[0] == "L" or unicodedata.category(c) == "Nd" for c in text)
+
+
+def _compared(text: str) -> str:
+    """Test oracle: what (d2) compares, the normalized text without the space at the ends."""
+    return normalize_text(text).strip(" ")
+
+
+def _trimmed(text: str, start: int, end: int) -> tuple[int, int]:
+    """Test oracle: the positions without spaces and invisible characters at the ends."""
+    while start < end and text[start] in EDGES:
+        start += 1
+    while end > start and text[end - 1] in EDGES:
+        end -= 1
+    return start, end
 
 
 def _cuts_in_the_original(text: str) -> list[int]:
@@ -372,8 +459,10 @@ def test_rn302_excerpt_not_in_the_source_is_invalid(excerpt: str) -> None:
     assert locate_excerpt(SOURCE, excerpt) == ()
 
 
-@pytest.mark.parametrize("shift", [(-2, -2), (2, 2), (0, -1), (0, 1), (1, 0)])
+@pytest.mark.parametrize("shift", [(-2, -2), (2, 2), (0, -1), (0, 3), (1, 0), (-3, 0)])
 def test_rn302_positions_that_do_not_match_invalidate(shift: tuple[int, int]) -> None:
+    """Shifts that take in or leave out a character that is not a space; a shift over a space
+    alone is trimmed (d2) and still valid."""
     start, end = _positions(SOURCE, EXCERPT)
     assert not verify_excerpt(SOURCE, EXCERPT, start + shift[0], end + shift[1])
 
@@ -410,14 +499,14 @@ def test_rn302_positions_outside_the_text_invalidate(excerpt: str, start: int, e
         "\N{ROMAN NUMERAL FOUR}",  # number (Nl)
     ],
 )
-def test_rn302_excerpt_without_letter_or_digit_is_invalid_provisional(excerpt: str) -> None:
+def test_rn302_excerpt_without_letter_or_digit_is_invalid(excerpt: str) -> None:
     source = f"Python {excerpt} SQL"
     start, end = _positions(source, excerpt)
     assert not verify_excerpt(source, excerpt, start, end)
     assert locate_excerpt(source, excerpt) == ()
 
 
-def test_rn302_empty_excerpt_is_invalid_provisional() -> None:
+def test_rn302_empty_excerpt_is_invalid() -> None:
     assert not verify_excerpt(SOURCE, "", 3, 3)
     assert locate_excerpt(SOURCE, "") == ()
 
@@ -487,13 +576,35 @@ def test_rn302_locates_with_a_difference_in_quotes_and_dash() -> None:
     assert locate_excerpt(SOURCE, excerpt) == (_positions(SOURCE, piece),)
 
 
-def test_rn302_locating_covers_the_whole_run_of_spaces() -> None:
+def test_rn302_ends_with_spaces_are_trimmed_before_comparing() -> None:
+    """Q-01-2 (d2): `Python` matches the source piece `Python\\n`, and ` Python ` matches
+    `Python`."""
+    source = "Linguagens: Python\nSQL"
+    start = source.index("Python")
+    assert verify_excerpt(source, "Python", start, start + 7)
+    assert verify_excerpt(source, " Python ", start, start + 6)
+    assert verify_excerpt(source, "\tPYTHON", start - 1, start + 6)
+    assert not verify_excerpt(source, "PythonSQL", start, len(source))  # inner spaces still count
+    assert not verify_excerpt(source, "Python", start - 2, start + 6)  # ":" is not a space
+    excerpt_start, excerpt_end = _positions(SOURCE, EXCERPT)
+    assert verify_excerpt(SOURCE, EXCERPT, excerpt_start - 1, excerpt_end + 1)  # the spaces around
+
+
+def test_rn302_locating_returns_the_positions_without_the_ends() -> None:
     source = "a   migrei\n\n o sistema  "
-    assert locate_excerpt(source, " migrei") == ((1, 10),)
-    assert locate_excerpt(source, "migrei o sistema ") == ((4, 24),)
-    # Verification also accepts cuts in the middle of the run, which are literal pieces.
-    assert all(verify_excerpt(source, " migrei", i, 10) for i in (1, 2, 3))
-    assert verify_excerpt(source, "migrei o sistema ", 4, 23)
+    assert locate_excerpt(source, " migrei") == ((4, 10),)
+    assert locate_excerpt(source, "migrei o sistema ") == ((4, 22),)
+    # Verification still accepts the run of spaces at the ends, and cuts in its middle.
+    assert all(verify_excerpt(source, " migrei", i, 10) for i in (1, 2, 3, 4))
+    assert all(verify_excerpt(source, "migrei o sistema ", 4, f) for f in (22, 23, 24))
+
+
+def test_rn302_located_positions_leave_out_invisible_characters_at_the_ends() -> None:
+    source = f"Sei {ZERO_WIDTH_SPACE}Python\N{SOFT HYPHEN} e SQL"
+    start = source.index("Python")
+    assert locate_excerpt(source, "Python") == ((start, start + 6),)
+    assert literal_excerpt(source, start, start + 6) == "Python"
+    assert verify_excerpt(source, "Python", start - 2, start + 7)  # the ends are trimmed
 
 
 def test_rn302_stored_excerpt_is_the_source_literal() -> None:
@@ -550,7 +661,7 @@ def test_rn302_property_a_source_piece_is_always_located(
     for start, end in pairs:
         excerpt = text[start:end]
         if _has_letter_or_digit(normalize_text(excerpt)):
-            assert (start, end) in locate_excerpt(text, excerpt)
+            assert _trimmed(text, start, end) in locate_excerpt(text, excerpt)
 
 
 @given(texts, st.data())
@@ -573,7 +684,9 @@ def test_rn302_property_located_positions_always_verify(
         assert list(occurrences) == sorted(set(occurrences))
         for i, f in occurrences:
             assert verify_excerpt(text, excerpt, i, f)
-            assert normalize_text(text[i:f]) == normalize_text(excerpt)
+            assert _compared(text[i:f]) == _compared(excerpt)
+            assert text[i] not in EDGES
+            assert text[f - 1] not in EDGES
 
 
 @given(texts, st.data())
@@ -601,8 +714,8 @@ def test_rn302_property_accepted_excerpt_is_in_the_normalized_source(
     for excerpt in excerpts:
         for start, end in pairs:
             if verify_excerpt(text, excerpt, start, end):
-                assert normalize_text(excerpt) in normalized_source
-                assert normalize_text(text[start:end]) == normalize_text(excerpt)
+                assert _compared(excerpt) in normalized_source
+                assert _compared(text[start:end]) == _compared(excerpt)
 
 
 letters_or_digits = st.characters(categories=["Lu", "Ll", "Nd"])
