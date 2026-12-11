@@ -5,7 +5,10 @@ description = "Gradus: AI career planning, with every competency backed by evide
 requires-python = ">=3.12,<3.13"
 # Runtime dependencies are added with `uv add` in the stage that needs them
 # (FastAPI, SQLAlchemy, Presidio etc.), never before. See docs/adr/0001.
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.4",
+]
 
 [dependency-groups]
 dev = [
@@ -14,6 +17,7 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "import-linter>=2.1",
+    "types-pyyaml>=6.0.12.20261206",
 ]
 
 [build-system]

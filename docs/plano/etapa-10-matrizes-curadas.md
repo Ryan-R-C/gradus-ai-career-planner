@@ -54,8 +54,8 @@ requisitos formais, códigos CBO/ESCO e URLs nunca são escritos de memória.
 
 ## Entregáveis
 
-- `dados/matrizes/`: um YAML para cada cargo (TEC_TECH_LEAD, TEC_DADOS, ENF_TECNICO, ENF_ENFERMEIRO,
-  ENF_COORDENADOR), com o mesmo padrão de nome e de versão do arquivo de TEC_DEV (etapa 2).
+- `dados/matrizes/`: uma pasta para cada cargo (TEC_TECH_LEAD, TEC_DADOS, ENF_TECNICO, ENF_ENFERMEIRO,
+  ENF_COORDENADOR) com `1.0.yaml`, no mesmo padrão de TEC_DEV (`<ID>/<versão>.yaml`, etapa 2).
 - `dados/dominios_permitidos.yaml`: domínios da área ENFERMAGEM.
 - `backend/src/gradus/adapters/references/busca.py` e `backend/scripts/consultar_referencias.py`.
 - `backend/src/gradus/adapters/anonymization/`: reconhecedor do registro profissional da enfermagem,
