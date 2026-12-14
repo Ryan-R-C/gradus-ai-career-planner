@@ -230,6 +230,10 @@ Cada tarefa vira um branch `etapa-11/<slug>` e um PR. Ordem de execução de cim
 
 ## Decisões técnicas
 
+- **Erros do rascunho no log.** Se o rascunho reaproveitar o schema e o caminho de erros da 02.2
+  (`MatrixFileError`), só o `code` vai para log: o rascunho tem competência adicionada pela
+  pessoa e texto escrito pelo LLM (RN-407), e um ID ou chave dele não é conteúdo do repositório
+  como o de uma matriz curada (RN-804).
 - **LLM só reordena:** a reordenação é aceita só se for uma permutação exata dos códigos devolvidos
   pela busca; qualquer outra saída é descartada e vale a ordem lexical.
 - **Geração com temperatura 0**, como a RN-501, para reduzir variação entre rodadas.
