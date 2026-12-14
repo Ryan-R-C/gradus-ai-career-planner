@@ -9,8 +9,10 @@ example (RN-305 and RN-509 (partial), task 01.8) and the accepted level, in stag
 matrix (RN-304 and RN-301, task 01.9).
 Standard library only.
 
-What depends on Q-01-2 (issue #2), with option 1 as the provisional reading, sits in three
-places: `QUOTE_AND_DASH_UNIFICATION`, `SPACES` and the decision to keep invisible characters.
+The normalization follows the answer to Q-01-2 (issue #2; task 01.25): option (2), wide, with
+every variant of quotes and dashes unified (`QUOTE_AND_DASH_UNIFICATION`) and invisible
+characters removed (`INVISIBLE_CHARACTERS`), and item (d2), spaces at the ends trimmed before
+comparing.
 """
 
 import re
@@ -35,20 +37,77 @@ from gradus.domain.models import (
     generic_indicator_level,
 )
 
+_DOUBLE_QUOTES: Final = (
+    "\N{LEFT DOUBLE QUOTATION MARK}",
+    "\N{RIGHT DOUBLE QUOTATION MARK}",
+    "\N{DOUBLE LOW-9 QUOTATION MARK}",
+    "\N{DOUBLE HIGH-REVERSED-9 QUOTATION MARK}",
+    "\N{LEFT-POINTING DOUBLE ANGLE QUOTATION MARK}",
+    "\N{RIGHT-POINTING DOUBLE ANGLE QUOTATION MARK}",
+    "\N{DOUBLE PRIME}",
+    "\N{FULLWIDTH QUOTATION MARK}",
+)
+_SINGLE_QUOTES: Final = (
+    "\N{LEFT SINGLE QUOTATION MARK}",
+    "\N{RIGHT SINGLE QUOTATION MARK}",
+    "\N{SINGLE LOW-9 QUOTATION MARK}",
+    "\N{SINGLE HIGH-REVERSED-9 QUOTATION MARK}",
+    "\N{SINGLE LEFT-POINTING ANGLE QUOTATION MARK}",
+    "\N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK}",
+    "\N{PRIME}",
+    "\N{FULLWIDTH APOSTROPHE}",
+)
+_DASHES: Final = (
+    "\N{HYPHEN}",
+    "\N{NON-BREAKING HYPHEN}",
+    "\N{FIGURE DASH}",
+    "\N{EN DASH}",
+    "\N{EM DASH}",
+    "\N{HORIZONTAL BAR}",
+    "\N{MINUS SIGN}",
+    "\N{TWO-EM DASH}",
+    "\N{THREE-EM DASH}",
+    "\N{SMALL EM DASH}",
+    "\N{SMALL HYPHEN-MINUS}",
+    "\N{FULLWIDTH HYPHEN-MINUS}",
+)
+
 QUOTE_AND_DASH_UNIFICATION: Final[Mapping[str, str]] = MappingProxyType(
     {
-        "\N{LEFT DOUBLE QUOTATION MARK}": '"',
-        "\N{RIGHT DOUBLE QUOTATION MARK}": '"',
-        "\N{LEFT SINGLE QUOTATION MARK}": "'",
-        "\N{RIGHT SINGLE QUOTATION MARK}": "'",
-        "\N{EN DASH}": "-",
-        "\N{EM DASH}": "-",
+        **dict.fromkeys(_DOUBLE_QUOTES, '"'),
+        **dict.fromkeys(_SINGLE_QUOTES, "'"),
+        **dict.fromkeys(_DASHES, "-"),
     }
 )
-"""RN-302: quotes and dashes unified by normalization.
+"""RN-302: quotes and dashes unified by normalization (Q-01-2, option (2): every variant).
 
-Provisional: option 1 of Q-01-2. Single and double quotes remain different, the plain hyphen is
-where dashes end up, and the other variants (« » „ ‚ ′ ″ ‐ ‑ ‒ ― −) are left as they are.
+Double quotes become `"`, single quotes `'` and dashes the plain hyphen. The set is a decided
+list, not a Unicode property: the Latin typographic quotes and dashes (General Punctuation and
+Latin-1, with the angle quotes, the two primes the question named, the minus sign and the two-
+and three-em dashes) and their fullwidth and small forms. CJK, ornamental, reversed-prime and
+superscript or subscript forms are left out; issue #50 asks the author to confirm the set. The
+split into double and single is a reading of the answer, which only says "unified". Look-alikes
+of another kind stay: the acute and grave accents (symbols) and the modifier letter apostrophe
+(a letter, so unifying it would change a word).
+"""
+
+INVISIBLE_CHARACTERS: Final = frozenset(
+    {
+        "\N{SOFT HYPHEN}",
+        "\N{ZERO WIDTH SPACE}",
+        "\N{ZERO WIDTH NON-JOINER}",
+        "\N{ZERO WIDTH JOINER}",
+        "\N{WORD JOINER}",
+        "\N{ZERO WIDTH NO-BREAK SPACE}",
+    }
+)
+"""RN-302: invisible characters removed by normalization (Q-01-2, option (2)).
+
+A decided list: the format characters that join or break words without showing (soft hyphen,
+zero-width space, zero-width non-joiner and joiner, word joiner and the byte order mark).
+Bidirectional marks and the invisible math operators are left out; issue #50 asks the author to
+confirm the set. They are removed before NFC, so "e" + invisible + combining accent becomes "é",
+like the text the person sees.
 """
 
 SPACES: Final = frozenset(
@@ -62,12 +121,11 @@ SPACES: Final = frozenset(
         ),
     )
 )
-"""RN-302: characters that count as space when collapsing.
+"""RN-302: characters that count as space when collapsing (Q-01-2: every Unicode space).
 
-Provisional: option 1 of Q-01-2 ("every Unicode space becomes one space"). These are the 25
-characters with the Unicode White_Space property. Differs from `str.isspace()`, which also
-includes the information separators U+001C to U+001F. The zero-width space (U+200B) and the
-soft hyphen (U+00AD) are not spaces and stay in the text.
+These are the 25 characters with the Unicode White_Space property. Differs from `str.isspace()`,
+which also includes the information separators U+001C to U+001F. The zero-width space (U+200B)
+and the soft hyphen (U+00AD) are not spaces: they are removed (`INVISIBLE_CHARACTERS`).
 """
 
 _TRANSLATION: Final = str.maketrans(dict(QUOTE_AND_DASH_UNIFICATION))
@@ -94,6 +152,15 @@ def _can_cut_before(segment: str, character: str) -> bool:
     return _nfc(segment + character) == _nfc(segment) + _nfc(character)
 
 
+def _visible(text: str) -> tuple[str, list[int]]:
+    """The text without `INVISIBLE_CHARACTERS` and, for each character left, its position in
+    the original."""
+    kept = [
+        position for position, character in enumerate(text) if character not in INVISIBLE_CHARACTERS
+    ]
+    return "".join(text[position] for position in kept), kept
+
+
 def _segments(text: str) -> list[tuple[int, int]]:
     """Splits the text into `[start, end)` pieces that NFC normalizes independently."""
     bounds: list[tuple[int, int]] = []
@@ -116,41 +183,57 @@ def _normalize_segment(segment: str) -> str:
     return _nfc(_nfc(segment).lower()).translate(_TRANSLATION)
 
 
+def _normalize_with_maps(text: str) -> tuple[str, tuple[int, ...], tuple[int, ...]]:
+    """The normalized text, the map of piece starts and the map of piece ends.
+
+    `ends[k]` is the position, in the original, right after the last visible character of the
+    piece that produced character `k`: unlike the start of the next piece, it leaves out the
+    invisible characters that follow.
+    """
+    visible, kept = _visible(text)
+    characters: list[str] = []
+    starts: list[int] = []
+    ends: list[int] = []
+    for start, end in _segments(visible):
+        for character in _normalize_segment(visible[start:end]):
+            if character in SPACES:
+                if characters and characters[-1] == " ":
+                    continue
+                character = " "
+            characters.append(character)
+            starts.append(kept[start])
+            ends.append(kept[end - 1] + 1)
+    starts.append(len(text))
+    return "".join(characters), tuple(starts), tuple(ends)
+
+
 def normalize_with_map(text: str) -> tuple[str, tuple[int, ...]]:
     """RN-302: normalizes the text and also returns the map of positions back to the original.
 
-    The normalization is RN-302's: NFC, lowercase, collapsed spaces, unified quotes and dashes
-    (`QUOTE_AND_DASH_UNIFICATION`). Each run of `SPACES` characters becomes a single " ", without
-    trimming the ends (literal reading of "collapsed spaces"). Invisible characters such as the
-    soft hyphen and the zero-width space are kept.
+    The normalization is RN-302's with the answer to Q-01-2: invisible characters removed
+    (`INVISIBLE_CHARACTERS`, before anything else), NFC, lowercase, collapsed spaces, unified
+    quotes and dashes (`QUOTE_AND_DASH_UNIFICATION`). Each run of `SPACES` characters becomes a
+    single " ", without trimming the ends: trimming (d2) belongs to the comparison, in
+    `verify_excerpt` and `locate_excerpt`.
 
     The text is handled in pieces that NFC normalizes independently. So lowercasing does not
     depend on context: "Σ" always becomes "σ", and the normalization of a piece of the original
     is the matching piece of the normalization.
 
     `position_map[k]` is the position, in the original, of the start of the piece that produced
-    character `k` of the normalized text. A character that becomes two when lowercased ("İ") gives
-    two equal entries, and a collapsed space points to the start of the run of spaces. The map
-    has one extra entry at the end, equal to `len(text)`, and never decreases. Positions count
-    characters (code points), as in Python slicing.
+    character `k` of the normalized text; the map skips the removed invisible characters. A
+    character that becomes two when lowercased ("İ") gives two equal entries, and a collapsed
+    space points to the start of the run of spaces. The map has one extra entry at the end, equal
+    to `len(text)`, and never decreases. Positions count characters (code points), as in Python
+    slicing.
 
     Only the positions in `piece_boundaries(position_map)` match a cut in the original: an
     excerpt `[a, b)` of the normalized text is the piece `[position_map[a], position_map[b])` of
     the original only when `a` and `b` are boundaries. Cutting at another position would
     separate, for instance, "e" from the accent that goes with it.
     """
-    characters: list[str] = []
-    position_map: list[int] = []
-    for start, end in _segments(text):
-        for character in _normalize_segment(text[start:end]):
-            if character in SPACES:
-                if characters and characters[-1] == " ":
-                    continue
-                character = " "
-            characters.append(character)
-            position_map.append(start)
-    position_map.append(len(text))
-    return "".join(characters), tuple(position_map)
+    normalized, starts, _ = _normalize_with_maps(text)
+    return normalized, starts
 
 
 def piece_boundaries(position_map: tuple[int, ...]) -> tuple[int, ...]:
@@ -176,8 +259,13 @@ def normalize_text(text: str) -> str:
     return normalize_with_map(text)[0]
 
 
+def _compared(text: str) -> str:
+    """RN-302 with Q-01-2 (d2): what is compared, the normalized text without the end spaces."""
+    return normalize_text(text).strip(" ")
+
+
 def _has_letter_or_digit(text: str) -> bool:
-    """RN-302, provisional (option 1 of Q-01-2): an excerpt with no letter or digit is not evidence.
+    """RN-302 (Q-01-2): an excerpt with no letter or digit is not evidence.
 
     Without this check, an empty excerpt, one of only spaces or only punctuation ("—") would be a
     "contiguous piece" of almost any source and, under the short-excerpt cap, would support
@@ -193,11 +281,20 @@ def _has_letter_or_digit(text: str) -> bool:
 def _cuts(text: str) -> frozenset[int]:
     """Positions of the original where a cut does not split a composed character.
 
-    They are the starts of the pieces that NFC normalizes independently, plus the end of the
-    text. Cutting at another position would separate, for instance, "e" from the combining
-    accent that goes with it.
+    The pieces that NFC normalizes independently are found in the text without invisible
+    characters. Between two pieces, any position in the run of invisible characters that
+    separates them is a cut, and so are the start and the end of the text. Cutting at another
+    position would separate, for instance, "e" from the combining accent that goes with it, even
+    with an invisible character between them.
     """
-    return frozenset(start for start, _ in _segments(text)) | {len(text)}
+    visible, kept = _visible(text)
+    cuts: set[int] = set()
+    previous_end = 0
+    for start, end in _segments(visible):
+        cuts.update(range(previous_end, kept[start] + 1))
+        previous_end = kept[end - 1] + 1
+    cuts.update(range(previous_end, len(text) + 1))
+    return frozenset(cuts)
 
 
 def _valid_positions(source_text: str, start: int, end: int) -> bool:
@@ -211,16 +308,17 @@ def verify_excerpt(source_text: str, excerpt: str, start: int, end: int) -> bool
     """RN-302: tells whether the excerpt is a contiguous piece of the source at `[start, end)`.
 
     The check is strict: the normalized excerpt (`normalize_text`) must equal the normalized
-    piece `source_text[start:end]`. Positions count characters of the source text (the
+    piece `source_text[start:end]`, after trimming the spaces at the ends of both (Q-01-2, d2;
+    invisible characters are already gone). Positions count characters of the source text (the
     anonymized text), must be inside it, with `start < end`, and cannot cut a composed character
-    in half. An excerpt with no letter or digit is invalid (provisional, Q-01-2). An invalid
-    position returns `False`, never raises an exception.
+    in half. An excerpt with no letter or digit is invalid (Q-01-2). An invalid position returns
+    `False`, never raises an exception.
     """
     if not _has_letter_or_digit(normalize_text(excerpt)):
         return False
     if not _valid_positions(source_text, start, end):
         return False
-    return normalize_text(source_text[start:end]) == normalize_text(excerpt)
+    return _compared(source_text[start:end]) == _compared(excerpt)
 
 
 def locate_excerpt(source_text: str, excerpt: str) -> tuple[tuple[int, int], ...]:
@@ -231,23 +329,23 @@ def locate_excerpt(source_text: str, excerpt: str) -> tuple[tuple[int, int], ...
     (`piece_boundaries`); an occurrence inside a composed character or inside the two-character
     lowercase ("İ") does not count. Every returned position passes `verify_excerpt`.
 
-    One occurrence in the normalized text gives a single position in the original. When the
-    excerpt starts or ends on a collapsed space, the position covers the whole run of spaces,
-    although `verify_excerpt` also accepts cuts in the middle of it. An excerpt with no letter or
-    digit is not located (provisional, Q-01-2). Which occurrence becomes the evidence is up to
-    the caller (Q-01-1).
+    One occurrence in the normalized text gives a single position in the original. The excerpt
+    is compared without the spaces at its ends (Q-01-2, d2), and the position leaves out the
+    spaces and invisible characters at the ends of the occurrence, although `verify_excerpt`
+    also accepts them. An excerpt with no letter or digit is not located (Q-01-2). Which
+    occurrence becomes the evidence is up to the caller (Q-01-1).
     """
-    target = normalize_text(excerpt)
+    target = _compared(excerpt)
     if not _has_letter_or_digit(target):
         return ()
-    normalized, position_map = normalize_with_map(source_text)
-    boundaries = frozenset(piece_boundaries(position_map))
+    normalized, starts, ends = _normalize_with_maps(source_text)
+    boundaries = frozenset(piece_boundaries(starts))
     occurrences: list[tuple[int, int]] = []
     start = normalized.find(target)
     while start != -1:
         end = start + len(target)
         if start in boundaries and end in boundaries:
-            occurrences.append((position_map[start], position_map[end]))
+            occurrences.append((starts[start], ends[end - 1]))
         start = normalized.find(target, start + 1)
     return tuple(occurrences)
 
