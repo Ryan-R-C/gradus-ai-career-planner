@@ -1,5 +1,7 @@
 """Goal validation (RN-401) and the matrix recorded in the goal (RN-410); task 01.11.
 
+Transition type derivation (RN-104); task 01.12.
+
 The limits come from section 13 (`config.py`) and reach the domain as arguments. The matrix is
 the fictitious one of `factories` (RN-901).
 """
@@ -9,7 +11,13 @@ from typing import Any
 import pytest
 
 from gradus.config import Parameters
-from gradus.domain.goal import GoalError, InvalidGoal, build_goal, validate_goal
+from gradus.domain.goal import (
+    GoalError,
+    InvalidGoal,
+    build_goal,
+    derive_transition_type,
+    validate_goal,
+)
 from gradus.domain.models import Goal, Rung, TransitionType
 from tests.domain import factories
 
@@ -207,3 +215,125 @@ def test_rn410_valid_goal_carries_matrix_id_and_version() -> None:
         company_type=None,
         transition_type=TransitionType.ROLE_CHANGE,
     )
+
+
+# ---------------------------------------------------------------- RN-104 (task 01.12)
+
+
+def _current_role(
+    *,
+    matrix_id: str | None = None,
+    rung_id: str | None = None,
+    text: str = "Current role",
+    area: str = "TECHNOLOGY",
+):
+    from gradus.domain.models import Area, CurrentRole
+    return CurrentRole(
+        matrix_id=matrix_id,
+        rung_id=rung_id,
+        text=text,
+        area=Area(area),
+    )
+
+
+def _target_matrix(
+    *,
+    id: str = "TARGET_MATRIX",
+    version: str = "1.0.0",
+    area: str = "TECHNOLOGY",
+    references: tuple = (),
+):
+    from gradus.domain.models import (
+        Area,
+        BilingualText,
+        Matrix,
+        MatrixSource,
+    )
+    return Matrix(
+        id=id,
+        version=version,
+        source=MatrixSource.CURATED,
+        role=BilingualText(pt="Target role (pt)", en="Target role (en)"),
+        area=Area(area),
+        references=references,
+        rungs=(
+            Rung(
+                id="RUNG-1",
+                name=BilingualText(pt="Rung 1 (pt)", en="Rung 1 (en)"),
+                order=1,
+                expected_level={},
+            ),
+        ),
+        competencies=(),
+        formal_requirements=(),
+        proof_types=(),
+        curation=None,
+    )
+
+
+# Row 1: same curated role -> LEVEL_UP
+def test_rn104_same_curated_role_is_level_up() -> None:
+    current = _current_role(matrix_id="MATRIX-A", rung_id="RUNG-1", area="TECHNOLOGY")
+    target = _target_matrix(id="MATRIX-A", area="TECHNOLOGY")
+    assert derive_transition_type(current, target) is TransitionType.LEVEL_UP
+
+
+# Row 1 (same matrix_id) wins over area OTHER
+def test_rn104_same_matrix_id_wins_over_current_role_other_area() -> None:
+    current = _current_role(matrix_id="MATRIX-A", rung_id="RUNG-1", area="OTHER")
+    target = _target_matrix(id="MATRIX-A", area="OTHER")
+    assert derive_transition_type(current, target) is TransitionType.LEVEL_UP
+
+
+# Row 2: current role in OTHER area -> AREA_CHANGE (even if area differs from target)
+def test_rn104_current_role_other_area_is_area_change() -> None:
+    current = _current_role(matrix_id="MATRIX-B", rung_id="RUNG-1", area="OTHER")
+    target = _target_matrix(id="MATRIX-A", area="TECHNOLOGY")
+    assert derive_transition_type(current, target) is TransitionType.AREA_CHANGE
+
+
+# Row 3: different area -> AREA_CHANGE
+def test_rn104_different_area_is_area_change() -> None:
+    current = _current_role(matrix_id="MATRIX-B", rung_id="RUNG-1", area="TECHNOLOGY")
+    target = _target_matrix(id="MATRIX-A", area="NURSING")
+    assert derive_transition_type(current, target) is TransitionType.AREA_CHANGE
+
+
+# Row 4: same area, different matrix_id -> ROLE_CHANGE
+def test_rn104_different_curated_role_same_area_is_role_change() -> None:
+    current = _current_role(matrix_id="MATRIX-B", rung_id="RUNG-1", area="TECHNOLOGY")
+    target = _target_matrix(id="MATRIX-A", area="TECHNOLOGY")
+    assert derive_transition_type(current, target) is TransitionType.ROLE_CHANGE
+
+
+# Typed current role (no matrix_id) falls through to area comparison
+def test_rn104_typed_current_role_same_area_is_role_change() -> None:
+    current = _current_role(matrix_id=None, rung_id=None, area="TECHNOLOGY")
+    target = _target_matrix(id="MATRIX-A", area="TECHNOLOGY")
+    assert derive_transition_type(current, target) is TransitionType.ROLE_CHANGE
+
+
+def test_rn104_typed_current_role_different_area_is_area_change() -> None:
+    current = _current_role(matrix_id=None, rung_id=None, area="TECHNOLOGY")
+    target = _target_matrix(id="MATRIX-A", area="NURSING")
+    assert derive_transition_type(current, target) is TransitionType.AREA_CHANGE
+
+
+# None matrix_id and None area (should be OTHER by validation) -> AREA_CHANGE
+def test_rn104_typed_current_role_other_area_is_area_change() -> None:
+    current = _current_role(matrix_id=None, rung_id=None, area="OTHER")
+    target = _target_matrix(id="MATRIX-A", area="TECHNOLOGY")
+    assert derive_transition_type(current, target) is TransitionType.AREA_CHANGE
+
+
+def test_rn104_invalid_current_role_type_raises() -> None:
+    _current_role(matrix_id="MATRIX-B", rung_id="RUNG-1", area="TECHNOLOGY")
+    target = _target_matrix(id="MATRIX-A", area="TECHNOLOGY")
+    with pytest.raises(ValueError, match="current_role must be a CurrentRole"):
+        derive_transition_type("not a current role", target)  # type: ignore[arg-type]
+
+
+def test_rn104_invalid_target_matrix_type_raises() -> None:
+    current = _current_role(matrix_id="MATRIX-B", rung_id="RUNG-1", area="TECHNOLOGY")
+    with pytest.raises(ValueError, match="target_matrix must be a Matrix"):
+        derive_transition_type(current, "not a matrix")  # type: ignore[arg-type]
