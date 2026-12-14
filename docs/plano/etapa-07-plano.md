@@ -54,7 +54,7 @@ conferidos antes de aparecer. Há revisão pela pessoa e exportação em Markdow
 
 - Etapa 1: entidades e enums (`models.py`), lacunas, prioridade e ordem (RN-505), pontos fortes
   (RN-506), horizonte (01.11), classificação que devolve as evidências aceitas nos passos 2 e 3
-  (01.15), alocação (`distribuir_horas`, `alocar_horas` e `agendar`, 01.19 a 01.21), `Parameters`
+  (01.15), alocação (`distribute_hours`, `alocar_horas` e `agendar`, 01.19 a 01.21), `Parameters`
   em `config.py` e porta `Clock`.
 - Etapa 2: matriz validada (competências, importância, indicadores, `tipos_prova`,
   `requisitos_formais`) e a matriz TEC_DEV.
@@ -170,7 +170,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
     `test_rn611_itens_que_saem_ficam_sem_horas_e_fora_da_trilha`;
     `test_rn612_itens_feito_e_descartado_nao_entram_na_alocacao`.
   - Implementação: em `domain/plan.py`, `para_itens_alocaveis(itens, mapa_lacunas)` (converte
-    para `ItemAlocavel`) e `agendar_itens(itens, *, horas_semana, horizonte_semanas, ...)`, que
+    para `AllocatableItem`) e `agendar_itens(itens, *, horas_semana, horizonte_semanas, ...)`, que
     chama `alocar_horas` e `agendar` da etapa 1 e preenche `horas_semana`, `semana_inicio` e
     `semana_fim`; os itens que saem vão para `Plan.itens_fora_do_horizonte`.
   - Pronto quando: `uv run pytest tests/domain/test_plan.py -q` passa.
