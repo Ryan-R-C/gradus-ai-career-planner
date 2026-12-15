@@ -13,8 +13,24 @@ from hypothesis import strategies as st
 
 from gradus.config import Parameters
 from gradus.domain.gaps import GapMap, compute_gaps
-from gradus.domain.interview import InterviewEndReason, interview_end_reason, next_gap
-from gradus.domain.models import GapType, Priority
+from gradus.domain.interview import (
+    Classification,
+    ClassificationType,
+    InterviewEndReason,
+    apply_classification,
+    classify_answer,
+    interview_end_reason,
+    next_gap,
+)
+from gradus.domain.models import (
+    CompetencyAssessment,
+    ConcreteExample,
+    ExampleContext,
+    GapType,
+    KnowledgeClaim,
+    Priority,
+    StructuredAnswer,
+)
 from tests.domain import factories
 
 MATRIX = factories.complete_curated_matrix()
@@ -216,3 +232,360 @@ def test_interview_end_reasons_are_the_plan_ones() -> None:
         "PERSON_REQUEST",
     ]
     assert all(reason.name == reason.value for reason in InterviewEndReason)
+
+
+# ---------------------------------------------------------------- RN-510 classification (01.15)
+
+
+def test_rn510_1_skipped_becomes_pending() -> None:
+    """RN-510, step 1: skipping the question makes the gap PENDING."""
+    gap = FULL_MAP.gaps[0]
+    classification = classify_answer(
+        gap=gap,
+        matrix=MATRIX,
+        answer=None,
+        evidence=(),
+        sources={},
+        skipped=True,
+        min_evidence_words_for_level=1,
+        max_follow_ups=2,
+    )
+    assert classification.kind is ClassificationType.PENDING
+    assert classification.follow_up is False
+    assert classification.accepted_level is None
+    assert classification.accepted_evidence == ()
+
+
+def test_rn510_1_skipped_wins_even_with_valid_example() -> None:
+    """RN-510, step 1 before step 3: skip wins even with a valid example at level."""
+    gap = FULL_MAP.gaps[0]
+    answer = StructuredAnswer(
+        competency_id=gap.competency_id,
+        excerpt="valid example",
+        has_example=True,
+        example=ConcreteExample(
+            situation="context", action="action", result="result", context=ExampleContext.WORK
+        ),
+        proposed_level=3,
+        indicator_id="GEN_3",
+        knowledge_claim=KnowledgeClaim.YES,
+    )
+    classification = classify_answer(
+        gap=gap,
+        matrix=MATRIX,
+        answer=answer,
+        evidence=(),
+        sources={"message_current": "this is a valid example"},
+        skipped=True,
+        min_evidence_words_for_level=1,
+        max_follow_ups=2,
+    )
+    assert classification.kind is ClassificationType.PENDING
+
+
+def test_rn510_2_valid_example_at_expected_level_becomes_information() -> None:
+    """RN-510, step 3: valid example at or above expected level → INFORMATION."""
+    gap = FULL_MAP.gaps[0]  # expected_level=3
+    answer = StructuredAnswer(
+        competency_id=gap.competency_id,
+        excerpt="example",
+        has_example=True,
+        example=ConcreteExample(
+            situation="context", action="action", result="result", context=ExampleContext.WORK
+        ),
+        proposed_level=3,
+        indicator_id="GEN_3",
+        knowledge_claim=KnowledgeClaim.YES,
+    )
+    classification = classify_answer(
+        gap=gap,
+        matrix=MATRIX,
+        answer=answer,
+        evidence=(),
+        sources={"message_current": "this is an example"},
+        skipped=False,
+        min_evidence_words_for_level=1,
+        max_follow_ups=2,
+    )
+    assert classification.kind is ClassificationType.INFORMATION
+
+
+def test_rn510_3_valid_example_below_expected_becomes_competency() -> None:
+    """RN-510, step 4: valid example below expected level → COMPETENCY."""
+    gap = FULL_MAP.gaps[0]  # expected_level=3
+    answer = StructuredAnswer(
+        competency_id=gap.competency_id,
+        excerpt="example",
+        has_example=True,
+        example=ConcreteExample(
+            situation="context", action="action", result="result", context=ExampleContext.WORK
+        ),
+        proposed_level=1,
+        indicator_id="GEN_1",
+        knowledge_claim=KnowledgeClaim.YES,
+    )
+    classification = classify_answer(
+        gap=gap,
+        matrix=MATRIX,
+        answer=answer,
+        evidence=(),
+        sources={"message_current": "example"},
+        skipped=False,
+        min_evidence_words_for_level=1,
+        max_follow_ups=2,
+    )
+    assert classification.kind is ClassificationType.COMPETENCY
+    assert classification.accepted_level == 1
+
+
+def test_rn510_4_no_example_declares_knows_becomes_evidence() -> None:
+    """RN-510, step 5: no example and declares knowing → EVIDENCE."""
+    gap = FULL_MAP.gaps[0]
+    answer = StructuredAnswer(
+        competency_id=gap.competency_id,
+        excerpt="no example",
+        has_example=False,
+        example=None,
+        proposed_level=0,
+        indicator_id="GEN_0",
+        knowledge_claim=KnowledgeClaim.YES,
+    )
+    classification = classify_answer(
+        gap=gap,
+        matrix=MATRIX,
+        answer=answer,
+        evidence=(),
+        sources={},
+        skipped=False,
+        min_evidence_words_for_level=1,
+        max_follow_ups=2,
+    )
+    assert classification.kind is ClassificationType.EVIDENCE
+
+
+def test_rn510_5_no_example_does_not_know_becomes_competency() -> None:
+    """RN-510, step 6: no example and doesn't know → COMPETENCY."""
+    gap = FULL_MAP.gaps[0]
+    answer = StructuredAnswer(
+        competency_id=gap.competency_id,
+        excerpt="no example",
+        has_example=False,
+        example=None,
+        proposed_level=0,
+        indicator_id="GEN_0",
+        knowledge_claim=KnowledgeClaim.NO,
+    )
+    classification = classify_answer(
+        gap=gap,
+        matrix=MATRIX,
+        answer=answer,
+        evidence=(),
+        sources={},
+        skipped=False,
+        min_evidence_words_for_level=1,
+        max_follow_ups=2,
+    )
+    assert classification.kind is ClassificationType.COMPETENCY
+
+
+def _assessment(
+    competency_id: str,
+    level: int = 0,
+    evidence_ids: tuple[str, ...] = (),
+    indicator_id: str | None = None,
+) -> CompetencyAssessment:
+    return CompetencyAssessment(
+        competency_id=competency_id,
+        current_level=level,
+        evidence_ids=evidence_ids,
+        indicator_id=indicator_id,
+    )
+
+
+# ---------------------------------------------------------------- RN-510 application (task 01.16)
+
+
+def test_rn510_3_current_level_becomes_max_of_current_and_accepted() -> None:
+    """RN-510, step 3: accepted_level becomes max(current, accepted).
+
+    Uses accepted_level=0 because level >= 1 requires evidence_ids (RN-301),
+    which is tested separately via test_rn301.
+    """
+    gap = FULL_MAP.gaps[0]  # current_level=0
+    classification = Classification(
+        kind=ClassificationType.COMPETENCY,
+        follow_up=False,
+        accepted_level=0,
+        accepted_evidence=(),
+    )
+    gap_map, assessments = apply_classification(
+        map=FULL_MAP,
+        assessments={"COMP-FIC-D": _assessment("COMP-FIC-D", 0)},
+        competency_id=gap.competency_id,
+        classification=classification,
+        matrix=MATRIX,
+    )
+    updated_gap = next(g for g in gap_map.gaps if g.competency_id == gap.competency_id)
+    assert updated_gap.current_level == 0  # max(0, 0) = 0
+    assert updated_gap.distance == gap.expected_level - 0  # 3 - 0 = 3
+    assert assessments["COMP-FIC-D"].current_level == 0
+
+
+def test_rn510_3_distance_is_recalculated() -> None:
+    """RN-510, step 3: distance is recalculated after the level changes."""
+    gap = FULL_MAP.gaps[0]  # current=0, expected=3, distance=3
+    classification = Classification(
+        kind=ClassificationType.COMPETENCY,
+        follow_up=False,
+        accepted_level=0,
+        accepted_evidence=(),
+    )
+    gap_map, _assessments = apply_classification(
+        map=FULL_MAP,
+        assessments={"COMP-FIC-D": _assessment("COMP-FIC-D", 0)},
+        competency_id=gap.competency_id,
+        classification=classification,
+        matrix=MATRIX,
+    )
+    updated_gap = next(g for g in gap_map.gaps if g.competency_id == gap.competency_id)
+    assert updated_gap.distance == 3  # 3 - 0
+
+
+def test_rn510_3_accepted_below_current_does_not_lower_level() -> None:
+    """RN-510, step 3: accepted below current keeps the current level."""
+    gap = FULL_MAP.gaps[0]  # current_level=0
+    classification = Classification(
+        kind=ClassificationType.COMPETENCY,
+        follow_up=False,
+        accepted_level=0,
+        accepted_evidence=(),
+    )
+    gap_map, _assessments = apply_classification(
+        map=FULL_MAP,
+        assessments={"COMP-FIC-D": _assessment("COMP-FIC-D", 0)},
+        competency_id=gap.competency_id,
+        classification=classification,
+        matrix=MATRIX,
+    )
+    updated_gap = next(g for g in gap_map.gaps if g.competency_id == gap.competency_id)
+    assert updated_gap.current_level == 0  # max(0, 0) = 0
+    assert updated_gap.distance == 3
+
+
+def test_rn301_level_that_rises_leads_to_accepted_evidence() -> None:
+    """RN-301: level 1 or above needs evidence_ids and indicator_id."""
+    with pytest.raises(ValueError, match="RN-301"):
+        CompetencyAssessment(
+            competency_id="COMP-FIC-D",
+            current_level=1,
+            evidence_ids=(),
+            indicator_id=None,
+        )
+
+
+def test_rn511_follow_up_increments_and_stays_unclassified() -> None:
+    """RN-511: follow-up increments follow_ups and the gap stays UNCLASSIFIED."""
+    gap = FULL_MAP.gaps[0]
+    classification = Classification(
+        kind=ClassificationType.UNCLASSIFIED,
+        follow_up=True,
+        accepted_level=None,
+        accepted_evidence=(),
+    )
+    gap_map, _assessments = apply_classification(
+        map=FULL_MAP,
+        assessments={"COMP-FIC-D": _assessment("COMP-FIC-D", 0)},
+        competency_id=gap.competency_id,
+        classification=classification,
+        matrix=MATRIX,
+    )
+    updated_gap = next(g for g in gap_map.gaps if g.competency_id == gap.competency_id)
+    assert updated_gap.kind is GapType.UNCLASSIFIED
+    assert updated_gap.follow_ups == 1
+
+
+def test_rn510_steps_1_4_5_6_only_change_kind() -> None:
+    """RN-510, steps 1, 4, 5 e 6: PENDING/EVIDENCE only changes the kind, not levels."""
+    gap = FULL_MAP.gaps[0]
+    for kind in (ClassificationType.PENDING, ClassificationType.EVIDENCE):
+        classification = Classification(
+            kind=kind,
+            follow_up=False,
+            accepted_level=None,
+            accepted_evidence=(),
+        )
+        gap_map, _assessments = apply_classification(
+            map=FULL_MAP,
+            assessments={"COMP-FIC-D": _assessment("COMP-FIC-D", 0)},
+            competency_id=gap.competency_id,
+            classification=classification,
+            matrix=MATRIX,
+        )
+        updated_gap = next(g for g in gap_map.gaps if g.competency_id == gap.competency_id)
+        assert updated_gap.kind.value == kind.value
+        assert updated_gap.current_level == gap.current_level
+        assert updated_gap.distance == gap.distance
+
+
+def test_rn505_order_is_recalculated_after_distance_change() -> None:
+    """RN-505: gaps are reordered after a distance change.
+
+    When an answer with valid example at level 2 (below expected 3) is classified as COMPETENCY:
+    - NEW level becomes 2 (max of current 0 and accepted 2)
+    - DISTANCE becomes 1 (expected 3 minus current 2)
+    - COMP-FIC-D moves to last position among HIGH priority gaps
+    """
+    gap = FULL_MAP.gaps[0]  # COMP-FIC-D, expected_level=3
+    answer = StructuredAnswer(
+        competency_id=gap.competency_id,
+        excerpt="valid example",
+        has_example=True,
+        example=ConcreteExample(
+            situation="context", action="action", result="result", context=ExampleContext.WORK
+        ),
+        proposed_level=2,
+        indicator_id="GEN_2",
+        knowledge_claim=KnowledgeClaim.YES,
+    )
+    classification = classify_answer(
+        gap=gap,
+        matrix=MATRIX,
+        answer=answer,
+        evidence=(),
+        sources={"message_current": "this is a valid example"},
+        skipped=False,
+        min_evidence_words_for_level=1,
+        max_follow_ups=2,
+    )
+    assert classification.kind is ClassificationType.COMPETENCY
+    assert classification.accepted_level == 2
+
+    gap_map, _assessments = apply_classification(
+        map=FULL_MAP,
+        assessments={"COMP-FIC-D": _assessment("COMP-FIC-D", 0, indicator_id="GEN_2")},
+        competency_id=gap.competency_id,
+        classification=classification,
+        matrix=MATRIX,
+    )
+    # COMP-FIC-D now has distance 1 (3-2), so HIGH gaps with larger distance come first
+    high_gaps = [g for g in gap_map.gaps if g.priority is Priority.HIGH]
+    assert high_gaps[-1].competency_id == "COMP-FIC-D"
+
+
+def test_rn510_information_classification_rejected_until_task_01_17() -> None:
+    """RN-510, step 2: INFORMATION classification raises ValueError until task 01.17."""
+    gap = FULL_MAP.gaps[0]
+    classification = Classification(
+        kind=ClassificationType.INFORMATION,
+        follow_up=False,
+        accepted_level=None,
+        accepted_evidence=(),
+    )
+    with pytest.raises(ValueError, match="INFORMATION"):
+        apply_classification(
+            map=FULL_MAP,
+            assessments={"COMP-FIC-D": _assessment("COMP-FIC-D", 0)},
+            competency_id=gap.competency_id,
+            classification=classification,
+            matrix=MATRIX,
+        )
