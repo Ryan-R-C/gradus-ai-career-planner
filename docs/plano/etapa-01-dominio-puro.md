@@ -237,7 +237,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Pronto quando: `uv run pytest tests/domain/test_goal.py tests/domain/test_plan.py -q` passa
     (`test_objetivo.py` virou `test_goal.py`, com o módulo `goal.py`).
 
-- [ ] **01.12 Tipo de transição** · RN-104 · Tamanho P · Depende de: 01.4 · (Q-01-4 respondida no #2: opção (B))
+- [x] **01.12 Tipo de transição** · RN-104 · Tamanho P · Depende de: 01.4 · (Q-01-4 respondida no #2: opção (B))
   - Teste primeiro: `test_rn104_mesmo_cargo_curado_e_subir_nivel`;
     `test_rn104_cargo_curado_diferente_na_mesma_area_e_mudanca_funcao`;
     `test_rn104_area_diferente_e_mudanca_area`; `test_rn104_cargo_atual_em_outra_e_mudanca_area`;

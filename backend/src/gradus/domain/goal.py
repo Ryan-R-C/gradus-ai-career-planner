@@ -1,4 +1,5 @@
-"""Goal: validation of what the person asks for (RN-401) and the matrix recorded with it (RN-410).
+"""Goal: validation of what the person asks for (RN-401), the matrix recorded with it (RN-410),
+and transition type derivation (RN-104).
 
 Task 01.11. The caps (`MAX_DEADLINE_MONTHS`, `MAX_WEEKLY_HOURS`) are section 13 parameters and
 reach the domain as arguments, read from `config.py` by the caller. Standard library only.
@@ -6,7 +7,7 @@ reach the domain as arguments, read from `config.py` by the caller. Standard lib
 
 from enum import StrEnum
 
-from gradus.domain.models import Goal, Matrix, TransitionType
+from gradus.domain.models import CurrentRole, Goal, Matrix, TransitionType
 
 
 class GoalError(StrEnum):
@@ -122,3 +123,39 @@ def build_goal(
         company_type=company_type if company_type and company_type.strip() else None,
         transition_type=transition_type,
     )
+
+
+# ---------------------------------------------------------------- RN-104 (task 01.12)
+
+
+def derive_transition_type(current_role: CurrentRole, target_matrix: Matrix) -> TransitionType:
+    """RN-104: derive the transition type by comparing the confirmed current role with the target.
+
+    The decision table is processed top-to-bottom (Q-01-4 option B):
+
+    1. LEVEL_UP: same curated role → identical non-empty `matrix_id`.
+    2. AREA_CHANGE: current role area is OTHER.
+    3. AREA_CHANGE: current role area differs from target matrix area.
+    4. ROLE_CHANGE: same area, different role (different `matrix_id` or typed current role).
+
+    The type only affects texts and metrics; no calculation rule depends on it.
+    """
+    if not isinstance(current_role, CurrentRole):
+        raise ValueError("current_role must be a CurrentRole")
+    if not isinstance(target_matrix, Matrix):
+        raise ValueError("target_matrix must be a Matrix")
+
+    # Row 1: same curated role (identical non-empty matrix_id) -> LEVEL_UP
+    if current_role.matrix_id is not None and current_role.matrix_id == target_matrix.id:
+        return TransitionType.LEVEL_UP
+
+    # Row 2: current role in OTHER area -> AREA_CHANGE
+    if current_role.area == current_role.area.OTHER:
+        return TransitionType.AREA_CHANGE
+
+    # Row 3: different area -> AREA_CHANGE
+    if current_role.area != target_matrix.area:
+        return TransitionType.AREA_CHANGE
+
+    # Row 4: same area, different role -> ROLE_CHANGE
+    return TransitionType.ROLE_CHANGE
