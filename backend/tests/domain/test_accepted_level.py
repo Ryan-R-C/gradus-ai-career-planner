@@ -294,7 +294,11 @@ def _pending_evidence(source_id: str, excerpt: str) -> Evidence:
     )
 
 
-@pytest.mark.xfail(strict=True, reason="task 01.26 (Q-01-12 b): marker-only excerpt is invalid")
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="task 01.26 (Q-01-12 b): marker-only excerpt is invalid",
+)
 def test_pending_01_26_marker_only_excerpt_supports_no_level() -> None:
     """RN-302 with the answer to Q-01-12 (b): an excerpt with only anonymizer markers is invalid."""
     evidence = _pending_evidence("resume-markers", "[NOME] [EMAIL] [TELEFONE]")
@@ -308,7 +312,11 @@ def test_pending_01_26_marker_only_excerpt_supports_no_level() -> None:
     assert result.level == 0
 
 
-@pytest.mark.xfail(strict=True, reason="task 01.27 (Q-01-3 c2): a list of short items has cap 1")
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="task 01.27 (Q-01-3 c2): a list of short items has cap 1",
+)
 def test_pending_01_27_list_of_short_items_has_cap_1() -> None:
     """RN-303 with the answer to Q-01-3 (c2): six short items do not lift the cap."""
     evidence = _pending_evidence("resume-list", "Python, Django, SQL, Docker, AWS, Linux")
