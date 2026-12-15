@@ -228,6 +228,7 @@ def _current_role(
     area: str = "TECHNOLOGY",
 ):
     from gradus.domain.models import Area, CurrentRole
+
     return CurrentRole(
         matrix_id=matrix_id,
         rung_id=rung_id,
@@ -249,6 +250,7 @@ def _target_matrix(
         Matrix,
         MatrixSource,
     )
+
     return Matrix(
         id=id,
         version=version,
