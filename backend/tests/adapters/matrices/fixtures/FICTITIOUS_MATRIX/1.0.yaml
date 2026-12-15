@@ -1,0 +1,313 @@
+# Synthetic matrix (RN-901): mirrors tests/domain/factories.complete_curated_matrix(),
+# with version "1.0" (one file per version, Q-02-3 (A)).
+# Fictitious IDs, texts and references; never a real role or source (golden rule 4).
+id: FICTITIOUS_MATRIX
+version: "1.0"
+source: CURATED
+role:
+  pt: Fictitious role (pt)
+  en: Fictitious role (en)
+area: TECHNOLOGY
+references:
+- system: ESCO
+  code_or_url: esco-fictitious:occupation-1
+- system: CBO
+  code_or_url: cbo-fictitious:occupation-1
+rungs:
+- id: RUNG-FIC-1
+  name:
+    pt: Fictitious rung 1 (pt)
+    en: Fictitious rung 1 (en)
+  order: 1
+  expected_level:
+    COMP-FIC-A: 1
+    COMP-FIC-B: 2
+    COMP-FIC-C: 1
+    COMP-FIC-D: 2
+    COMP-FIC-E: 1
+    COMP-FIC-F: 2
+    COMP-FIC-G: 1
+    COMP-FIC-H: 2
+- id: RUNG-FIC-2
+  name:
+    pt: Fictitious rung 2 (pt)
+    en: Fictitious rung 2 (en)
+  order: 2
+  expected_level:
+    COMP-FIC-A: 2
+    COMP-FIC-B: 3
+    COMP-FIC-C: 2
+    COMP-FIC-D: 3
+    COMP-FIC-E: 2
+    COMP-FIC-F: 3
+    COMP-FIC-G: 2
+    COMP-FIC-H: 3
+competencies:
+- id: COMP-FIC-A
+  name:
+    pt: Fictitious competency A (pt)
+    en: Fictitious competency A (en)
+  description:
+    pt: Fictitious description A (pt)
+    en: Fictitious description A (en)
+  importance: ESSENTIAL
+  indicators:
+    1:
+    - id: IND-FIC-A-1
+      text:
+        pt: Fictitious indicator A1 (pt)
+        en: Fictitious indicator A1 (en)
+    2:
+    - id: IND-FIC-A-2
+      text:
+        pt: Fictitious indicator A2 (pt)
+        en: Fictitious indicator A2 (en)
+    3:
+    - id: IND-FIC-A-3
+      text:
+        pt: Fictitious indicator A3 (pt)
+        en: Fictitious indicator A3 (en)
+    4:
+    - id: IND-FIC-A-4
+      text:
+        pt: Fictitious indicator A4 (pt)
+        en: Fictitious indicator A4 (en)
+  esco_reference: esco-fictitious:skill-A
+  added_by_person: false
+- id: COMP-FIC-B
+  name:
+    pt: Fictitious competency B (pt)
+    en: Fictitious competency B (en)
+  description:
+    pt: Fictitious description B (pt)
+    en: Fictitious description B (en)
+  importance: IMPORTANT
+  indicators:
+    1:
+    - id: IND-FIC-B-1
+      text:
+        pt: Fictitious indicator B1 (pt)
+        en: Fictitious indicator B1 (en)
+    2:
+    - id: IND-FIC-B-2
+      text:
+        pt: Fictitious indicator B2 (pt)
+        en: Fictitious indicator B2 (en)
+    3:
+    - id: IND-FIC-B-3
+      text:
+        pt: Fictitious indicator B3 (pt)
+        en: Fictitious indicator B3 (en)
+    4:
+    - id: IND-FIC-B-4
+      text:
+        pt: Fictitious indicator B4 (pt)
+        en: Fictitious indicator B4 (en)
+  esco_reference: esco-fictitious:skill-B
+  added_by_person: false
+- id: COMP-FIC-C
+  name:
+    pt: Fictitious competency C (pt)
+    en: Fictitious competency C (en)
+  description:
+    pt: Fictitious description C (pt)
+    en: Fictitious description C (en)
+  importance: DESIRABLE
+  indicators:
+    1:
+    - id: IND-FIC-C-1
+      text:
+        pt: Fictitious indicator C1 (pt)
+        en: Fictitious indicator C1 (en)
+    2:
+    - id: IND-FIC-C-2
+      text:
+        pt: Fictitious indicator C2 (pt)
+        en: Fictitious indicator C2 (en)
+    3:
+    - id: IND-FIC-C-3
+      text:
+        pt: Fictitious indicator C3 (pt)
+        en: Fictitious indicator C3 (en)
+    4:
+    - id: IND-FIC-C-4
+      text:
+        pt: Fictitious indicator C4 (pt)
+        en: Fictitious indicator C4 (en)
+  esco_reference: esco-fictitious:skill-C
+  added_by_person: false
+- id: COMP-FIC-D
+  name:
+    pt: Fictitious competency D (pt)
+    en: Fictitious competency D (en)
+  description:
+    pt: Fictitious description D (pt)
+    en: Fictitious description D (en)
+  importance: ESSENTIAL
+  indicators:
+    1:
+    - id: IND-FIC-D-1
+      text:
+        pt: Fictitious indicator D1 (pt)
+        en: Fictitious indicator D1 (en)
+    2:
+    - id: IND-FIC-D-2
+      text:
+        pt: Fictitious indicator D2 (pt)
+        en: Fictitious indicator D2 (en)
+    3:
+    - id: IND-FIC-D-3
+      text:
+        pt: Fictitious indicator D3 (pt)
+        en: Fictitious indicator D3 (en)
+    4:
+    - id: IND-FIC-D-4
+      text:
+        pt: Fictitious indicator D4 (pt)
+        en: Fictitious indicator D4 (en)
+  esco_reference: esco-fictitious:skill-D
+  added_by_person: false
+- id: COMP-FIC-E
+  name:
+    pt: Fictitious competency E (pt)
+    en: Fictitious competency E (en)
+  description:
+    pt: Fictitious description E (pt)
+    en: Fictitious description E (en)
+  importance: IMPORTANT
+  indicators:
+    1:
+    - id: IND-FIC-E-1
+      text:
+        pt: Fictitious indicator E1 (pt)
+        en: Fictitious indicator E1 (en)
+    2:
+    - id: IND-FIC-E-2
+      text:
+        pt: Fictitious indicator E2 (pt)
+        en: Fictitious indicator E2 (en)
+    3:
+    - id: IND-FIC-E-3
+      text:
+        pt: Fictitious indicator E3 (pt)
+        en: Fictitious indicator E3 (en)
+    4:
+    - id: IND-FIC-E-4
+      text:
+        pt: Fictitious indicator E4 (pt)
+        en: Fictitious indicator E4 (en)
+  esco_reference: esco-fictitious:skill-E
+  added_by_person: false
+- id: COMP-FIC-F
+  name:
+    pt: Fictitious competency F (pt)
+    en: Fictitious competency F (en)
+  description:
+    pt: Fictitious description F (pt)
+    en: Fictitious description F (en)
+  importance: DESIRABLE
+  indicators:
+    1:
+    - id: IND-FIC-F-1
+      text:
+        pt: Fictitious indicator F1 (pt)
+        en: Fictitious indicator F1 (en)
+    2:
+    - id: IND-FIC-F-2
+      text:
+        pt: Fictitious indicator F2 (pt)
+        en: Fictitious indicator F2 (en)
+    3:
+    - id: IND-FIC-F-3
+      text:
+        pt: Fictitious indicator F3 (pt)
+        en: Fictitious indicator F3 (en)
+    4:
+    - id: IND-FIC-F-4
+      text:
+        pt: Fictitious indicator F4 (pt)
+        en: Fictitious indicator F4 (en)
+  esco_reference: esco-fictitious:skill-F
+  added_by_person: false
+- id: COMP-FIC-G
+  name:
+    pt: Fictitious competency G (pt)
+    en: Fictitious competency G (en)
+  description:
+    pt: Fictitious description G (pt)
+    en: Fictitious description G (en)
+  importance: ESSENTIAL
+  indicators:
+    1:
+    - id: IND-FIC-G-1
+      text:
+        pt: Fictitious indicator G1 (pt)
+        en: Fictitious indicator G1 (en)
+    2:
+    - id: IND-FIC-G-2
+      text:
+        pt: Fictitious indicator G2 (pt)
+        en: Fictitious indicator G2 (en)
+    3:
+    - id: IND-FIC-G-3
+      text:
+        pt: Fictitious indicator G3 (pt)
+        en: Fictitious indicator G3 (en)
+    4:
+    - id: IND-FIC-G-4
+      text:
+        pt: Fictitious indicator G4 (pt)
+        en: Fictitious indicator G4 (en)
+  esco_reference: esco-fictitious:skill-G
+  added_by_person: false
+- id: COMP-FIC-H
+  name:
+    pt: Fictitious competency H (pt)
+    en: Fictitious competency H (en)
+  description:
+    pt: Fictitious description H (pt)
+    en: Fictitious description H (en)
+  importance: IMPORTANT
+  indicators:
+    1:
+    - id: IND-FIC-H-1
+      text:
+        pt: Fictitious indicator H1 (pt)
+        en: Fictitious indicator H1 (en)
+    2:
+    - id: IND-FIC-H-2
+      text:
+        pt: Fictitious indicator H2 (pt)
+        en: Fictitious indicator H2 (en)
+    3:
+    - id: IND-FIC-H-3
+      text:
+        pt: Fictitious indicator H3 (pt)
+        en: Fictitious indicator H3 (en)
+    4:
+    - id: IND-FIC-H-4
+      text:
+        pt: Fictitious indicator H4 (pt)
+        en: Fictitious indicator H4 (en)
+  esco_reference: esco-fictitious:skill-H
+  added_by_person: false
+formal_requirements:
+- id: REQ-FIC-1
+  kind: EDUCATION
+  description:
+    pt: Fictitious requirement (pt)
+    en: Fictitious requirement (en)
+  official_source: https://example.invalid/fictitious-source
+proof_types:
+- id: PROOF-FIC-1
+  name:
+    pt: Fictitious proof (pt)
+    en: Fictitious proof (en)
+  description:
+    pt: Fictitious description (pt)
+    en: Fictitious description (en)
+curation:
+  author: Fictitious curation
+  reviewed_on: 2026-01-01
+  sources:
+  - https://example.invalid/fictitious-source
