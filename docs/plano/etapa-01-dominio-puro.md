@@ -357,7 +357,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     exata.
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa.
 
-- [ ] **01.20 Alocação: saída de itens abaixo do mínimo** · RN-610 (passos 3 e 5), RN-611 · Tamanho P · Depende de: 01.19 · (Q-01-8 respondida no #2: opção (B))
+- [x] **01.20 Alocação: saída de itens abaixo do mínimo** · RN-610 (passos 3 e 5), RN-611 · Tamanho P · Depende de: 01.19 · (Q-01-8 respondida no #2: opção (B))
   - Teste primeiro: `test_rn610_3_item_abaixo_do_minimo_faz_sair_o_ultimo_pela_rn505`;
     `test_rn610_3_item_com_exatamente_o_minimo_fica`; `test_rn610_3_redistribui_depois_de_cada_saida`;
     `test_rn610_3_propriedade_todo_item_que_fica_tem_ao_menos_o_minimo`;

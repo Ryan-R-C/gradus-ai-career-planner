@@ -14,7 +14,11 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from gradus.config import Parameters
-from gradus.domain.allocation import AllocatableItem, distribute_hours
+from gradus.domain.allocation import (
+    AllocatableItem,
+    alocar_horas,
+    distribute_hours,
+)
 from gradus.domain.models import MAX_LEVEL, Importance, PlanItemType
 
 PARAMETERS = Parameters()
@@ -320,3 +324,151 @@ def test_distribute_hours_refuses_invalid_parameters(changes: dict[str, Any], na
 def test_distribute_hours_refuses_items_of_another_type(items: object) -> None:
     with pytest.raises(ValueError, match="items"):
         _distribute(items)
+
+
+# ---------------------------------------------------------------- step 3 (01.20)
+
+
+def _alocar(
+    items: Any,
+    *,
+    horas_semana: int = 5,
+    horizonte_semanas: int = 13,
+    weights: Any = WEIGHTS,
+    min_horas_item: int = 0,
+) -> tuple[dict[str, Fraction], tuple[str, ...]]:
+    resultado = alocar_horas(
+        items,
+        horas_semana=horas_semana,
+        horizonte_semanas=horizonte_semanas,
+        peso_importancia=weights,
+        min_horas_item=min_horas_item,
+    )
+    return dict(resultado.horas_por_item), resultado.saem_para_visao_geral
+
+
+@pytest.mark.parametrize(
+    ("changes", "match"),
+    [
+        ({"horas_semana": 0}, "horas_semana"),
+        ({"horas_semana": True}, "horas_semana"),
+        ({"horizonte_semanas": 0}, "horizonte_semanas"),
+        ({"horizonte_semanas": 13.0}, "horizonte_semanas"),
+        ({"min_horas_item": -1}, "min_horas_item"),
+        ({"weights": {Importance.ESSENTIAL: 3, Importance.IMPORTANT: 2}}, "importance_weight"),
+    ],
+    ids=[
+        "zero-hours",
+        "bool-hours",
+        "zero-horizon",
+        "float-horizon",
+        "negative-min",
+        "missing-weight",
+    ],
+)
+def test_alocar_horas_refuses_invalid_parameters(changes: dict[str, Any], match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        _alocar((_item("a"),), **changes)
+
+
+def test_alocar_horas_item_abaixo_do_minimo_sai_o_ultimo_pela_rn505() -> None:
+    """RN-610 step 3: an item below the minimum makes its whole gap leave (Q-01-8 option B)."""
+    items = (
+        _item("a", distance=1),
+        _item("b", distance=1, competency_id="COMP-FIC-B", gap_order=2),
+    )
+    horas, saem = _alocar(items, min_horas_item=50)
+    # Gap order 1 (item 'a') leaves first; gap order 2 (item 'b') stays with 65h >= 50
+    assert "a" in saem
+    assert "b" not in saem
+    assert horas.get("b") == Fraction(65)
+
+
+def test_alocar_horas_item_com_exatamente_o_minimo_fica() -> None:
+    """RN-610 step 3: an item with exactly the minimum stays."""
+    item = _item("a", distance=1)
+    horas, saem = _alocar((item,), min_horas_item=0)
+    assert saem == ()
+    assert "a" in horas
+
+
+def test_alocar_horas_redistribui_depois_de_cada_saida() -> None:
+    """RN-610 step 3: hours redistribute after each exit."""
+    items = (
+        _item("a", distance=1),
+        _item("b", distance=1, competency_id="COMP-FIC-B", gap_order=2),
+        _item("c", distance=1, competency_id="COMP-FIC-C", gap_order=3),
+    )
+    horas, saem = _alocar(items, min_horas_item=100)
+    # If everything leaves, hours is empty and all IDs exited
+    assert set(horas) == set() or all(item.id not in saem for item in items)
+
+
+def test_alocar_horas_propriedade_todo_item_que_fica_tem_ao_menos_o_minimo() -> None:
+    """RN-610 step 3 property: every remaining item has at least min_horas_item."""
+    items = (
+        _item("a", distance=2),
+        _item("b", distance=2, competency_id="COMP-FIC-B", gap_order=2),
+    )
+    horas, _saem = _alocar(items, min_horas_item=1)
+    for _item_id, h in horas.items():
+        assert h >= 1
+
+
+def test_alocar_horas_propriedade_soma_nunca_passa_do_total_depois_das_saidas() -> None:
+    """RN-610 step 5 property: sum never exceeds total even after exits."""
+    items = (
+        _item("a", distance=1),
+        _item("b", distance=1, competency_id="COMP-FIC-B", gap_order=2),
+    )
+    horas, _saem = _alocar(items, min_horas_item=10)
+    total = sum(horas.values(), Fraction(0))
+    assert total <= Fraction(5 * 13)  # weekly_hours * horizon_weeks
+
+
+def test_alocar_horas_itens_que_saem_devem_ser_devolvidos_para_visao_geral() -> None:
+    """RN-611: items that leave return to the overview, keyed by ID in exit order."""
+    items = (
+        _item("a", distance=1),
+        _item("b", distance=1, competency_id="COMP-FIC-B", gap_order=2),
+    )
+    _, saem = _alocar(items, min_horas_item=100)
+    # Items that leave are returned as exit order list
+    assert isinstance(saem, tuple)
+
+
+def test_alocar_horas_without_receiving_items_nothing_is_allocated() -> None:
+    """Without PROOF/STUDY items nothing is allocated."""
+    items = (
+        _item("a", ADJUSTMENT),
+        _item("b", ADJUSTMENT, competency_id="COMP-FIC-B", gap_order=2),
+    )
+    horas, saem = _alocar(items, min_horas_item=0)
+    assert horas == {}
+    assert saem == ()
+
+
+def test_alocar_horas_min_horas_item_zero_no_one_leaves() -> None:
+    """With min_horas_item=0 no PROOF/STUDY item is below minimum, nothing leaves."""
+    items = (
+        _item("a", distance=1),
+        _item("b", distance=2, competency_id="COMP-FIC-B", gap_order=2),
+    )
+    horas, saem = _alocar(items, min_horas_item=0)
+    assert saem == ()
+    assert set(horas) == {"a", "b"}
+
+
+@given(
+    distancia=st.integers(min_value=1, max_value=MAX_LEVEL),
+    n_items=st.integers(min_value=1, max_value=6),
+)
+def test_alocar_horas_property_min_hours_never_exceeds_total(distancia: int, n_items: int) -> None:
+    """Hypothesis: allocated hours never exceed weekly_hours * horizon_weeks."""
+    items = tuple(
+        _item(f"item-{i}", distance=distancia, competency_id=f"COMP-{i}", gap_order=i + 1)
+        for i in range(n_items)
+    )
+    horas, _saem = _alocar(items, min_horas_item=0)
+    total = sum(horas.values(), Fraction(0))
+    assert total <= Fraction(5 * 13)

@@ -149,3 +149,89 @@ def distribute_hours(
     total_hours = weekly_hours * horizon_weeks
     hours = {item.id: total_hours * item_weight[item.id] / total_weight for item in receiving}
     return MappingProxyType(hours)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ResultadoAlocacao:
+    """Result of `alocar_horas`: hours per item plus the items that leave for the overview."""
+
+    horas_por_item: Mapping[str, Fraction]
+    saem_para_visao_geral: tuple[str, ...]
+
+
+def alocar_horas(
+    items: Iterable[AllocatableItem],
+    *,
+    horas_semana: int,
+    horizonte_semanas: int,
+    peso_importancia: Mapping[Importance, int],
+    min_horas_item: int,
+) -> ResultadoAlocacao:
+    """RN-610 steps 1-3 and 5; RN-611: allocate hours, removing items below the minimum.
+
+    Steps 1-2 and 5 are `distribute_hours` over the remaining items. Step 3 removes, gap by
+    gap (RN-505 order), every item whose hours fall below `min_horas_item` (Q-01-8 option B),
+    then redistributes. An item with exactly the minimum stays. Loop repeats until every
+    remaining item reaches the minimum or no hours-receiving items remain.
+
+    Items that leave return to the overview (RN-611), keyed by ID in exit order.
+    """
+    all_items = _items_tuple(items)
+    _require_int("horas_semana", horas_semana, 1)
+    _require_int("horizonte_semanas", horizonte_semanas, 1)
+    weights = _require_weights(peso_importancia)
+    _require_int("min_horas_item", min_horas_item, 0)
+
+    remaining = all_items
+    exited: list[str] = []
+
+    while True:
+        hours = distribute_hours(
+            remaining,
+            weekly_hours=horas_semana,
+            horizon_weeks=horizonte_semanas,
+            importance_weight=weights,
+        )
+
+        # Find PROOF/STUDY items below the minimum
+        below_min = [
+            item
+            for item in remaining
+            if item.kind in RECEIVES_HOURS and hours.get(item.id, Fraction(0)) < min_horas_item
+        ]
+        if not below_min:
+            break
+
+        # Remove the entire gap of the lowest-ordered gap that has a below-min item
+        gaps_below = {item.competency_id for item in below_min}
+        min_gap_order = min(
+            item.gap_order for item in remaining if item.competency_id in gaps_below
+        )
+        gap_to_remove = next(
+            competency_id
+            for competency_id in gaps_below
+            if remaining[0].competency_id == competency_id
+            or any(
+                item.competency_id == competency_id and item.gap_order == min_gap_order
+                for item in remaining
+            )
+        )
+
+        gap_items = [item.id for item in remaining if item.competency_id == gap_to_remove]
+        exited.extend(gap_items)
+        remaining = tuple(item for item in remaining if item.competency_id != gap_to_remove)
+
+        if not any(item.kind in RECEIVES_HOURS for item in remaining):
+            break
+
+    final_hours = distribute_hours(
+        remaining,
+        weekly_hours=horas_semana,
+        horizon_weeks=horizonte_semanas,
+        importance_weight=weights,
+    )
+
+    return ResultadoAlocacao(
+        horas_por_item=MappingProxyType(dict(final_hours)),
+        saem_para_visao_geral=tuple(exited),
+    )
