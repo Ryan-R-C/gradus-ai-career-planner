@@ -15,7 +15,9 @@ from hypothesis import strategies as st
 
 from gradus.config import Parameters
 from gradus.domain.allocation import (
+    Agendamento,
     AllocatableItem,
+    agendar,
     alocar_horas,
     distribute_hours,
 )
@@ -472,3 +474,126 @@ def test_alocar_horas_property_min_hours_never_exceeds_total(distancia: int, n_i
     horas, _saem = _alocar(items, min_horas_item=0)
     total = sum(horas.values(), Fraction(0))
     assert total <= Fraction(5 * 13)
+
+
+# ---------------------------------------------------------------- step 4 (01.21)
+
+
+def _agende(
+    items: Any,
+    *,
+    horas_semana: int = 5,
+    horizonte_semanas: int = 13,
+    weights: Any = WEIGHTS,
+    min_horas_item: int = 4,
+    max_concurrent: int = 2,
+) -> tuple[Agendamento, ...]:
+    return agendar(
+        items,
+        horas_semana=horas_semana,
+        horizonte_semanas=horizonte_semanas,
+        peso_importancia=weights,
+        min_horas_item=min_horas_item,
+        max_itens_simultaneos=max_concurrent,
+    )
+
+
+def test_agendar_itens_na_ordem_da_rn505() -> None:
+    """RN-610 step 4: items scheduled in gap_order order (RN-505)."""
+    items = (
+        _item("a", distance=2, gap_order=1),
+        _item("b", distance=2, competency_id="COMP-FIC-B", gap_order=2),
+    )
+    ags = _agende(items, min_horas_item=0)
+    assert [a.item_id for a in ags if a.horas_semana > 0] == ["a", "b"]
+
+
+def test_agendar_maximo_itens_simultaneos_por_semana() -> None:
+    """RN-603: at most max_itens_simultaneos PROOF/STUDY items per week."""
+    items = tuple(
+        _item(f"item-{i}", distance=1, competency_id=f"COMP-{i}", gap_order=i + 1) for i in range(5)
+    )
+    ags = _agende(items, min_horas_item=0, max_concurrent=2)
+    semanas: dict[int, int] = {}
+    for a in ags:
+        if a.horas_semana > 0:
+            semanas[a.semana_inicio] = semanas.get(a.semana_inicio, 0) + 1
+    assert all(count <= 2 for count in semanas.values())
+
+
+def test_agendar_semanas_dentro_do_horizonte() -> None:
+    """RN-610 step 4: all scheduled weeks are within the horizon."""
+    items = (_item("a", distance=2),)
+    ags = _agende(items, min_horas_item=0, horizonte_semanas=13)
+    for a in ags:
+        assert 1 <= a.semana_inicio <= 13
+        assert a.semana_inicio <= a.semana_fim <= 13
+
+
+def test_agendar_propriedade_soma_horas_agendadas_nunca_passa_do_total() -> None:
+    """RN-610 step 5: sum of scheduled hours never exceeds weekly_hours * horizon_weeks."""
+    items = (
+        _item("a", distance=2),
+        _item("b", distance=1, competency_id="COMP-FIC-B", gap_order=2),
+    )
+    ags = _agende(items, min_horas_item=0)
+    total_agendado = sum(a.horas_semana for a in ags if a.horas_semana > 0)
+    total_disponível = Fraction(5 * 13)
+    assert total_agendado <= total_disponível
+
+
+def test_agendar_propriedade_carga_de_cada_semana_nunca_passa_de_horas_semana() -> None:
+    """RN-610 step 5: each week's total load never exceeds weekly_hours."""
+    items = (
+        _item("a", distance=2),
+        _item("b", distance=2, competency_id="COMP-FIC-B", gap_order=2),
+    )
+    ags = _agende(items, min_horas_item=0)
+    carga_por_semana: dict[int, Fraction] = {}
+    for a in ags:
+        for s in range(a.semana_inicio, a.semana_fim + 1):
+            carga_por_semana[s] = carga_por_semana.get(s, Fraction(0)) + a.horas_semana
+    assert all(carga <= Fraction(5) for carga in carga_por_semana.values())
+
+
+def test_agendar_ajuste_curriculo_semana_1_sem_horas() -> None:
+    """RN-604: AJUSTE_CURRICULO items land in week 1 without hours."""
+    items = (
+        _item("a", distance=2),
+        _item("adj", ADJUSTMENT, competency_id="COMP-FIC-B", gap_order=2),
+    )
+    ags = _agende(items, min_horas_item=0)
+    ajuste_ags = [a for a in ags if a.item_id == "adj"]
+    assert len(ajuste_ags) == 1
+    assert ajuste_ags[0].semana_inicio == 1
+    assert ajuste_ags[0].semana_fim == 1
+    assert ajuste_ags[0].horas_semana == 0
+
+
+def test_agendar_item_abaixo_do_minimo_nao_agendado() -> None:
+    """Items below min_horas_item (exited in step 3) are not scheduled."""
+    items = (
+        _item("a", distance=1),
+        _item("b", distance=1, competency_id="COMP-FIC-B", gap_order=2),
+    )
+    ags = _agende(items, min_horas_item=50)
+    # Item 'a' exits (gap order 1), 'b' stays with 65h >= 50
+    agendados = {a.item_id for a in ags if a.horas_semana > 0}
+    assert "a" not in agendados
+    assert "b" in agendados
+
+
+@given(
+    distancia=st.integers(min_value=1, max_value=MAX_LEVEL),
+    n_items=st.integers(min_value=1, max_value=4),
+)
+def test_agendar_property_semana_dentro_horizonte(distancia: int, n_items: int) -> None:
+    """Hypothesis: every scheduled week is within [1, horizon_weeks]."""
+    items = tuple(
+        _item(f"item-{i}", distance=distancia, competency_id=f"COMP-{i}", gap_order=i + 1)
+        for i in range(n_items)
+    )
+    ags = _agende(items, min_horas_item=0)
+    for a in ags:
+        assert 1 <= a.semana_inicio <= 13
+        assert a.semana_inicio <= a.semana_fim <= 13

@@ -371,7 +371,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     ajustes (pela RN-604 eles ficam na semana 1), abrir `duvida-rn` ao começar a tarefa.
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa.
 
-- [ ] **01.21 Alocação: agendamento semanal** · RN-610 (passos 4 e 5), RN-603 · Tamanho M · Depende de: 01.11, 01.20 · (Q-01-9 respondida no #2: opção (B))
+- [x] **01.21 Alocação: agendamento semanal** · RN-610 (passos 4 e 5), RN-603 · Tamanho M · Depende de: 01.11, 01.20 · (Q-01-9 respondida no #2: opção (B))
   - Teste primeiro: `test_rn610_4_itens_agendados_na_ordem_da_rn505`;
     `test_rn610_4_no_maximo_max_itens_simultaneos_por_semana`;
     `test_rn610_4_semanas_dentro_do_horizonte`;

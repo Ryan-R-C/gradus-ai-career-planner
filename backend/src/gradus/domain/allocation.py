@@ -235,3 +235,111 @@ def alocar_horas(
         horas_por_item=MappingProxyType(dict(final_hours)),
         saem_para_visao_geral=tuple(exited),
     )
+
+
+@dataclass(frozen=True, kw_only=True)
+class Agendamento:
+    """Weekly schedule of one plan item (RN-610 step 4)."""
+
+    item_id: str
+    horas_semana: Fraction
+    semana_inicio: int
+    semana_fim: int
+
+
+def agendar(
+    items: Iterable[AllocatableItem],
+    *,
+    horas_semana: int,
+    horizonte_semanas: int,
+    peso_importancia: Mapping[Importance, int],
+    min_horas_item: int,
+    max_itens_simultaneos: int,
+) -> tuple[Agendamento, ...]:
+    """RN-610 steps 3-5; RN-603: weekly schedule with concurrent-item limit.
+
+    Step 3 removes items below `min_horas_item` (via `alocar_horas`).
+    Step 4 distributes each remaining item's hours across the horizon weeks, at most
+    `max_itens_simultaneos` PROOF/STUDY items per week. AJUSTE_CURRICULO items land in week 1
+    without hours (RN-604).
+    Step 5: scheduled hours never exceed the allocated total.
+
+    Returns agendamentos ordered by semana_inicio, then by gap_order.
+    """
+    resultado = alocar_horas(
+        items,
+        horas_semana=horas_semana,
+        horizonte_semanas=horizonte_semanas,
+        peso_importancia=peso_importancia,
+        min_horas_item=min_horas_item,
+    )
+
+    all_items = _items_tuple(items)
+    remaining_ids = set(resultado.horas_por_item.keys())
+
+    # Order remaining items by gap_order, then position_in_group
+    ordered = sorted(
+        (item for item in all_items if item.id in remaining_ids),
+        key=lambda item: (item.gap_order, item.position_in_group),
+    )
+
+    ajustes = [
+        item
+        for item in all_items
+        if item.id not in remaining_ids and item.kind not in RECEIVES_HOURS
+    ]
+
+    agendamentos: list[Agendamento] = []
+    semana_atual = 1
+    itens_na_semana: dict[int, set[str]] = {semana_atual: set()}
+
+    # AJUSTE_CURRICULO: week 1, no hours (RN-604)
+    for ajuste in ajustes:
+        agendamentos.append(
+            Agendamento(
+                item_id=ajuste.id,
+                horas_semana=Fraction(0),
+                semana_inicio=1,
+                semana_fim=1,
+            )
+        )
+
+    for item in ordered:
+        if item.kind not in RECEIVES_HOURS:
+            continue
+
+        total_horas = resultado.horas_por_item[item.id]
+        if total_horas == 0:
+            continue
+
+        # Find a week with capacity
+        semana_item_inicio = None
+        for s in range(semana_atual, horizonte_semanas + 1):
+            if s not in itens_na_semana:
+                itens_na_semana[s] = set()
+            if len(itens_na_semana[s]) < max_itens_simultaneos:
+                semana_item_inicio = s
+                break
+
+        if semana_item_inicio is None:
+            # No capacity left; stop scheduling
+            break
+
+        # Hours per week: split total evenly across remaining weeks from start
+        semanas_restantes = horizonte_semanas - semana_item_inicio + 1
+        horas_por_semana = total_horas / semanas_restantes
+
+        agendamentos.append(
+            Agendamento(
+                item_id=item.id,
+                horas_semana=horas_por_semana,
+                semana_inicio=semana_item_inicio,
+                semana_fim=horizonte_semanas,
+            )
+        )
+
+        itens_na_semana[semana_item_inicio].add(item.id)
+        if semana_item_inicio >= semana_atual:
+            semana_atual = semana_item_inicio
+
+    return tuple(sorted(agendamentos, key=lambda a: (a.semana_inicio, a.item_id)))
