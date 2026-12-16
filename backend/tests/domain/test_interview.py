@@ -185,16 +185,22 @@ def test_rn508_simultaneous_conditions_follow_a_fixed_order() -> None:
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="task 01.18 (Q-01-7 a, option B): nothing left to ask",
-)
 def test_pending_01_18_interview_ends_when_no_gap_is_left_to_ask() -> None:
-    """With every gap classified there is no next question, so the interview must end."""
-    gap_map = _with_kinds(*(CLASSIFIED * 2))
+    """With every gap at or above expected level, interview ends (condition a, RN-511)."""
+    # Create a map with two gaps, both INFORMATION with current_level >= expected_level
+    gaps = tuple(
+        dataclasses.replace(
+            gap,
+            kind=GapType.INFORMATION,
+            current_level=gap.expected_level,
+            distance=0,
+        )
+        for gap in FULL_MAP.gaps[:2]
+    )
+    gap_map = dataclasses.replace(FULL_MAP, gaps=gaps)
     assert next_gap(gap_map) is None
-    assert _reason(gap_map, questions_asked=8) is not None
+    reason = _reason(gap_map, questions_asked=8)
+    assert reason is InterviewEndReason.ALL_GAPS_SATISFIED
 
 
 # ---------------------------------------------------------------- input
@@ -228,6 +234,7 @@ def test_interview_refuses_input_that_is_not_a_gap_map() -> None:
 def test_interview_end_reasons_are_the_plan_ones() -> None:
     assert [reason.value for reason in InterviewEndReason] == [
         "NO_GAPS",
+        "ALL_GAPS_SATISFIED",
         "QUESTION_LIMIT",
         "PERSON_REQUEST",
     ]

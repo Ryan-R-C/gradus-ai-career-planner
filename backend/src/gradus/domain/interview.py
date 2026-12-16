@@ -34,12 +34,13 @@ from gradus.domain.models import (
 class InterviewEndReason(StrEnum):
     """RN-508: why the interview ends, checked in this order when several hold at once.
 
-    The order is a plan choice, not the rule's: no gaps first (nothing was asked), then the
-    limit (b), then the person's request (c). Condition (a), in task 01.18, goes right after
-    NO_GAPS.
+    The order is a plan choice, not the rule's: no gaps first (nothing was asked), then
+    condition (a) all gaps satisfied (task 01.18), then the limit (b), then the person's
+    request (c).
     """
 
     NO_GAPS = "NO_GAPS"
+    ALL_GAPS_SATISFIED = "ALL_GAPS_SATISFIED"
     QUESTION_LIMIT = "QUESTION_LIMIT"
     PERSON_REQUEST = "PERSON_REQUEST"
 
@@ -115,6 +116,9 @@ def interview_end_reason(
         raise ValueError(f"wants_to_stop must be true or false: {wants_to_stop!r}")
     if not gap_map.gaps:
         return InterviewEndReason.NO_GAPS
+    # Condition (a): all gaps have current_level >= expected_level (task 01.18, RN-511)
+    if all(gap.current_level >= gap.expected_level for gap in gap_map.gaps):
+        return InterviewEndReason.ALL_GAPS_SATISFIED
     if questions_asked >= max_questions:
         return InterviewEndReason.QUESTION_LIMIT
     if wants_to_stop:
