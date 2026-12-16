@@ -23,6 +23,9 @@ class Event(StrEnum):
     QUESTION_ASKED = "QUESTION_ASKED"
     INTERVIEW_ENDED = "INTERVIEW_ENDED"
     BACK_TO_GOAL = "BACK_TO_GOAL"
+    SESSION_COMPLETED = "SESSION_COMPLETED"
+    START_CHECKIN = "START_CHECKIN"
+    CHANGE_GOAL = "CHANGE_GOAL"
 
 
 class InvalidTransition(ValueError):
@@ -47,6 +50,10 @@ _TRANSITIONS: Final[Mapping[tuple[SessionStage, Event], SessionStage]] = Mapping
         (SessionStage.GAPS, Event.INTERVIEW_ENDED): SessionStage.PLAN,
         (SessionStage.GAPS, Event.BACK_TO_GOAL): SessionStage.GOAL,
         (SessionStage.PLAN, Event.BACK_TO_GOAL): SessionStage.GOAL,
+        (SessionStage.PLAN, Event.SESSION_COMPLETED): SessionStage.COMPLETED,
+        (SessionStage.COMPLETED, Event.BACK_TO_GOAL): SessionStage.GOAL,  # RN-514
+        (SessionStage.COMPLETED, Event.START_CHECKIN): SessionStage.CHECKIN,  # RN-705
+        (SessionStage.CHECKIN, Event.CHANGE_GOAL): SessionStage.GOAL,  # RN-708
     }
 )
 
@@ -81,6 +88,11 @@ def new_analysis_session(*, id: str, account_id: str) -> Session:
     return Session(id=id, account_id=account_id, stage=SessionStage.RESUME, questions_asked=0)
 
 
+def new_checkin_session(*, id: str, account_id: str) -> Session:
+    """A new check-in session: starts at CHECKIN (stage 12), with no questions asked."""
+    return Session(id=id, account_id=account_id, stage=SessionStage.CHECKIN, questions_asked=0)
+
+
 def allowed_events(stage: SessionStage) -> frozenset[Event]:
     """Events the stage accepts, so the API and the interface do not copy the rule.
 
@@ -101,7 +113,9 @@ def transition(session: Session, event: Event, *, has_gaps: bool | None = None) 
     - RN-511: GAPS + QUESTION_ASKED → GAPS, with one more question (follow-up included).
       Whether the interview is over is decided elsewhere, by the RN-508 conditions.
     - RN-508: GAPS + INTERVIEW_ENDED → PLAN.
-    - RN-514: GAPS or PLAN + BACK_TO_GOAL → GOAL, and `questions_asked` starts over.
+    - RN-514: GAPS or PLAN or COMPLETED + BACK_TO_GOAL → GOAL, and `questions_asked` starts over.
+    - RN-705: PLAN + SESSION_COMPLETED → COMPLETED. COMPLETED + START_CHECKIN → CHECKIN.
+    - RN-708: CHECKIN + CHANGE_GOAL → GOAL, and `questions_asked` starts over.
 
     Any other combination raises `InvalidTransition`.
     """
@@ -123,6 +137,6 @@ def transition(session: Session, event: Event, *, has_gaps: bool | None = None) 
     questions = session.questions_asked
     if event is Event.QUESTION_ASKED:
         questions += 1
-    elif event is Event.BACK_TO_GOAL:
+    elif event in (Event.BACK_TO_GOAL, Event.CHANGE_GOAL):
         questions = 0
     return dataclasses.replace(session, stage=next_stage, questions_asked=questions)
