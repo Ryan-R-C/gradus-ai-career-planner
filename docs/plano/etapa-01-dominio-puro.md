@@ -275,7 +275,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     InterviewEndReason | None` (NO_GAPS, QUESTION_LIMIT, PERSON_REQUEST). A condição (a) entra em 01.18.
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -k "rn507 or rn508" -q` passa.
 
-- [ ] **01.15 Classificação da resposta** · RN-510 (passos 1 a 6), RN-509, RN-511, RN-512, RN-304, RN-305 · Tamanho M · Depende de: 01.9, 01.13
+- [x] **01.15 Classificação da resposta** · RN-510 (passos 1 a 6), RN-509, RN-511, RN-512, RN-304, RN-305 · Tamanho M · Depende de: 01.9, 01.13
   - Teste primeiro: `test_rn510_1_pulou_vira_pendente`; `test_rn510_1_pulou_vale_mesmo_com_exemplo_valido`;
     `test_rn510_2_exemplo_valido_no_nivel_esperado_vira_informacao`;
     `test_rn510_3_exemplo_abaixo_do_esperado_vira_competencia`;
@@ -302,7 +302,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -k "rn509 or rn510 or rn511 or rn512" -q`
     passa e a rastreabilidade mostra RN-510 com teste e implementação.
 
-- [ ] **01.16 Atualização da lacuna pelos passos 1, 3, 4, 5 e 6** · RN-510, RN-511, RN-505, RN-301 · Tamanho P · Depende de: 01.15
+- [x] **01.16 Atualização da lacuna pelos passos 1, 3, 4, 5 e 6** · RN-510, RN-511, RN-505, RN-301 · Tamanho P · Depende de: 01.15
   - Teste primeiro: `test_rn510_3_nivel_atual_vira_o_maior_entre_atual_e_aceito`;
     `test_rn510_3_distancia_e_recalculada`; `test_rn510_3_aceito_menor_que_atual_nao_baixa_o_nivel`;
     `test_rn301_nivel_que_sobe_leva_a_evidencia_aceita`;
