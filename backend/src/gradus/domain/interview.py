@@ -333,8 +333,7 @@ def apply_classification(
     """RN-510 steps 1, 3, 4, 5 and 6: applies the classification to the gap map and assessments.
 
     Updates the assessment (level and evidence) and the gap (level, distance, type, follow-ups)
-    and reorders the gaps (RN-505). Classification INFORMATION is refused with
-    ValueError until 01.17.
+    and reorders the gaps (RN-505).
 
     Args:
         map: The gap map to update.
@@ -364,10 +363,6 @@ def apply_classification(
         )
     if not isinstance(matrix, Matrix):
         raise ValueError(f"matrix must be a Matrix: {type(matrix).__name__}")
-
-    # RN-510: INFORMATION is refused until 01.17
-    if classification.kind is ClassificationType.INFORMATION:
-        raise ValueError("INFORMATION classification is not applicable until task 01.17")
 
     # Find the gap
     gap_index = None
@@ -445,6 +440,48 @@ def apply_classification(
         new_gaps[gap_index] = new_gap
 
         # Assessment unchanged (no level change, no evidence accepted)
+
+    elif classification.kind is ClassificationType.INFORMATION:
+        # Step 2: Valid example at expected level → INFORMATION, follow_up=False
+        # Gap stays INFORMATION, current_level = accepted_level, distance = 0, follow_ups = 0
+        new_level = (
+            classification.accepted_level
+            if classification.accepted_level is not None
+            else gap.current_level
+        )
+        new_distance = 0
+        new_kind = GapType.INFORMATION
+        new_follow_ups = 0
+
+        new_gap = Gap(
+            competency_id=gap.competency_id,
+            current_level=new_level,
+            expected_level=gap.expected_level,
+            distance=new_distance,
+            importance=gap.importance,
+            priority=gap.priority,
+            order=gap.order,
+            kind=new_kind,
+            follow_ups=new_follow_ups,
+        )
+        new_gaps[gap_index] = new_gap
+
+        # Update assessment: current_level becomes accepted_level, add accepted evidence
+        old_assessment = new_assessments.get(competency_id)
+        if old_assessment is not None:
+            new_evidence_ids = list(old_assessment.evidence_ids)
+            if classification.accepted_evidence:
+                for accepted in classification.accepted_evidence:
+                    for evidence in accepted.valid_evidence:
+                        new_evidence_ids.append(evidence.id)
+            new_assessments[competency_id] = CompetencyAssessment(
+                competency_id=competency_id,
+                current_level=new_level,
+                evidence_ids=tuple(new_evidence_ids),
+                indicator_id=old_assessment.indicator_id,
+                has_public_proof=old_assessment.has_public_proof,
+                edited_by_person=old_assessment.edited_by_person,
+            )
 
     elif classification.kind is ClassificationType.PENDING:
         # Step 1 or 8: Gap becomes PENDING

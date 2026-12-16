@@ -572,20 +572,123 @@ def test_rn505_order_is_recalculated_after_distance_change() -> None:
     assert high_gaps[-1].competency_id == "COMP-FIC-D"
 
 
-def test_rn510_information_classification_rejected_until_task_01_17() -> None:
-    """RN-510, step 2: INFORMATION classification raises ValueError until task 01.17."""
-    gap = FULL_MAP.gaps[0]
+def test_rn510_2_competencia_recebe_a_evidencia_e_o_novo_nivel() -> None:
+    """RN-510, step 2: INFORMATION updates assessment with accepted evidence and new level."""
+    gap = FULL_MAP.gaps[0]  # COMP-FIC-D, current=0, expected=3
+    from gradus.domain.evidence import AcceptedLevel, DiscardReason, Evidence, EvidenceOrigin
+
+    evidence_item = Evidence(
+        id="ev-test",
+        source_id="message_current",
+        origin=EvidenceOrigin.CONVERSATION,
+        excerpt="valid example",
+        start=0,
+        end=12,
+        example=None,
+    )
+    accepted = AcceptedLevel(
+        level=3,
+        valid_evidence=(evidence_item,),
+        discards=dict.fromkeys(DiscardReason, 0),
+    )
     classification = Classification(
         kind=ClassificationType.INFORMATION,
         follow_up=False,
-        accepted_level=None,
-        accepted_evidence=(),
+        accepted_level=3,
+        accepted_evidence=(accepted,),
     )
-    with pytest.raises(ValueError, match="INFORMATION"):
-        apply_classification(
-            map=FULL_MAP,
-            assessments={"COMP-FIC-D": _assessment("COMP-FIC-D", 0)},
-            competency_id=gap.competency_id,
-            classification=classification,
-            matrix=MATRIX,
-        )
+    gap_map, assessments = apply_classification(
+        map=FULL_MAP,
+        assessments={"COMP-FIC-D": _assessment("COMP-FIC-D", 0, indicator_id="GEN_2")},
+        competency_id=gap.competency_id,
+        classification=classification,
+        matrix=MATRIX,
+    )
+    updated_gap = next(g for g in gap_map.gaps if g.competency_id == gap.competency_id)
+    # Gap becomes INFORMATION, current_level = accepted_level (3), distance = 0
+    assert updated_gap.kind is GapType.INFORMATION
+    assert updated_gap.current_level == 3
+    assert updated_gap.distance == 0
+    assert updated_gap.follow_ups == 0
+    # Assessment updated with new level and evidence
+    assert assessments["COMP-FIC-D"].current_level == 3
+    assert "ev-test" in assessments["COMP-FIC-D"].evidence_ids
+
+
+def test_rn510_2_distancia_depois_do_passo_2() -> None:
+    """RN-510, step 2: distance becomes 0 after INFORMATION classification."""
+    gap = FULL_MAP.gaps[0]  # expected=3
+    from gradus.domain.evidence import AcceptedLevel, DiscardReason, Evidence, EvidenceOrigin
+
+    evidence_item = Evidence(
+        id="ev-test",
+        source_id="message_current",
+        origin=EvidenceOrigin.CONVERSATION,
+        excerpt="valid example",
+        start=0,
+        end=12,
+        example=None,
+    )
+    accepted = AcceptedLevel(
+        level=3,
+        valid_evidence=(evidence_item,),
+        discards=dict.fromkeys(DiscardReason, 0),
+    )
+    classification = Classification(
+        kind=ClassificationType.INFORMATION,
+        follow_up=False,
+        accepted_level=3,
+        accepted_evidence=(accepted,),
+    )
+    gap_map, _assessments = apply_classification(
+        map=FULL_MAP,
+        assessments={"COMP-FIC-D": _assessment("COMP-FIC-D", 0, indicator_id="GEN_2")},
+        competency_id=gap.competency_id,
+        classification=classification,
+        matrix=MATRIX,
+    )
+    updated_gap = next(g for g in gap_map.gaps if g.competency_id == gap.competency_id)
+    assert updated_gap.distance == 0
+    assert updated_gap.kind is GapType.INFORMATION
+
+
+def test_rn506_ponto_forte_depois_do_passo_2() -> None:
+    """RN-506: strong point identification after step 2 (INFORMATION is not a strong point)."""
+    gap = FULL_MAP.gaps[0]  # expected=3
+    from gradus.domain.evidence import AcceptedLevel, DiscardReason, Evidence, EvidenceOrigin
+
+    evidence_item = Evidence(
+        id="ev-test",
+        source_id="message_current",
+        origin=EvidenceOrigin.CONVERSATION,
+        excerpt="valid example",
+        start=0,
+        end=12,
+        example=None,
+    )
+    accepted = AcceptedLevel(
+        level=3,
+        valid_evidence=(evidence_item,),
+        discards=dict.fromkeys(DiscardReason, 0),
+    )
+    classification = Classification(
+        kind=ClassificationType.INFORMATION,
+        follow_up=False,
+        accepted_level=3,
+        accepted_evidence=(accepted,),
+    )
+    gap_map, _assessments = apply_classification(
+        map=FULL_MAP,
+        assessments={"COMP-FIC-D": _assessment("COMP-FIC-D", 0, indicator_id="GEN_2")},
+        competency_id=gap.competency_id,
+        classification=classification,
+        matrix=MATRIX,
+    )
+    updated_gap = next(g for g in gap_map.gaps if g.competency_id == gap.competency_id)
+    # INFORMATION is not a strong point
+    # (strong points are EVIDENCE with current_level >= expected_level)
+    assert updated_gap.kind is GapType.INFORMATION
+    # The concept of "strong point" is not directly on Gap; it's about assessment.level >= expected.
+    # For INFORMATION, even though level == expected, it's not EVIDENCE type.
+    # This test documents that INFORMATION does not create a strong point.
+    assert updated_gap.kind is not GapType.EVIDENCE
