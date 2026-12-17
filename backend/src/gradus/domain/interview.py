@@ -41,6 +41,7 @@ class InterviewEndReason(StrEnum):
 
     NO_GAPS = "NO_GAPS"
     QUESTION_LIMIT = "QUESTION_LIMIT"
+    ALL_GAPS_SATISFIED = "ALL_GAPS_SATISFIED"
     PERSON_REQUEST = "PERSON_REQUEST"
 
 
@@ -117,6 +118,8 @@ def interview_end_reason(
         return InterviewEndReason.NO_GAPS
     if questions_asked >= max_questions:
         return InterviewEndReason.QUESTION_LIMIT
+    if all(gap.kind is not GapType.UNCLASSIFIED for gap in gap_map.gaps):
+        return InterviewEndReason.ALL_GAPS_SATISFIED
     if wants_to_stop:
         return InterviewEndReason.PERSON_REQUEST
     return None
