@@ -150,9 +150,13 @@ def test_rn511_follow_ups_count_towards_the_limit() -> None:
 
 
 def test_rn508_b_limit_ends_even_with_every_gap_classified() -> None:
-    """To be reviewed in task 01.18, when condition (a) may hold at the same time."""
+    """With every gap classified, condition (a) RN-511 wins over the limit (b)."""
     gap_map = _with_kinds(*(CLASSIFIED * 2))
-    assert _reason(gap_map, questions_asked=MAX_QUESTIONS) is InterviewEndReason.QUESTION_LIMIT
+    assert _reason(gap_map, questions_asked=MAX_QUESTIONS) is InterviewEndReason.ALL_GAPS_CLASSIFIED
+    assert (
+        _reason(gap_map, questions_asked=MAX_QUESTIONS - 1)
+        is InterviewEndReason.ALL_GAPS_CLASSIFIED
+    )
 
 
 def test_rn508_c_ends_when_the_person_asks() -> None:
@@ -173,11 +177,16 @@ def test_rn508_open_gaps_below_the_limit_keep_the_interview_going() -> None:
 
 
 def test_rn508_simultaneous_conditions_follow_a_fixed_order() -> None:
-    """No gaps, then the limit (b), then the person's request (c): a plan order, not the
-    rule's (RN-508 lists "no gaps" last)."""
+    """No gaps, then condition (a), then the limit (b), then the person's request (c): a
+    plan order, not the rule's (RN-508 lists 'no gaps' last)."""
     assert (
         _reason(EMPTY_MAP, questions_asked=MAX_QUESTIONS, wants_to_stop=True)
         is InterviewEndReason.NO_GAPS
+    )
+    gap_map = _with_kinds(*(CLASSIFIED * 2))
+    assert (
+        _reason(gap_map, questions_asked=MAX_QUESTIONS, wants_to_stop=True)
+        is InterviewEndReason.ALL_GAPS_CLASSIFIED
     )
     assert (
         _reason(questions_asked=MAX_QUESTIONS, wants_to_stop=True)
@@ -223,8 +232,8 @@ def test_interview_refuses_input_that_is_not_a_gap_map() -> None:
 def test_interview_end_reasons_are_the_plan_ones() -> None:
     assert [reason.value for reason in InterviewEndReason] == [
         "NO_GAPS",
+        "ALL_GAPS_CLASSIFIED",
         "QUESTION_LIMIT",
-        "ALL_GAPS_SATISFIED",
         "PERSON_REQUEST",
     ]
     assert all(reason.name == reason.value for reason in InterviewEndReason)
