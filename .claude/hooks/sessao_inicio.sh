@@ -21,8 +21,8 @@ fi
 
 echo "## Contexto do Gradus (hook SessionStart)"
 echo "- Branch atual: $(git branch --show-current 2>/dev/null || echo '?')"
-echo "- Estado atual (CLAUDE.md):"
-awk '/^## Estado atual/{f=1;next} /^## /{f=0} f' CLAUDE.md 2>/dev/null | sed '/^$/d; s/^/  /'
+echo "- Estado (docs/ESTADO.md):"
+head -c 3000 docs/ESTADO.md 2>/dev/null | sed '/^$/d; s/^/  /'
 
 if [ ! -f docs/plano/README.md ]; then
   echo "- Ainda não há plano de desenvolvimento em docs/plano/. Antes de escrever código, rode /planejar."

@@ -127,23 +127,23 @@ gradus-ai-career-planner/
 
 ## Comandos
 
-São os comandos previstos; ajuste esta seção quando eles existirem.
+Conferidos em 18/12/2026. Os marcados "(ainda não existe)" são de tarefas futuras do plano: não os rode nem finja o resultado.
 
 ```bash
 docker compose up -d db
 
 cd backend
 uv sync
-uv run alembic upgrade head
+uv run alembic upgrade head                     # (ainda não existe: etapa 08)
 uv run pytest
 uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run lint-imports
 uv run python scripts/download_references.py    # atualiza dados/referencias/
-uv run python -m gradus.adapters.matrices       # valida todas as matrizes de dados/matrizes/
-uv run python -m evaluation.run                 # grava evaluation/reports/<data>.md
-uv run python -m evaluation.run --baseline
-uv run fastapi dev src/gradus/api/main.py
+uv run python -m gradus.adapters.matrices       # (ainda não existe: tarefa 02.6) valida as matrizes de dados/matrizes/
+uv run python -m evaluation.run                 # (ainda não existe: etapa 06) grava os relatórios da avaliação
+uv run python -m evaluation.run --baseline      # (ainda não existe: etapa 13)
+uv run fastapi dev src/gradus/api/main.py       # (ainda não existe: etapa 09)
 
-cd ../frontend && npm install && npm run dev
+cd ../frontend && npm install && npm run dev    # (ainda não existe: etapa 09)
 
 cd ..
 python3 scripts/rn_traceability.py              # toda RN está em alguma etapa do plano?
@@ -186,10 +186,10 @@ O escopo é grande; construa uma fatia vertical primeiro e depois amplie.
 
 - Antes de mexer em `domain/`, leia a seção correspondente das RN e o nome de cada termo no glossário.
 - Escreva o teste primeiro, citando a RN.
-- Antes de dar uma tarefa por concluída, rode `pytest`, o lint, o mypy e o `lint-imports`. Se mexeu em anonimização, evidência, lacunas, classificação, plano, prompts ou matrizes, rode também `evaluation.run`: nenhuma métrica com meta 0 pode passar de 0.
+- Antes de dar uma tarefa por concluída, rode `pytest`, o lint, o mypy e o `lint-imports`. Se mexeu em anonimização, evidência, lacunas, classificação, plano, prompts ou matrizes, rode também `evaluation.run` (a partir da etapa 06, quando ele existir): nenhuma métrica com meta 0 pode passar de 0.
 - Precisa de um currículo de exemplo? Use os sintéticos de `evaluation/data/` ou crie um sintético novo. Nunca cole um real.
 - Precisa de código CBO ou ESCO, ou de um requisito formal? Consulte `dados/referencias/` e a matriz curada. Não escreva de memória.
-- Ao concluir uma etapa da ordem acima, atualize "Estado atual".
+- Ao concluir uma tarefa, marque `- [x]` no arquivo da etapa; ao concluir uma etapa, atualize `docs/ESTADO.md`.
 
 ## Fluxo autônomo
 
@@ -204,11 +204,17 @@ O trabalho segue o plano em `docs/plano/` e anda sem supervisão. Detalhes em `d
 - **GitHub só por REST.** Nas sessões na nuvem o GraphQL do GitHub não está disponível: `gh pr create`, `gh pr list`, `gh issue create` e `gh issue list` falham. Use `gh api` (exemplos no topo de `.claude/skills/proxima-tarefa/SKILL.md`).
 - **Hooks** (`.claude/settings.json`): no início da sessão, instala dependências na nuvem e mostra o estado e as dúvidas abertas; antes de cada gravação, bloqueia segredos, edição manual de `dados/referencias/` (RN-405) e caso de avaliação sem `synthetic: true` (RN-901); depois de editar `.py` do backend, roda o ruff; ao encerrar, roda as checagens do backend e devolve os erros se algo falhar. Editar `docs/regras-de-negocio.md` sempre pede aprovação.
 
-## Estado atual
+## Onde estamos
 
-- 30/11/2026: decisões de produto e regras de negócio (v1.0) fechadas.
-- 01/12/2026: repositório criado e configurado para desenvolvimento por agentes (stack confirmada, contratos de arquitetura no CI, hooks, skills e subagentes). Plano de desenvolvimento em `docs/plano/`, em revisão no PR. Ainda não há código de domínio. Próximo passo: etapa 1, depois do merge do plano.
-- 04/12/2026: etapas 1 e 2 em andamento (ver `docs/plano/`). O código passou a ser escrito em inglês, com o glossário RN ↔ código em `docs/glossary.md`; README, ADRs e regras de negócio passam a ter versão em pt-BR e en-US.
+O estado fica em `docs/ESTADO.md` (até 30 linhas), que o hook de início de sessão mostra. O status de cada tarefa fica no arquivo da etapa em `docs/plano/` (`- [x]` só depois do merge). O histórico que ficava aqui está em `docs/memoria/historico-estado.md`.
+
+## Não faça
+
+- Não comece uma tarefa cujas dependências no plano não estão na `main`. Tarefa com PR aberto e sem merge não conta como pronta.
+- Não reimplemente uma tarefa que já tem PR aberto: leia os PRs abertos antes (`gh api 'repos/{owner}/{repo}/pulls?state=open'`) e continue no branch dele.
+- Não marque `- [x]` nem mude o status de uma etapa antes do merge do PR com o CI verde.
+- Não use branch fora do padrão `etapa-NN/<id>-<slug>` nem junte duas tarefas no mesmo PR.
+- Não rode comando que ainda não existe (ver "Comandos"); se precisar dele, ele é uma tarefa do plano.
 
 ## Fora de escopo agora
 

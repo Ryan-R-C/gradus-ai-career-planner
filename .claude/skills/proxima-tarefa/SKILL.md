@@ -68,7 +68,7 @@ template "Dúvida de regra" (comando de issue acima), marque a tarefa no plano c
 ## 5. Entregar
 
 1. Marque a tarefa como `- [x]` no arquivo da etapa. Se a etapa inteira acabou, mude o status
-   dela e atualize "Estado atual" no `CLAUDE.md`.
+   dela e atualize `docs/ESTADO.md` (até 30 linhas).
 2. Commit no padrão `tipo(escopo): resumo (RN-xxx)`, por exemplo
    `feat(domain): nível aceito pelo menor teto (RN-304)`.
 3. `git push -u origin HEAD` e abra o PR com o comando acima, corpo seguindo o template do
