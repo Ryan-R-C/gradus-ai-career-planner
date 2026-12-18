@@ -4,7 +4,7 @@ Mapa do Gradus na adoção da Trama (18/12/2026), sem mudar código do app, como
 
 ## Stack
 
-Python 3.12 com uv, FastAPI, PostgreSQL com SQLAlchemy 2 e Alembic, Pydantic v2, Presidio; frontend React + Vite + TypeScript.
+Hoje: Python 3.12 com uv, pacote `backend/src/gradus` com Pydantic v2 e PyYAML; `frontend/` só tem `src/i18n/`. Previsto no ADR 0001, e adicionado na etapa que precisar: FastAPI, PostgreSQL com SQLAlchemy 2 e Alembic, Presidio; frontend React + Vite + TypeScript.
 
 ## Checagem
 
@@ -26,4 +26,4 @@ pytest com Hypothesis, ruff, mypy (strict no domínio) e import-linter em `backe
 
 ## Lacunas conhecidas
 
-A tarefa 01.18 tem três tentativas e a válida ainda não entrou. O `frontend/` ainda não tem `package.json`, então a checagem cobre só o backend.
+O `frontend/` ainda não tem `package.json`, então a checagem cobre só o backend. O estado do dia (tarefa em curso, PRs abertos) fica em `docs/ESTADO.md`.
