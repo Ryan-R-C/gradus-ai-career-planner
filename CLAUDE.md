@@ -206,14 +206,14 @@ O trabalho segue o plano em `docs/plano/` e anda sem supervisão. Detalhes em `d
 
 ## Onde estamos
 
-O estado fica em `docs/ESTADO.md` (até 30 linhas), que o hook de início de sessão mostra. O status de cada tarefa fica no arquivo da etapa em `docs/plano/` (`- [x]` só depois do merge). O histórico que ficava aqui está em `docs/memoria/historico-estado.md`.
+O estado fica em `docs/ESTADO.md` (até 30 linhas), que o hook de início de sessão mostra. O status de cada tarefa fica no arquivo da etapa em `docs/plano/` (o `- [x]` vai no próprio PR da tarefa e entra na `main` com o merge). O histórico que ficava aqui está em `docs/memoria/historico-estado.md`.
 
 ## Não faça
 
 - Não comece uma tarefa cujas dependências no plano não estão na `main`. Tarefa com PR aberto e sem merge não conta como pronta.
 - Não reimplemente uma tarefa que já tem PR aberto: leia os PRs abertos antes (`gh api 'repos/{owner}/{repo}/pulls?state=open'`) e continue no branch dele.
-- Não marque `- [x]` nem mude o status de uma etapa antes do merge do PR com o CI verde.
-- Não use branch fora do padrão `etapa-NN/<id>-<slug>` nem junte duas tarefas no mesmo PR.
+- Marque `- [x]` no próprio PR da tarefa (a marca entra na `main` com o merge). Não abra PR só para marcar e não marque tarefa de outro PR.
+- Não use branch fora do padrão `etapa-NN/<id>-<slug>` para uma tarefa do plano, nem junte duas tarefas no mesmo PR, salvo quando a revisão pedir.
 - Não rode comando que ainda não existe (ver "Comandos"); se precisar dele, ele é uma tarefa do plano.
 
 ## Fora de escopo agora
