@@ -4,7 +4,7 @@ Atualizado em 18/12/2026. Até 30 linhas; o status de cada tarefa fica em `docs/
 
 ## Na main
 
-- Etapa 01 (domínio puro): 17 de 27 tarefas feitas. Faltam 01.15, 01.16, 01.17, 01.18, 01.20, 01.21, 01.23, 01.24, 01.26 e 01.27.
+- Etapa 01 (domínio puro): em andamento. Quais tarefas faltam fica marcado em `docs/plano/etapa-01-dominio-puro.md` (o `- [x]` entra com o PR de cada tarefa), não aqui.
 - Etapa 02 (matrizes e referências): 02.1 a 02.5 feitas. 02.7 está bloqueada pela liberação de rede dos domínios oficiais (#18).
 - Etapas 03 a 14: não começaram. Ainda não há API, persistência, avaliação nem frontend além de `frontend/src/i18n/`.
 
