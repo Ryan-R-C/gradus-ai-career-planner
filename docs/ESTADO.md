@@ -23,3 +23,7 @@ Atualizado em 18/12/2026. Até 30 linhas; o status de cada tarefa fica em `docs/
 ## Bloqueios
 
 - 02.7 depende da liberação de rede (#18); 02.11 depende da 02.7.
+
+## Trama
+
+- Adotada em 18/12 (PR do plugin `trama-agent`). Depois do merge dos PRs #29 e #30 do trama, o dono aprova a spec com `/trama-agent:approve spec docs/spec/02-rules.md`.

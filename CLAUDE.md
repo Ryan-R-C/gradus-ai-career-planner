@@ -219,3 +219,14 @@ O estado fica em `docs/ESTADO.md` (até 30 linhas), que o hook de início de ses
 ## Fora de escopo agora
 
 WhatsApp, idiomas além de português e inglês, OCR, reescrever o currículo inteiro, salários e mercado, análise de vaga específica, catálogo curado de cursos, integrações com LinkedIn e outras plataformas, uso por empresas ou recrutadores.
+
+## Trama (plugin trama-agent)
+
+Este repositório adotou a Trama em modo `ADOPTION` (`.trama/config.toml`). Com o plugin `trama-agent`, a skill de entrada `using-trama` entra no início de cada sessão, lê o estado e chama a skill da etapa.
+
+- **Instalar:** ao confiar na pasta, o Claude Code oferece o plugin declarado em `.claude/settings.json`. À mão: `/plugin marketplace add Ryan-R-C/trama` e `/plugin install trama-agent@trama`. As skills chamam `uv run trama`, então o CLI precisa estar no PATH: `uv tool install "git+https://github.com/Ryan-R-C/trama#subdirectory=tools/trama"`. Só funciona depois do merge dos PRs #29 e #30 do trama.
+- **Portões:** só o dono digita `/trama-agent:approve spec docs/spec/02-rules.md` e `/trama-agent:approve plan <plano>`. Nenhuma sessão roda `trama approve` nem edita `.trama/approvals/`.
+- **Fontes:** regras em `docs/regras-de-negocio.md`, `docs/adr/0001-stack-and-architecture.pt-BR.md`, indexadas com hash em `docs/spec/02-rules.md`. Plano: `docs/plano/` (tarefas por etapa; índice em `docs/plano/README.md`). Mudou uma regra? Atualize o hash no mesmo commit; isso reabre o portão da spec.
+- **Plano:** quando a Trama chamar `trama-agent:plan`, converta só o próximo pedaço do plano do projeto em tarefas de `docs/plans/`. Não replaneje o projeto.
+- **Implementar:** `/proxima-tarefa` para a próxima tarefa livre do plano, ou `/implementar-rn RN-xxx` quando o pedido citar uma RN; `/planejar` só para replanejar. Não use `trama-agent:implement`, que gera esqueletos em Python no formato do scaffold da Trama.
+- **Revisar:** `/verificar` e os subagentes `revisor-rn` e `guardiao-privacidade` antes do PR; depois, `trama-agent:review <ID>` grava `docs/reviews/<ID>.md`.
