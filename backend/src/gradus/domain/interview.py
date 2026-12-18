@@ -177,6 +177,7 @@ def _conversation_level(
     matrix: Matrix,
     answer: StructuredAnswer,
     message: str | None,
+    evidence_id: str,
     min_evidence_words_for_level: int,
 ) -> AcceptedLevel | None:
     """RN-509 and RN-305: the level accepted for the answer's example, or None without a valid
@@ -195,7 +196,7 @@ def _conversation_level(
         return None
     start, end = position
     evidence = Evidence(
-        id=f"ev-conv-{gap.competency_id}-{gap.follow_ups}",
+        id=evidence_id,
         origin=EvidenceOrigin.CONVERSATION,
         excerpt=answer.excerpt,
         source_id=CURRENT_MESSAGE_SOURCE_ID,
@@ -223,6 +224,7 @@ def classify_answer(
     answer: StructuredAnswer | None,
     evidence: tuple[AcceptedLevel, ...],
     sources: dict[str, str],
+    evidence_id: str,
     skipped: bool,
     min_evidence_words_for_level: int,
     max_follow_ups: int,
@@ -245,7 +247,9 @@ def classify_answer(
 
     The example is checked against `sources[CURRENT_MESSAGE_SOURCE_ID]`, the anonymized message;
     without that key there is no valid example. `evidence` is not read: the conversation
-    evidence is built here from the answer (Q-01-1, option (A)). An answer for another
+    evidence is built here from the answer (Q-01-1, option (A)), with the id `evidence_id` given
+    by the caller (for example, the message id), so two answers about the same competency never
+    share an id, even after RN-514 resets the follow-ups. An answer for another
     competency is a programming error (`ValueError`; the stage 6 adapter treats it as an invalid
     schema). Parameters come from the caller, read from `config.py`.
     """
@@ -268,6 +272,8 @@ def classify_answer(
         isinstance(key, str) and isinstance(text, str) for key, text in sources.items()
     ):
         raise ValueError("sources must be a {source_id: text} dict")
+    if not isinstance(evidence_id, str) or not evidence_id.strip():
+        raise ValueError(f"evidence_id must be a non-empty string: {evidence_id!r}")
     if not isinstance(skipped, bool):
         raise ValueError(f"skipped must be true or false: {skipped!r}")
     _require_count("min_evidence_words_for_level", min_evidence_words_for_level, 1)
@@ -289,6 +295,7 @@ def classify_answer(
             matrix=matrix,
             answer=answer,
             message=sources.get(CURRENT_MESSAGE_SOURCE_ID),
+            evidence_id=evidence_id,
             min_evidence_words_for_level=min_evidence_words_for_level,
         )
 

@@ -294,6 +294,7 @@ def _classify(
     skipped: bool = False,
     max_follow_ups: int = MAX_FOLLOW_UPS,
     sources: dict[str, str] | None = None,
+    evidence_id: str = "ev-msg-1",
 ) -> Classification:
     return classify_answer(
         gap=gap,
@@ -301,6 +302,7 @@ def _classify(
         answer=answer,
         evidence=(),
         sources=SOURCES if sources is None else sources,
+        evidence_id=evidence_id,
         skipped=skipped,
         min_evidence_words_for_level=MIN_WORDS,
         max_follow_ups=max_follow_ups,
@@ -673,6 +675,31 @@ def test_rn301_level_that_rises_without_previous_assessment_creates_it() -> None
         evidence_ids=(classification.accepted_evidence[0].valid_evidence[0].id,),
         indicator_id="IND-FIC-D-2",
     )
+
+
+def test_rn301_conversation_evidence_takes_the_id_given_by_the_caller() -> None:
+    classification = _classify(_answer(indicator_id="IND-FIC-D-2"), evidence_id="ev-msg-42")
+    assert classification.accepted_evidence[0].valid_evidence[0].id == "ev-msg-42"
+
+
+@pytest.mark.parametrize("evidence_id", ["", "   ", None, 42])
+def test_classify_answer_refuses_an_empty_evidence_id(evidence_id: object) -> None:
+    with pytest.raises(ValueError, match="evidence_id"):
+        _classify(_answer(indicator_id="IND-FIC-D-2"), evidence_id=evidence_id)  # type: ignore[arg-type]
+
+
+def test_rn301_two_answers_with_the_same_follow_ups_link_both_evidences() -> None:
+    """RN-514 keeps the conversation evidence and resets the follow-ups: a second answer about
+    the same competency, with the same follow-ups, must not repeat the evidence id."""
+    first = _classify(_answer(indicator_id="IND-FIC-D-1", proposed_level=1), evidence_id="ev-msg-1")
+    gap_map, assessments = _apply(first)
+    second = _classify(
+        _answer(indicator_id="IND-FIC-D-2"), gap=_gap(gap_map), evidence_id="ev-msg-2"
+    )
+    assert _gap(gap_map).follow_ups == GAP_D.follow_ups
+    gap_map, assessments = _apply(second, gap_map=gap_map, assessments=assessments)
+    assert assessments["COMP-FIC-D"].evidence_ids == ("ev-msg-1", "ev-msg-2")
+    assert _gap(gap_map).current_level == 2
 
 
 def test_rn510_3_accepted_level_0_links_nothing() -> None:

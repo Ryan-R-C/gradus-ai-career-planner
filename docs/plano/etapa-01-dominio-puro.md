@@ -292,8 +292,11 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn510_3_exemplo_com_nivel_aceito_0_vira_competencia_sem_evidencia_aceita` (provisório, Q-01-6);
     `test_rn502_propriedade_classificacao_deterministica`.
   - Implementação: em `interview.py`, `classificar_resposta(*, lacuna, matriz, resposta,
-    evidencia, fontes, pulou, min_palavras_evidencia_nivel, max_aprofundamentos) ->
-    Classificacao(tipo, aprofundar, nivel_aceito, evidencia_aceita)`. `resposta=None` representa
+    evidencia, fontes, id_evidencia, pulou, min_palavras_evidencia_nivel, max_aprofundamentos) ->
+    Classificacao(tipo, aprofundar, nivel_aceito, evidencia_aceita, indicador_id)`.
+    `id_evidencia` vem de quem chama (por exemplo, o id da mensagem), para a evidência de conversa
+    não repetir id depois da RN-514. `evidencia` é validada e não é lida (Q-01-1 (A)); a etapa 6
+    decide se ela fica na assinatura ou sai. `resposta=None` representa
     o schema inválido depois da nova tentativa (RN-509). "Exemplo válido" (RN-510) é o trecho
     localizado por `answer_excerpt_in_message` **e** a RN-305 (`example_supports_level`);
     trecho localizado com exemplo de CURSO ou OUTRO não é exemplo válido. `competencia_id` da resposta diferente
