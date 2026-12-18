@@ -16,7 +16,7 @@
 - [ ] Revisão do `guardiao-privacidade` (se toca texto da pessoa, LLM, persistência, logs ou API)
 - [ ] Avaliação sem métrica de meta 0 acima de 0 (se toca anonimização, evidência, lacunas, classificação, plano, prompts ou matrizes)
 - [ ] Nenhum fato inventado (URL, certificação, CBO/ESCO, requisito formal, salário)
-- [ ] Plano atualizado (tarefa marcada) e "Estado atual" do CLAUDE.md, se a etapa terminou
+- [ ] Plano atualizado (tarefa marcada) e `docs/ESTADO.md`, se a etapa terminou
 
 ## O que ficou de fora
 
