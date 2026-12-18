@@ -1,6 +1,6 @@
 # Estado atual (adoção)
 
-Mapa do Gradus na adoção da Trama (18/12/2026), sem mudar código do app (RN-802 e RN-804). O estado do dia a dia continua em `docs/ESTADO.md`.
+Mapa do Gradus na adoção da Trama (18/12/2026), sem mudar código do app, como pede o modo de adoção da Trama. O estado do dia a dia continua em `docs/ESTADO.md`.
 
 ## Stack
 
@@ -26,4 +26,4 @@ pytest com Hypothesis, ruff, mypy (strict no domínio) e import-linter em `backe
 
 ## Lacunas conhecidas
 
-A main precisa do PR #64 antes do #63. A tarefa 01.18 tem três tentativas; a válida ainda não entrou.
+A tarefa 01.18 tem três tentativas e a válida ainda não entrou. O `frontend/` ainda não tem `package.json`, então a checagem cobre só o backend.
