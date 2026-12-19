@@ -1,5 +1,5 @@
 ---
-name: guardiao-privacidade
+name: privacy-guardian
 description: Audita um diff do Gradus em busca de vazamento de dado pessoal (LLM, disco, banco, log) e de inferência sensível. Use proativamente antes de abrir PR que mexa em anonimização, leitura de currículo, adaptadores de LLM, persistência, logs, API ou prompts.
 tools: Read, Grep, Glob, Bash
 ---

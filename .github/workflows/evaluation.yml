@@ -1,7 +1,7 @@
 # RN-905: tests and evaluation run on every PR that touches anonymization, evidence,
 # evaluation, gaps, classification, plan, prompts or matrices. Resume reading is included because
 # the privacy metric (task 04.16) measures what reaches the LLM after reading and anonymization;
-# dados/ holds the matrices and the lists the plan and the evaluation read. The PR fails if any metric with
+# data/ holds the matrices and the lists the plan and the evaluation read. The PR fails if any metric with
 # a target of 0 (RN-904) goes above 0: evaluation.run exits with a code != 0 in that case.
 name: Evaluation
 
@@ -15,7 +15,7 @@ on:
       - "backend/src/gradus/adapters/reading/**"
       - "backend/src/gradus/use_cases/**"
       - "backend/evaluation/**"
-      - "dados/**"
+      - "data/**"
   workflow_dispatch:
 
 permissions:

@@ -1,9 +1,9 @@
 ---
-name: verificar
+name: verify
 description: Roda todas as checagens do Gradus (testes, lint, formatação, mypy, contratos de arquitetura, rastreabilidade e, quando a mudança pede, a avaliação com metas zero). Use antes de dar qualquer tarefa por concluída e antes de abrir PR.
 ---
 
-# /verificar
+# /verify
 
 Rode tudo a partir da raiz do repositório e só declare sucesso se tudo passar. Corrija o que
 falhar; não enfraqueça teste, regra de lint ou conferência de evidência para passar. Cada bloco

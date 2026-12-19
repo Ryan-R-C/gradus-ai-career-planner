@@ -2,7 +2,7 @@
 """PreToolUse (Edit|MultiEdit|Write|NotebookEdit): barra gravações que quebram as regras de ouro.
 
 - Segredos no texto novo (CLAUDE.md, "Convenções": segredos só em .env).
-- Edição manual de dados/referencias/ (RN-405: geradas por script).
+- Edição manual de data/references/ (RN-405: geradas por script).
 - Caso de avaliação em backend/evaluation/data/ sem `synthetic: true` (RN-901). Vale para Write e
   também para Edit e MultiEdit: o hook calcula o conteúdo final do arquivo (o atual com cada
   old_string trocado pelo new_string) e confere a marca nele, então uma edição que troca
@@ -99,9 +99,9 @@ def main() -> None:
             "Segredos ficam só em .env, fora do git; use variáveis de ambiente e .env.example."
         )
 
-    if relativo.startswith("dados/referencias/") and not relativo.endswith(".gitkeep"):
+    if relativo.startswith("data/references/") and not relativo.endswith(".gitkeep"):
         negar(
-            "RN-405: as cópias da ESCO e da CBO em dados/referencias/ são geradas por "
+            "RN-405: as cópias da ESCO e da CBO em data/references/ são geradas por "
             "backend/scripts/download_references.py e não podem ser editadas à mão. "
             "Mude o script e rode-o."
         )

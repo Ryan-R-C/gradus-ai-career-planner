@@ -12,7 +12,7 @@ without evidence**, compared with an LLM on its own.
 
 | What | Where |
 | --- | --- |
-| Current state and next steps (read first) | [`docs/ESTADO.md`](docs/ESTADO.md) |
+| Current state and next steps (read first) | [`docs/STATUS.md`](docs/STATUS.md) |
 | Development plan, one file per stage, tasks with ids such as `01.9` | [`docs/plano/`](docs/plano/README.md) |
 | Business rules (`RN-xxx`), the source of truth | [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) (Portuguese) |
 | English translation of the rules (the Portuguese version wins) | [`docs/business-rules.md`](docs/business-rules.md) |
@@ -35,7 +35,7 @@ These summarize the "Regras de ouro" in `CLAUDE.md`.
 4. **Do not invent facts** in code, tests, prompts, matrices or docs: URLs (only from search, on
    an allowed domain: RN-607), certification names (RN-605), formal requirements (only from a
    curated matrix with an official source: RN-408), CBO and ESCO codes (only from the local copies
-   in `dados/referencias/`: RN-404), salaries and market data (RN-808).
+   in `data/references/`: RN-404), salaries and market data (RN-808).
 5. **Test resumes are synthetic** (RN-901). Never use a real resume, including the author's. Every
    case in `backend/evaluation/data/` declares `synthetic: true`.
 6. **No sensitive inferences** (RN-209, RN-210): no field, rule or prompt uses age, gender, health,
@@ -46,7 +46,7 @@ These summarize the "Regras de ouro" in `CLAUDE.md`.
 
 Also: dependencies point inward (Clean Architecture, checked by import-linter); the domain is pure
 (no I/O, no system clock, no randomness); rule parameters come from `config.py` and environment
-variables; secrets live only in `.env`; never edit `dados/referencias/` by hand (RN-405).
+variables; secrets live only in `.env`; never edit `data/references/` by hand (RN-405).
 
 ## Workflow
 
@@ -57,7 +57,7 @@ variables; secrets live only in `.env`; never edit `dados/referencias/` by hand 
 - **One task, one branch, one PR.** Branch `etapa-NN/<task-id>-<slug>` (for example
   `etapa-01/01.9-nivel-aceito`) created from `origin/main`. Mark the task `- [x]` in its stage
   file **in the task's own PR** (it reaches `main` with the merge); never open a PR just to tick a
-  box and never tick another PR's task. When a whole stage ends, also update `docs/ESTADO.md`.
+  box and never tick another PR's task. When a whole stage ends, also update `docs/STATUS.md`.
 - **Never** push to `main`, force-push someone else's branch, or merge a PR: the author reviews and
   merges. On conflicts, prefer `git merge origin/main`; `--force-with-lease` only on your own
   branch.
@@ -73,7 +73,7 @@ variables; secrets live only in `.env`; never edit `dados/referencias/` by hand 
   example `feat(domain): nível aceito pelo menor teto (RN-304)`.
 - **GitHub only through `gh api` (REST).** GraphQL is unavailable in cloud sessions, so
   `gh pr create`, `gh pr list`, `gh issue create` and `gh issue list` fail. Ready-made commands are
-  at the top of [`.claude/skills/proxima-tarefa/SKILL.md`](.claude/skills/proxima-tarefa/SKILL.md).
+  at the top of [`.claude/skills/next-task/SKILL.md`](.claude/skills/next-task/SKILL.md).
 
 ## Checks before any PR
 

@@ -1,5 +1,5 @@
 ---
-name: revisor-rn
+name: rule-reviewer
 description: Revisa um diff do Gradus contra docs/regras-de-negocio.md e as regras de ouro do CLAUDE.md. Use proativamente antes de abrir qualquer PR que mexa em backend/src ou backend/tests, e quando o usuário pedir revisão.
 tools: Read, Grep, Glob, Bash
 ---

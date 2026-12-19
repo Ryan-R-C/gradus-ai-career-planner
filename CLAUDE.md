@@ -20,7 +20,7 @@ A manchete do portfólio é um número: **zero competências atribuídas sem evi
 1. **Nenhuma competência sem evidência** (RN-301 a RN-305). O código confere que o trecho existe na fonte e que o indicador citado existe na matriz. Nunca afrouxe essa conferência para um teste passar.
 2. **O LLM sugere, o código decide.** O LLM extrai o perfil, propõe níveis com evidência, estrutura respostas, gera matriz rascunho e redige textos. Nível aceito, lacunas, prioridade, ordem das perguntas, tipo da lacuna, horas, links e estrutura do plano são decididos por código determinístico (RN-502).
 3. **Nenhum dado pessoal no LLM, no disco ou no log.** Todo texto passa pelo anonimizador antes de qualquer chamada a LLM (RN-204, RN-207); se ele falhar, nada é enviado (RN-205). O arquivo do currículo e a conversa completa nunca são gravados (RN-208, RN-803). Logs só têm IDs e métricas (RN-804).
-4. **Não invente fatos**, nem em código, testes, prompts, matrizes ou docs: URLs (só da busca, em domínio permitido: RN-607), nomes de certificação (RN-605), requisitos formais (só de matriz curada, com fonte oficial: RN-408), códigos CBO e ESCO (só das cópias locais em `dados/referencias/`: RN-404), salários e mercado (RN-808). O projeto existe porque LLMs inventam, e você também pode inventar.
+4. **Não invente fatos**, nem em código, testes, prompts, matrizes ou docs: URLs (só da busca, em domínio permitido: RN-607), nomes de certificação (RN-605), requisitos formais (só de matriz curada, com fonte oficial: RN-408), códigos CBO e ESCO (só das cópias locais em `data/references/`: RN-404), salários e mercado (RN-808). O projeto existe porque LLMs inventam, e você também pode inventar.
 5. **Currículos de teste são sintéticos** (RN-901). Nunca use currículo real em fixtures, exemplos ou prompts, nem o do autor do projeto.
 6. **Sem inferências sensíveis** (RN-209, RN-210). Nenhum campo, regra ou prompt usa idade, gênero, saúde da pessoa, religião, raça, situação familiar ou intervalo sem emprego.
 7. **Regra muda primeiro no documento, depois no código.** Se uma RN estiver ambígua, incompleta ou em conflito com o código, pare e pergunte. Não invente regra e não edite `docs/regras-de-negocio.md` (nem a tradução `docs/business-rules.md`) sem pedido.
@@ -70,31 +70,31 @@ gradus-ai-career-planner/
 ├── .env.example                    # variáveis de ambiente; o .env fica fora do git
 ├── .claude/
 │   ├── settings.json               # permissões e hooks (ver "Fluxo autônomo")
-│   ├── hooks/                      # sessao_inicio.sh, guarda_arquivos.py, formatar_python.py, verificar_ao_parar.py
-│   ├── skills/                     # /planejar, /proxima-tarefa, /verificar, /implementar-rn
-│   └── agents/                     # planejador-etapa, revisor-rn, guardiao-privacidade
+│   ├── hooks/                      # session_start.sh, file_guard.py, format_python.py, check_on_stop.py
+│   ├── skills/                     # /plan, /next-task, /verify, /implement-rule
+│   └── agents/                     # stage-planner, rule-reviewer, privacy-guardian
 ├── .github/
 │   ├── workflows/                  # ci.yml, evaluation.yml (RN-905), claude.yml (@claude), labels.yml
-│   ├── ISSUE_TEMPLATE/             # tarefa.yml, duvida-rn.yml
+│   ├── ISSUE_TEMPLATE/             # task.yml, rule-question.yml
 │   ├── pull_request_template.md
 │   ├── CODEOWNERS
 │   └── dependabot.yml
 ├── docs/
-│   ├── ESTADO.md                   # onde estamos (até 30 linhas); o hook de início de sessão mostra
+│   ├── STATUS.md                   # onde estamos (até 30 linhas); o hook de início de sessão mostra
 │   ├── regras-de-negocio.md        # a fonte das regras; tradução em business-rules.md
 │   ├── glossary.md                 # nomes das RN (pt) ↔ nomes no código (en); também em .pt-BR.md
-│   ├── plano/                      # plano de desenvolvimento por etapa (gerado por /planejar)
+│   ├── plano/                      # plano de desenvolvimento por etapa (gerado por /plan)
 │   ├── adr/                        # uma decisão por arquivo: 0001 stack, 0002 fluxo de agentes, 0003 ESCO e CBO
-│   └── memoria/                    # histórico que saiu do CLAUDE.md e do ESTADO.md
+│   └── memoria/                    # histórico que saiu do CLAUDE.md e do STATUS.md
 ├── scripts/
 │   └── rn_traceability.py          # RN x plano e RN x código
-├── dados/
+├── data/
 │   ├── matrizes/                   # matrizes curadas em YAML, <ID>/<versão>.yaml, nunca apagadas (RN-403, Q-02-3); revisão humana obrigatória
 │   ├── referencias/                # cópias locais da ESCO (pt, en) e da CBO, geradas por script (RN-405); não editar
-│   ├── dominios_permitidos.yaml    # (etapa 07) busca na web (RN-607)
-│   ├── dominios_prova.yaml         # (etapa 04) tipo de link por domínio (RN-206)
-│   ├── tipos_prova_padrao.yaml     # (etapa 07) tipos de prova para rascunhos (RN-605)
-│   └── termos_proibidos.yaml       # (etapa 07) pt e en (RN-808)
+│   ├── allowed_domains.yaml    # (etapa 07) busca na web (RN-607)
+│   ├── proof_domains.yaml         # (etapa 04) tipo de link por domínio (RN-206)
+│   ├── default_proof_types.yaml     # (etapa 07) tipos de prova para rascunhos (RN-605)
+│   └── forbidden_terms.yaml       # (etapa 07) pt e en (RN-808)
 ├── backend/
 │   ├── pyproject.toml              # dependências, ruff, mypy, pytest e contratos do import-linter
 │   ├── src/gradus/
@@ -162,7 +162,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run
 uv run python scripts/download_references.py --cbo-source URL_OU_PASTA \
   --esco-dir PASTA_DO_PACOTE --esco-version vX.Y.Z --esco-mapping colunas.json
 
-uv run python -m gradus.adapters.matrices       # (ainda não existe: tarefa 02.6) valida as matrizes de dados/matrizes/
+uv run python -m gradus.adapters.matrices       # (ainda não existe: tarefa 02.6) valida as matrizes de data/matrices/
 uv run python -m evaluation.run                 # (ainda não existe: tarefa 04.16) grava os relatórios da avaliação
 uv run python -m evaluation.run --baseline      # (ainda não existe: tarefa 13.3)
 docker compose up -d db                         # (sem uso até a tarefa 08.1) PostgreSQL local; rode na raiz
@@ -180,7 +180,7 @@ python3 scripts/rn_traceability.py --code       # quais RN já têm teste e impl
 
 ## Convenções
 
-- **Código em inglês.** Pastas, módulos, identificadores, docstrings, comentários, mensagens de erro, nomes de teste, variáveis de ambiente e chaves de arquivos gerados por código: `Gap`, `GapType.INFORMATION`, `classify_gap()`, `MAX_QUESTIONS`. Exceções: dados de teste que imitam o que a pessoa escreve (currículos sintéticos, mensagens) ficam no idioma que imitam; a pasta `dados/` mantém o nome, porque as permissões de `.claude/settings.json` apontam para ela; e os hooks de `.claude/hooks/` continuam em português até o autor decidir renomeá-los junto com `.claude/settings.json`.
+- **Código em inglês.** Pastas, módulos, identificadores, docstrings, comentários, mensagens de erro, nomes de teste, variáveis de ambiente e chaves de arquivos gerados por código: `Gap`, `GapType.INFORMATION`, `classify_gap()`, `MAX_QUESTIONS`. Exceções: dados de teste que imitam o que a pessoa escreve (currículos sintéticos, mensagens) ficam no idioma que imitam; a pasta `data/` mantém o nome, porque as permissões de `.claude/settings.json` apontam para ela; e os hooks de `.claude/hooks/` continuam em português até o autor decidir renomeá-los junto com `.claude/settings.json`.
 - **Nomes das RN pelo glossário.** As RN são escritas em português; [`docs/glossary.md`](docs/glossary.md) liga cada nome que elas definem (entidades, campos, valores de enum e parâmetros da seção 13) ao nome no código. Use o nome do glossário; se uma RN ganhar um nome novo, acrescente a linha nas duas versões do glossário no mesmo PR que o usar. `tests/test_glossary.py` confere o glossário contra as RN e o código. No código, o nome e o valor de cada membro de enum são o mesmo texto.
 - **Documentação em pt-BR e en-US.** README, ADRs, glossário e regras de negócio existem nas duas línguas: o arquivo sem sufixo em inglês e a versão `.pt-BR.md` em português, com link entre eles no topo. A exceção são as regras: `docs/regras-de-negocio.md` mantém o nome e continua sendo a fonte, e a tradução fica em `docs/business-rules.md`. Quem muda uma versão muda a outra no mesmo PR. Plano, `CLAUDE.md`, skills, agentes, issues, PRs e mensagens de commit continuam só em português. `AGENTS.md` é o resumo em inglês do `CLAUDE.md` para outros agentes: quem muda uma regra que ele resume atualiza os dois no mesmo PR.
 - **Domínio puro.** Sem I/O, sem relógio do sistema (use a porta `Clock`) e sem aleatoriedade.
@@ -214,27 +214,27 @@ O escopo é grande; construa uma fatia vertical primeiro e depois amplie.
 
 - Antes de mexer em `domain/`, leia a seção correspondente das RN e o nome de cada termo no glossário.
 - Escreva o teste primeiro, citando a RN.
-- Antes de dar uma tarefa por concluída, rode `/verificar` (pytest, lint, formatação, mypy, `lint-imports` e rastreabilidade). Se mexeu em anonimização, evidência, lacunas, classificação, plano, prompts ou matrizes, rode também `evaluation.run` (a partir da tarefa 04.16, quando ele existir): nenhuma métrica com meta 0 pode passar de 0.
+- Antes de dar uma tarefa por concluída, rode `/verify` (pytest, lint, formatação, mypy, `lint-imports` e rastreabilidade). Se mexeu em anonimização, evidência, lacunas, classificação, plano, prompts ou matrizes, rode também `evaluation.run` (a partir da tarefa 04.16, quando ele existir): nenhuma métrica com meta 0 pode passar de 0.
 - Precisa de um currículo de exemplo? Use os sintéticos de `evaluation/data/` ou crie um sintético novo. Nunca cole um real.
-- Precisa de código CBO ou ESCO, ou de um requisito formal? Consulte `dados/referencias/` e a matriz curada. Não escreva de memória.
-- Ao concluir uma tarefa, marque `- [x]` no arquivo da etapa no próprio PR da tarefa; ao concluir uma etapa, atualize `docs/ESTADO.md` no mesmo PR.
+- Precisa de código CBO ou ESCO, ou de um requisito formal? Consulte `data/references/` e a matriz curada. Não escreva de memória.
+- Ao concluir uma tarefa, marque `- [x]` no arquivo da etapa no próprio PR da tarefa; ao concluir uma etapa, atualize `docs/STATUS.md` no mesmo PR.
 
 ## Fluxo autônomo
 
 O trabalho segue o plano em `docs/plano/` e anda sem supervisão. Detalhes em `docs/adr/0002-agent-driven-development.pt-BR.md`.
 
-- **Sem plano, não há código.** Se `docs/plano/README.md` não existir, rode `/planejar` antes de tudo.
-- **Uma tarefa, um branch, um PR.** Use `/proxima-tarefa`. Branch `etapa-NN/<id>-<slug>` a partir de `origin/main`. Nunca faça push na `main` nem merge de PR: o autor revisa e faz o merge.
-- **Antes do PR:** `/verificar` passando e revisão pelos subagentes `revisor-rn` e, quando houver texto da pessoa, LLM, persistência, logs ou API, `guardiao-privacidade`.
+- **Sem plano, não há código.** Se `docs/plano/README.md` não existir, rode `/plan` antes de tudo.
+- **Uma tarefa, um branch, um PR.** Use `/next-task`. Branch `etapa-NN/<id>-<slug>` a partir de `origin/main`. Nunca faça push na `main` nem merge de PR: o autor revisa e faz o merge.
+- **Antes do PR:** `/verify` passando e revisão pelos subagentes `rule-reviewer` e, quando houver texto da pessoa, LLM, persistência, logs ou API, `privacy-guardian`.
 - **Dúvida de regra:** não invente e não espere parado. Abra uma issue com o template "Dúvida de regra" (rótulo `duvida-rn`), marque a tarefa como `(bloqueada por #N)` no plano e siga com outra tarefa independente. Resposta do autor numa issue `duvida-rn` vale como decisão até a RN ser atualizada.
 - **Commits:** `tipo(escopo): resumo (RN-xxx)`, com o escopo em inglês e o resumo em português, por exemplo `feat(domain): nível aceito pelo menor teto (RN-304)`.
 - **Conflito com a `main`:** prefira `git merge origin/main` no seu branch; `--force-with-lease` só no seu próprio branch.
-- **GitHub só por REST.** Nas sessões na nuvem o GraphQL do GitHub não está disponível: `gh pr create`, `gh pr list`, `gh issue create` e `gh issue list` falham. Use `gh api` (exemplos no topo de `.claude/skills/proxima-tarefa/SKILL.md`).
-- **Hooks** (`.claude/settings.json`): no início da sessão, instala dependências na nuvem e mostra o estado e as dúvidas abertas; antes de cada gravação, bloqueia segredos, edição manual de `dados/referencias/` (RN-405) e caso de avaliação sem `synthetic: true` (RN-901); depois de editar `.py` do backend, roda o ruff; ao encerrar, roda as checagens do backend e devolve os erros se algo falhar. Editar `docs/regras-de-negocio.md` ou `docs/business-rules.md` sempre pede aprovação.
+- **GitHub só por REST.** Nas sessões na nuvem o GraphQL do GitHub não está disponível: `gh pr create`, `gh pr list`, `gh issue create` e `gh issue list` falham. Use `gh api` (exemplos no topo de `.claude/skills/next-task/SKILL.md`).
+- **Hooks** (`.claude/settings.json`): no início da sessão, instala dependências na nuvem e mostra o estado e as dúvidas abertas; antes de cada gravação, bloqueia segredos, edição manual de `data/references/` (RN-405) e caso de avaliação sem `synthetic: true` (RN-901); depois de editar `.py` do backend, roda o ruff; ao encerrar, roda as checagens do backend e devolve os erros se algo falhar. Editar `docs/regras-de-negocio.md` ou `docs/business-rules.md` sempre pede aprovação.
 
 ## Onde estamos
 
-O estado fica em `docs/ESTADO.md` (até 30 linhas), que o hook de início de sessão mostra. O status de cada tarefa fica no arquivo da etapa em `docs/plano/` (o `- [x]` vai no próprio PR da tarefa e entra na `main` com o merge). O histórico que ficava aqui está em `docs/memoria/historico-estado.md`.
+O estado fica em `docs/STATUS.md` (até 30 linhas), que o hook de início de sessão mostra. O status de cada tarefa fica no arquivo da etapa em `docs/plano/` (o `- [x]` vai no próprio PR da tarefa e entra na `main` com o merge). O histórico que ficava aqui está em `docs/history/status-history.md`.
 
 ## Não faça
 

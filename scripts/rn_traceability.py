@@ -42,7 +42,7 @@ def mentions(files: list[Path], pattern: re.Pattern[str]) -> dict[str, set[str]]
 def plan_mode(rules: list[str]) -> int:
     stages = sorted(PLAN.glob("etapa-*.md"))
     if not stages:
-        print("No docs/plano/etapa-*.md file found. Run /planejar.")
+        print("No docs/plano/etapa-*.md file found. Run /plan.")
         return 1
     where = mentions(stages, MENTION)
     missing = [rn for rn in rules if rn not in where]

@@ -3,7 +3,7 @@
 
 Roda `ruff format` e `ruff check --fix` só no arquivo tocado. `--unfixable F401` impede que o
 ruff apague um import ainda sem uso: no TDD é comum gravar o import numa edição e o uso na
-seguinte. O import sem uso não bloqueia aqui; o hook Stop, o `/verificar` e o CI o cobram no
+seguinte. O import sem uso não bloqueia aqui; o hook Stop, o `/verify` e o CI o cobram no
 fim. Se sobrar outro erro de lint, sai com código 2: o Claude Code mostra o stderr ao Claude,
 que corrige em seguida.
 """

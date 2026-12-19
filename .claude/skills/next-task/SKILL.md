@@ -1,10 +1,10 @@
 ---
-name: proxima-tarefa
+name: next-task
 description: Pega a próxima tarefa livre do plano em docs/plano/, implementa com TDD num branch próprio, passa pelas checagens e pelos revisores e abre o PR. Use para seguir o desenvolvimento do Gradus de forma autônoma, uma tarefa por vez.
 argument-hint: "[id da tarefa, ex.: 01.3; vazio = a próxima livre]"
 ---
 
-# /proxima-tarefa
+# /next-task
 
 > **GitHub só por REST.** Nas sessões do Claude Code na nuvem o GraphQL do GitHub não está
 > disponível, e `gh pr create`, `gh pr list`, `gh issue create` e `gh issue list` dependem dele.
@@ -15,7 +15,7 @@ argument-hint: "[id da tarefa, ex.: 01.3; vazio = a próxima livre]"
 > gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --jq '.[] | "#\(.number) \(.head.ref) \(.title)"'
 > # Issues abertas de dúvida de regra
 > gh api 'repos/{owner}/{repo}/issues?labels=duvida-rn&state=open' --jq '.[] | "#\(.number) \(.title)"'
-> # Abrir issue de dúvida (corpo com as seções do template .github/ISSUE_TEMPLATE/duvida-rn.yml)
+> # Abrir issue de dúvida (corpo com as seções do template .github/ISSUE_TEMPLATE/rule-question.yml)
 > gh api repos/{owner}/{repo}/issues -f title='[RN-xxx] ...' -F body=@/tmp/duvida.md -f 'labels[]=duvida-rn'
 > # Abrir PR (corpo seguindo .github/pull_request_template.md)
 > gh api repos/{owner}/{repo}/pulls -f title='...' -f head="$(git branch --show-current)" -f base=main -F body=@/tmp/pr.md
@@ -60,16 +60,16 @@ template "Dúvida de regra" (comando de issue acima), marque a tarefa no plano c
 
 ## 4. Verificar e revisar
 
-1. Rode `/verificar` até tudo passar.
-2. Peça revisão, em paralelo, aos subagentes `revisor-rn` e, se a tarefa mexer em texto da
-   pessoa, LLM, persistência, logs ou API, `guardiao-privacidade`.
+1. Rode `/verify` até tudo passar.
+2. Peça revisão, em paralelo, aos subagentes `rule-reviewer` e, se a tarefa mexer em texto da
+   pessoa, LLM, persistência, logs ou API, `privacy-guardian`.
 3. Corrija os achados procedentes. Achado que depende de decisão do autor vira issue `duvida-rn`.
 
 ## 5. Entregar
 
 1. Marque a tarefa como `- [x]` no arquivo da etapa, neste mesmo PR (a marca entra na `main` com
    o merge; não abra PR só para marcar e não marque tarefa de outro PR). Se a etapa inteira
-   acabou, mude o status dela e atualize `docs/ESTADO.md` (até 30 linhas).
+   acabou, mude o status dela e atualize `docs/STATUS.md` (até 30 linhas).
 2. Commit no padrão `tipo(escopo): resumo (RN-xxx)`, por exemplo
    `feat(domain): nível aceito pelo menor teto (RN-304)`.
 3. `git push -u origin HEAD` e abra o PR com o comando acima, corpo seguindo o template do

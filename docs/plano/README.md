@@ -1,6 +1,6 @@
 # Plano de desenvolvimento do Gradus
 
-Versão de 02/12/2026, gerada por `/planejar`: quatro subagentes `planejador-etapa` trabalharam em
+Versão de 02/12/2026, gerada por `/plan`: quatro subagentes `stage-planner` trabalharam em
 paralelo numa worktree, um por lote (etapas 1–2, 3–6, 7–9 e 10–14), e o coordenador consolidou.
 Cobre as 14 etapas da "Ordem de implementação" do `CLAUDE.md` e as 94 regras da especificação
 (`python3 scripts/rn_traceability.py` sai com código 0).
@@ -9,20 +9,20 @@ Cobre as 14 etapas da "Ordem de implementação" do `CLAUDE.md` e as 94 regras d
 
 ## Como o plano é executado
 
-1. Uma sessão do Claude Code roda `/proxima-tarefa`. A skill pega a primeira tarefa `- [ ]` da
+1. Uma sessão do Claude Code roda `/next-task`. A skill pega a primeira tarefa `- [ ]` da
    etapa em andamento cujas dependências estão feitas, que não está bloqueada por questão aberta e
    que não tem PR aberto.
 2. A tarefa vira um branch `etapa-NN/<id>-<slug>`. O Claude escreve os testes primeiro
-   (`test_rnXXX_...`), implementa, roda `/verificar` e pede revisão aos subagentes `revisor-rn` e,
-   quando cabe, `guardiao-privacidade`.
+   (`test_rnXXX_...`), implementa, roda `/verify` e pede revisão aos subagentes `rule-reviewer` e,
+   quando cabe, `privacy-guardian`.
 3. O PR marca a tarefa como `- [x]` no arquivo da etapa. O autor revisa e faz o merge.
 4. Uma dúvida nova sobre uma regra vira issue `duvida-rn`, e a tarefa fica `(bloqueada por #N)`.
    O agente segue com outra tarefa independente.
-5. Quando uma etapa termina, o status dela muda para `CONCLUIDA` e o `docs/ESTADO.md` é
+5. Quando uma etapa termina, o status dela muda para `CONCLUIDA` e o `docs/STATUS.md` é
    atualizado.
 
 Para replanejar (depois de muitas respostas às dúvidas ou de mudança nas RN), rode
-`/planejar <etapas>`.
+`/plan <etapas>`.
 
 ## Nomes no código
 
@@ -76,7 +76,7 @@ O agente prepara, mas não decide nem aprova:
   provedor de e-mail e remetente (Q-08-6), hospedagem da demo e região dos dados (Q-09-2),
   `TETO_CUSTO_MENSAL_USD` (Q-09-1).
 - **Revisão de conteúdo curado:** matriz TEC_DEV (etapa 02), as outras cinco matrizes (etapa 10),
-  as listas `dominios_permitidos.yaml` (07.19) e `termos_proibidos.yaml` (07.10). Cada item vem
+  as listas `allowed_domains.yaml` (07.19) e `forbidden_terms.yaml` (07.10). Cada item vem
   com fonte registrada, em PR próprio.
 - **Validação do juiz** (etapa 13): o autor dá nota a `AMOSTRA_VALIDACAO_JUIZ` planos (RN-907).
 

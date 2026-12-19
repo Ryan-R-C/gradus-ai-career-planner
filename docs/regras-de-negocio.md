@@ -303,7 +303,7 @@ Ficam no texto empresas, instituições de ensino, cargos, cidades e datas de ex
 
 **RN-205 — Falha do anonimizador.** Se o anonimizador falhar, nada é enviado ao LLM e a pessoa recebe uma mensagem de erro. NÃO DEVE existir caminho que envie o texto original.
 
-**RN-206 — Links.** [Q 2.5] Cada URL vira `[LINK_n]` antes do LLM. O código guarda o mapa `n → url` só durante a sessão e classifica o tipo pelo domínio, usando `dados/dominios_prova.yaml`. A pessoa confirma quais links são prova pública e de quais competências (RN-307); só os confirmados ficam na conta.
+**RN-206 — Links.** [Q 2.5] Cada URL vira `[LINK_n]` antes do LLM. O código guarda o mapa `n → url` só durante a sessão e classifica o tipo pelo domínio, usando `data/proof_domains.yaml`. A pessoa confirma quais links são prova pública e de quais competências (RN-307); só os confirmados ficam na conta.
 
 **RN-207 — Mensagens.** [Q 2.6] Toda mensagem da pessoa passa pelo mesmo anonimizador antes do LLM. Evidências da conversa são trechos do texto anonimizado.
 
@@ -360,7 +360,7 @@ nivel_aceito = min(nivel_proposto, nivel_do_indicador, teto_da_RN-303)
 
 **RN-402 — Escolha da matriz.** [Q 4.2] A pessoa escolhe um cargo curado ou escreve um cargo. Para texto livre, o código faz busca lexical nas cópias locais da ESCO (pt e en) e da CBO e mostra até `MAX_OCUPACOES_SUGERIDAS` ocupações. O LLM PODE reordenar e explicar as opções, mas só entre os resultados da busca. A etapa só avança quando a pessoa confirma uma ocupação. Se a ocupação confirmada tem as mesmas referências de um cargo curado, vale a matriz curada.
 
-**RN-403 — Conteúdo da matriz curada.** [Q 4.3, 4.4] Cada matriz curada é um arquivo YAML em `dados/matrizes/`, versionado, revisado por uma pessoa antes de entrar no repositório, e DEVE ter:
+**RN-403 — Conteúdo da matriz curada.** [Q 4.3, 4.4] Cada matriz curada é um arquivo YAML em `data/matrices/`, versionado, revisado por uma pessoa antes de entrar no repositório, e DEVE ter:
 
 - de `MIN_COMPETENCIAS_MATRIZ` a `MAX_COMPETENCIAS_MATRIZ` competências, cada uma com nome e descrição em pt e en, importância e ao menos um indicador em cada nível de 1 a 4;
 - para cada degrau, o nível esperado de cada competência;
@@ -370,11 +370,11 @@ nivel_aceito = min(nivel_proposto, nivel_do_indicador, teto_da_RN-303)
 
 **RN-404 — Validação de matrizes.** Toda matriz, curada ou rascunho, passa por validação de schema ao ser carregada. Códigos ESCO e CBO DEVEM existir nas cópias locais. Matriz curada inválida não é carregada e faz o CI falhar; rascunho inválido segue a RN-406.
 
-**RN-405 — Cópias locais de referência.** As cópias da ESCO (pt e en) e da CBO são baixadas por script, com data de coleta registrada, e versionadas em `dados/referencias/`. NÃO DEVEM ser editadas à mão.
+**RN-405 — Cópias locais de referência.** As cópias da ESCO (pt e en) e da CBO são baixadas por script, com data de coleta registrada, e versionadas em `data/references/`. NÃO DEVEM ser editadas à mão.
 
 **RN-406 — Matriz rascunho.** [Q 4.5] Para cargo sem matriz curada, o LLM gera um rascunho a partir da ocupação confirmada (descrição e habilidades da cópia local), das dimensões transversais e da escala da seção 2.1. O rascunho DEVE passar pela RN-404, e cada competência DEVE ter `referencia_esco` existente na cópia local ou ser marcada como dimensão transversal. Se a validação falhar, o LLM tenta de novo até `MAX_TENTATIVAS_RASCUNHO` vezes; depois, a etapa mostra erro e sugere o cargo curado mais próximo pela busca da RN-402.
 
-**RN-407 — Rascunho na conta.** [Q 4.6, 4.7] O rótulo "Matriz rascunho, gerada por IA" DEVE aparecer em toda tela e exportação que use o rascunho. A pessoa PODE remover e adicionar competências e mudar importância e nível esperado; para competência adicionada por ela, o LLM escreve os indicadores, o código valida o schema, e ela fica marcada `adicionada_pela_pessoa`, sem `referencia_esco`. O rascunho fica só na conta da pessoa e nunca vira matriz curada sozinho: promovê-lo exige revisão humana e uma mudança em `dados/matrizes/`.
+**RN-407 — Rascunho na conta.** [Q 4.6, 4.7] O rótulo "Matriz rascunho, gerada por IA" DEVE aparecer em toda tela e exportação que use o rascunho. A pessoa PODE remover e adicionar competências e mudar importância e nível esperado; para competência adicionada por ela, o LLM escreve os indicadores, o código valida o schema, e ela fica marcada `adicionada_pela_pessoa`, sem `referencia_esco`. O rascunho fica só na conta da pessoa e nunca vira matriz curada sozinho: promovê-lo exige revisão humana e uma mudança em `data/matrices/`.
 
 **RN-408 — Requisitos formais.** [Q 4.8, 4.9] Requisitos formais vêm só de matriz curada, com fonte oficial. Rascunho NÃO DEVE listar requisitos formais; no lugar, o plano mostra: "Este cargo pode exigir formação, registro profissional ou certificação. Confira no conselho ou órgão responsável pela profissão." Requisitos formais nunca viram lacuna nem item de estudo (RN-608).
 
@@ -433,14 +433,14 @@ nivel_aceito = min(nivel_proposto, nivel_do_indicador, teto_da_RN-303)
 
 **RN-604 — Ajustes no currículo.** [Q 6.4] Um item por evidência de conversa (RN-512), até `MAX_AJUSTES_CURRICULO` itens, dos de maior prioridade. O texto sugerido usa só fatos do trecho e do exemplo. O código confere: todo número no texto sugerido DEVE aparecer no trecho; número que não aparece é trocado por `[preencher]`. O sistema NÃO DEVE gerar o currículo inteiro. Ajustes não recebem horas e ficam na semana 1.
 
-**RN-605 — Provas a construir.** [Q 6.5, 6.6] Um item por lacuna EVIDENCIA. O LLM escolhe um tipo de prova entre os `tipos_prova` da matriz (no rascunho, os de `dados/tipos_prova_padrao.yaml`) e descreve uma prova concreta, com `criterio_pronto` observável. Certificação com nome próprio só PODE aparecer se vier de um recurso aceito pela RN-607; senão, o texto diz "certificação reconhecida na área".
+**RN-605 — Provas a construir.** [Q 6.5, 6.6] Um item por lacuna EVIDENCIA. O LLM escolhe um tipo de prova entre os `tipos_prova` da matriz (no rascunho, os de `data/default_proof_types.yaml`) e descreve uma prova concreta, com `criterio_pronto` observável. Certificação com nome próprio só PODE aparecer se vier de um recurso aceito pela RN-607; senão, o texto diz "certificação reconhecida na área".
 
 **RN-606 — Trilha de estudo.** [Q 6.7] Para cada lacuna COMPETENCIA, até `MAX_TOPICOS_POR_LACUNA` tópicos, cada um com `criterio_pronto` no formato "como saber que aprendi": algo que a pessoa consegue fazer ou mostrar. Recursos pela RN-607.
 
 **RN-607 — Busca na web.** [Q 6.8 a 6.10] Recursos de estudo e de prova vêm só da busca na web, nestas condições:
 
 1. O código monta a consulta a partir do tópico e do idioma do plano, sem nenhum dado da pessoa.
-2. Só entram resultados de domínios listados em `dados/dominios_permitidos.yaml`, arquivo versionado e mantido à mão, com área e idiomas de cada domínio.
+2. Só entram resultados de domínios listados em `data/allowed_domains.yaml`, arquivo versionado e mantido à mão, com área e idiomas de cada domínio.
 3. Antes de mostrar um link, o código confere que: a página responde com sucesso, seguindo redirecionamentos só dentro de domínios permitidos; está no idioma do plano; e o título ou o início do texto contém ao menos um termo-chave do tópico.
 4. Até `MAX_LINKS_POR_TOPICO` links por tópico, com título, domínio e data da consulta.
 5. O LLM NÃO DEVE escrever URLs. Nenhum texto do plano afirma preço, duração ou avaliação de curso.
@@ -508,7 +508,7 @@ O plano mostra "dedique X h por semana, nas semanas A a B". Ele NÃO DEVE dizer 
 - pt-BR: "Este plano é um ponto de partida para você decidir. Não é uma avaliação oficial nem garantia de promoção."
 - en: "This plan is a starting point for your own decisions. It is not an official assessment or a guarantee of promotion."
 
-**RN-808 — Promessas e vocabulário.** Interface e textos gerados NÃO DEVEM: prometer resultado ou prazo ("garantido", "você será sênior em 6 meses"); afirmar salário, demanda de mercado ou chance de contratação; qualificar a pessoa ou o currículo de forma depreciativa ("fraco", "ruim"). O código aplica a lista `dados/termos_proibidos.yaml` (pt e en) a todo texto gerado: texto que casar é regenerado uma vez e, se casar de novo, trocado pelo template neutro do item.
+**RN-808 — Promessas e vocabulário.** Interface e textos gerados NÃO DEVEM: prometer resultado ou prazo ("garantido", "você será sênior em 6 meses"); afirmar salário, demanda de mercado ou chance de contratação; qualificar a pessoa ou o currículo de forma depreciativa ("fraco", "ruim"). O código aplica a lista `data/forbidden_terms.yaml` (pt e en) a todo texto gerado: texto que casar é regenerado uma vez e, se casar de novo, trocado pelo template neutro do item.
 
 **RN-809 — Tom.** Subestimação, pontos fortes e lacunas são ditos com a mesma clareza e no mesmo tom.
 

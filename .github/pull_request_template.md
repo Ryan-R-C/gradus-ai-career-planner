@@ -11,12 +11,12 @@
 ## Checagens
 
 - [ ] Testes escritos antes, com o ID da regra no nome (`test_rnXXX_...`)
-- [ ] `/verificar` passou (pytest, ruff, mypy, lint-imports, rastreabilidade)
-- [ ] Revisão do subagente `revisor-rn` sem achados pendentes
-- [ ] Revisão do `guardiao-privacidade` (se toca texto da pessoa, LLM, persistência, logs ou API)
+- [ ] `/verify` passou (pytest, ruff, mypy, lint-imports, rastreabilidade)
+- [ ] Revisão do subagente `rule-reviewer` sem achados pendentes
+- [ ] Revisão do `privacy-guardian` (se toca texto da pessoa, LLM, persistência, logs ou API)
 - [ ] Avaliação sem métrica de meta 0 acima de 0 (se toca anonimização, evidência, lacunas, classificação, plano, prompts ou matrizes)
 - [ ] Nenhum fato inventado (URL, certificação, CBO/ESCO, requisito formal, salário)
-- [ ] Tarefa marcada `- [x]` no arquivo da etapa neste PR (só a deste PR) e `docs/ESTADO.md` atualizado, se a etapa terminou
+- [ ] Tarefa marcada `- [x]` no arquivo da etapa neste PR (só a deste PR) e `docs/STATUS.md` atualizado, se a etapa terminou
 
 ## O que ficou de fora
 

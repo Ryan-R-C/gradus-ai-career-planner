@@ -1,13 +1,13 @@
 ---
-name: planejar
-description: Cria ou refaz o plano de desenvolvimento do Gradus em docs/plano/, com subagentes planejador-etapa trabalhando em paralelo numa worktree, e abre um PR com o plano. Use quando docs/plano/README.md não existir, quando o autor pedir replanejamento ou depois de uma mudança grande nas regras.
+name: plan
+description: Cria ou refaz o plano de desenvolvimento do Gradus em docs/plano/, com subagentes stage-planner trabalhando em paralelo numa worktree, e abre um PR com o plano. Use quando docs/plano/README.md não existir, quando o autor pedir replanejamento ou depois de uma mudança grande nas regras.
 argument-hint: "[etapas a (re)planejar, ex.: 7-9; vazio = todas as pendentes]"
 ---
 
-# /planejar
+# /plan
 
 Planeje as etapas pedidas em `$ARGUMENTS` (vazio: todas as etapas ainda não concluídas da
-"Ordem de implementação" do CLAUDE.md). O plano é executado depois por `/proxima-tarefa`,
+"Ordem de implementação" do CLAUDE.md). O plano é executado depois por `/next-task`,
 sem você por perto, então ele precisa ser concreto.
 
 ## 1. Preparar a worktree
@@ -40,7 +40,7 @@ Use sempre `gh api` (REST): o GraphQL do GitHub não está disponível nas sess�
 Agrupe as etapas em 3 a 5 lotes de tamanho parecido, mantendo juntas as que dependem muito
 uma da outra. Para as 14 etapas, um bom ponto de partida é: 1–2, 3–6, 7–9, 10–14.
 
-Dispare **um subagente `planejador-etapa` por lote, todos na mesma mensagem**, para rodarem
+Dispare **um subagente `stage-planner` por lote, todos na mesma mensagem**, para rodarem
 em paralelo. Cada pedido diz: o caminho absoluto da worktree, as etapas do lote, o que já
 existe no código e as decisões já tomadas em issues `duvida-rn`.
 
@@ -50,7 +50,7 @@ Quando todos voltarem:
 
 1. Leia cada `etapa-NN-*.md` e corrija inconsistências entre lotes (dependências, nomes de
    arquivos, tarefas duplicadas ou órfãs).
-2. Escreva `docs/plano/README.md` com: como o plano é executado (fluxo de `/proxima-tarefa`),
+2. Escreva `docs/plano/README.md` com: como o plano é executado (fluxo de `/next-task`),
    tabela das etapas (número, título, status, dependências, arquivo), caminho crítico, e a
    lista consolidada de questões abertas.
 3. Rode na worktree `python3 scripts/rn_traceability.py`. Toda RN precisa aparecer em

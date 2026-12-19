@@ -24,13 +24,13 @@ echo "## Contexto do Gradus (hook SessionStart)"
 branch=$(git branch --show-current 2>/dev/null)
 [ -n "$branch" ] || branch="(HEAD destacado em $(git rev-parse --short HEAD 2>/dev/null || echo '?'))"
 echo "- Branch atual: $branch"
-echo "- Estado (docs/ESTADO.md):"
-head -n 40 docs/ESTADO.md 2>/dev/null | sed '/^$/d; s/^/  /'
+echo "- Estado (docs/STATUS.md):"
+head -n 40 docs/STATUS.md 2>/dev/null | sed '/^$/d; s/^/  /'
 
 if [ ! -f docs/plano/README.md ]; then
-  echo "- Ainda não há plano de desenvolvimento em docs/plano/. Antes de escrever código, rode /planejar."
+  echo "- Ainda não há plano de desenvolvimento em docs/plano/. Antes de escrever código, rode /plan."
 else
-  echo "- Plano de desenvolvimento: docs/plano/README.md. Para seguir sozinho, use /proxima-tarefa."
+  echo "- Plano de desenvolvimento: docs/plano/README.md. Para seguir sozinho, use /next-task."
 fi
 
 if command -v gh >/dev/null 2>&1; then

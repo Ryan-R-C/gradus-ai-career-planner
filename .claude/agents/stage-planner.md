@@ -1,6 +1,6 @@
 ---
-name: planejador-etapa
-description: Planeja uma ou mais etapas da "Ordem de implementação" do Gradus e grava o plano em docs/plano/etapa-NN-<slug>.md. Use em paralelo, um por grupo de etapas, a partir da skill /planejar.
+name: stage-planner
+description: Planeja uma ou mais etapas da "Ordem de implementação" do Gradus e grava o plano em docs/plano/etapa-NN-<slug>.md. Use em paralelo, um por grupo de etapas, a partir da skill /plan.
 tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
@@ -15,7 +15,7 @@ notas do coordenador. Leia antes de planejar:
 1. `CLAUDE.md` inteiro (regras de ouro, arquitetura, estrutura, convenções, ordem de implementação).
 2. `docs/regras-de-negocio.md`: as seções que suas etapas tocam, e o glossário e o modelo de dados.
 3. `docs/plano/_modelo.md`: o formato obrigatório.
-4. O que já existe em `backend/`, `frontend/`, `dados/` e `docs/adr/`.
+4. O que já existe em `backend/`, `frontend/`, `data/` e `docs/adr/`.
 
 ## Saída
 
