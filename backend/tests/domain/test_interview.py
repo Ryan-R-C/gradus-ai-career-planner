@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 
 from gradus.config import Parameters
 from gradus.domain.evidence import AcceptedLevel
-from gradus.domain.gaps import GapMap, compute_gaps
+from gradus.domain.gaps import GapMap, compute_gaps, strengths
 from gradus.domain.interview import (
     CURRENT_MESSAGE_SOURCE_ID,
     Classification,
@@ -814,12 +814,81 @@ def test_rn505_order_is_recalculated_after_the_distance_changes() -> None:
     assert [gap.order for gap in gap_map.gaps] == list(range(1, len(gap_map.gaps) + 1))
 
 
-def test_rn510_2_information_classification_is_refused_until_q_01_5() -> None:
-    """Task 01.17 (Q-01-5, option (A)) removes this refusal."""
-    classification = _classify(_answer())
+def test_rn510_2_competency_takes_the_evidence_and_the_new_level() -> None:
+    """Step 2, Q-01-5 (A): the gap stays in the map as INFORMATION with the accepted level."""
+    classification = _classify(_answer(indicator_id="IND-FIC-D-3"))
     assert classification.kind is ClassificationType.INFORMATION
-    with pytest.raises(ValueError, match="INFORMATION"):
-        _apply(classification, assessments={"COMP-FIC-D": _assessment()})
+    gap_map, assessments = _apply(classification)
+    gap = _gap(gap_map)
+    assert (gap.kind, gap.current_level, gap.expected_level) == (GapType.INFORMATION, 3, 3)
+    assert assessments["COMP-FIC-D"] == CompetencyAssessment(
+        competency_id="COMP-FIC-D",
+        current_level=3,
+        evidence_ids=(classification.accepted_evidence[0].valid_evidence[0].id,),
+        indicator_id="IND-FIC-D-3",
+    )
+
+
+@pytest.mark.parametrize(("indicator_id", "level"), [("IND-FIC-D-3", 3), ("IND-FIC-D-4", 4)])
+def test_rn510_2_distance_after_step_2_is_0(indicator_id: str, level: int) -> None:
+    """Q-01-5 (A): distance 0 also when the accepted level is above the expected one (3)."""
+    classification = _classify(_answer(indicator_id=indicator_id, proposed_level=level))
+    gap_map, assessments = _apply(classification)
+    gap = _gap(gap_map)
+    assert (gap.current_level, gap.distance) == (level, 0)
+    assert assessments["COMP-FIC-D"].current_level == level
+
+
+def test_rn506_no_strength_after_step_2() -> None:
+    """Q-01-5 (A): an INFORMATION gap is still a gap, so it is not a strength."""
+    gap_map, assessments = _apply(_classify(_answer(indicator_id="IND-FIC-D-4", proposed_level=4)))
+    assert "COMP-FIC-D" in {gap.competency_id for gap in gap_map.gaps}
+    assert "COMP-FIC-D" not in strengths(MATRIX, gap_map, assessments.values())
+
+
+def test_rn510_2_links_the_evidence_after_the_resume_evidence() -> None:
+    gap_before = _gap(_MAP_D_AT_2)
+    classification = _classify(_answer(indicator_id="IND-FIC-D-3"), gap=gap_before)
+    gap_map, assessments = _apply(
+        classification, gap_map=_MAP_D_AT_2, assessments={"COMP-FIC-D": _D_AT_2}
+    )
+    assessment = assessments["COMP-FIC-D"]
+    new_id = classification.accepted_evidence[0].valid_evidence[0].id
+    assert assessment.evidence_ids == ("ev-cv-1", new_id)
+    assert (assessment.current_level, assessment.indicator_id) == (3, "IND-FIC-D-3")
+    assert _gap(gap_map).current_level == 3
+
+
+def test_rn511_step_2_keeps_the_follow_ups() -> None:
+    """RN-511 counts every question; step 2 after a follow-up does not reset the count."""
+    gap_map, _ = _apply(_classify(_no_example(KnowledgeClaim.UNDETERMINED)))
+    classification = _classify(_answer(indicator_id="IND-FIC-D-3"), gap=_gap(gap_map))
+    gap_map, _ = _apply(classification, gap_map=gap_map)
+    assert (_gap(gap_map).kind, _gap(gap_map).follow_ups) == (GapType.INFORMATION, 1)
+
+
+def test_rn505_gap_at_distance_0_goes_after_the_other_high_gaps() -> None:
+    gap_map, _ = _apply(_classify(_answer(indicator_id="IND-FIC-D-3")))
+    high = [gap for gap in gap_map.gaps if gap.priority is Priority.HIGH]
+    assert high[-1].competency_id == "COMP-FIC-D"
+    assert [gap.order for gap in gap_map.gaps] == list(range(1, len(gap_map.gaps) + 1))
+
+
+def test_rn510_2_information_below_the_expected_level_is_refused() -> None:
+    """Step 2 needs accepted level >= expected; below it is step 3 (COMPETENCY)."""
+    step_3 = _classify(_answer(indicator_id="IND-FIC-D-2"))
+    information = dataclasses.replace(step_3, kind=ClassificationType.INFORMATION)
+    with pytest.raises(ValueError, match="RN-510, step 2"):
+        _apply(information)
+
+
+def test_rn304_information_needs_an_indicator_of_the_competency() -> None:
+    classification = _classify(_answer(indicator_id="IND-FIC-D-3"))
+    other = dataclasses.replace(classification, indicator_id="IND-FIC-A-4")
+    with pytest.raises(ValueError, match="RN-304"):
+        _apply(other)
+    with pytest.raises(ValueError, match="RN-304"):
+        _apply(classification, competency_id="COMP-FIC-A")
 
 
 def test_rn410_apply_refuses_a_matrix_other_than_the_map_one() -> None:

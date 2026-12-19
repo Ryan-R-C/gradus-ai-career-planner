@@ -4,7 +4,7 @@
 Task 01.14 brings the next gap and the end by the question limit, the person's request and the
 lack of gaps. Task 01.15 classifies the answer against the target matrix (RN-510 steps 1 to 6,
 RN-509, RN-511, RN-512). Task 01.16 applies the classification to the gap map and the
-assessments (RN-510 steps 1, 3, 4, 5 and 6); step 2 comes in task 01.17. Task 01.18 brings
+assessments (RN-510 steps 1, 3, 4, 5 and 6), and task 01.17 adds step 2. Task 01.18 brings
 condition (a) of RN-508, with the answer to Q-01-7 (issue #2): the interview ends when no gap is
 UNCLASSIFIED, of any priority. The limit (`MAX_QUESTIONS`) is a section 13 parameter and reaches
 the domain as an argument. Standard library only.
@@ -377,14 +377,15 @@ def classify_answer(
     )
 
 
-def _assessment_after_step_3(
+def _assessment_with_accepted_evidence(
     old: CompetencyAssessment | None,
     competency_id: str,
     classification: Classification,
     new_level: int,
     level_rose: bool,
 ) -> CompetencyAssessment:
-    """RN-510, step 3, and RN-301: links the accepted evidence to the competency's assessment.
+    """RN-510, steps 2 and 3, and RN-301: links the accepted evidence to the competency's
+    assessment.
 
     The assessment takes the new level and, when the level rose, the accepted indicator, which is
     the one that justifies it (RN-304); otherwise it keeps its own. Without an assessment, the
@@ -447,8 +448,14 @@ def apply_classification(
     classification: Classification,
     matrix: Matrix,
 ) -> tuple[GapMap, dict[str, CompetencyAssessment]]:
-    """RN-510, steps 1, 3, 4, 5 and 6, on the gap map and the assessments (task 01.16).
+    """RN-510, steps 1 to 6, on the gap map and the assessments (tasks 01.16 and 01.17).
 
+    - Step 2 (INFORMATION): the accepted level must be at or above the expected one, and the
+      indicator must be of the competency in `matrix`, at that level or above (RN-304). By the
+      answer to Q-01-5 (issue #2), option (A), the gap stays in the map as INFORMATION, with the
+      current level at the higher of the current and the accepted one and distance 0, and so it
+      is not a strength (RN-506). The evidence is linked to the assessment (RN-301) and the
+      follow-ups are kept (RN-511).
     - Step 3 (COMPETENCY with an accepted level): the accepted level must be below the expected
       one (otherwise it would be step 2); the current level becomes the highest of the current
       and the accepted one, the distance is recalculated and the type is COMPETENCY. With
@@ -459,7 +466,7 @@ def apply_classification(
     - Step 6 with a follow-up (UNCLASSIFIED): the gap becomes (or stays) UNCLASSIFIED with one
       more follow-up (RN-511), even if it was PENDING and is asked again in the check-in.
 
-    INFORMATION (step 2) is refused with ValueError until task 01.17 (Q-01-5). The map must be
+    The map must be
     of `matrix`, same ID and version (RN-410), and its current level must be the assessment's,
     or 0 without one (RN-301). The gaps are reordered (RN-505). The input is not changed.
     """
@@ -483,9 +490,6 @@ def apply_classification(
             f"RN-410: the map is of matrix {gap_map.matrix_id} {gap_map.matrix_version}, "
             f"not {matrix.id} {matrix.version}"
         )
-    if classification.kind is ClassificationType.INFORMATION:
-        raise ValueError("INFORMATION classification is only applied from task 01.17 (Q-01-5)")
-
     gap_index = next(
         (i for i, gap in enumerate(gap_map.gaps) if gap.competency_id == competency_id), None
     )
@@ -499,6 +503,26 @@ def apply_classification(
 
     if classification.kind is ClassificationType.UNCLASSIFIED:
         new_gap = replace(gap, kind=GapType.UNCLASSIFIED, follow_ups=gap.follow_ups + 1)
+    elif classification.kind is ClassificationType.INFORMATION:
+        if accepted_level is None:  # Classification already refuses it; kept for mypy
+            raise ValueError("RN-510, step 2: INFORMATION needs an accepted level")
+        _require_indicator_in_matrix(
+            matrix, competency_id, accepted_level, classification.indicator_id
+        )
+        if accepted_level < gap.expected_level:
+            raise ValueError(
+                f"RN-510, step 2: accepted level {accepted_level} is below the expected level "
+                f"{gap.expected_level}; that is step 3 (COMPETENCY)"
+            )
+        new_level = max(gap.current_level, accepted_level)
+        new_gap = replace(gap, current_level=new_level, distance=0, kind=GapType.INFORMATION)
+        new_assessments[competency_id] = _assessment_with_accepted_evidence(
+            old_assessment,
+            competency_id,
+            classification,
+            new_level,
+            level_rose=new_level > gap.current_level,
+        )
     elif (
         classification.kind is ClassificationType.COMPETENCY
         and accepted_level is not None
@@ -519,7 +543,7 @@ def apply_classification(
             distance=gap.expected_level - new_level,
             kind=GapType.COMPETENCY,
         )
-        new_assessments[competency_id] = _assessment_after_step_3(
+        new_assessments[competency_id] = _assessment_with_accepted_evidence(
             old_assessment,
             competency_id,
             classification,

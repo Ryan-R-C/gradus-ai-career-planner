@@ -40,7 +40,7 @@ seguintes chamam estas funções.
 | RN-507 | Escolha da próxima lacuna a perguntar | parcial (redação da pergunta pelo LLM na etapa 6) |
 | RN-508 | Fim da entrevista por teto, por pedido e "sem lacunas" | condição (a) na 01.18 (Q-01-7 respondida: (B) e (B1)) |
 | RN-509 | Trecho inválido conta como sem exemplo; resposta sem schema válido entra como vaga | parcial (nova tentativa de schema na etapa 6) |
-| RN-510 | Classificação, passos 1 a 6, e atualização da lacuna | atualização do passo 2 depois de Q-01-5 |
+| RN-510 | Classificação, passos 1 a 6, e atualização da lacuna | sim (passo 2 pela Q-01-5 (A)) |
 | RN-511 | Limite de aprofundamentos e contagem em `perguntas_feitas` | sim |
 | RN-512 | A classificação devolve a evidência de conversa aceita nos passos 2 e 3 | parcial (item AJUSTE_CURRICULO na etapa 7) |
 | RN-514 | Voltar a OBJETIVO zera `perguntas_feitas` | parcial (recalcular lacunas mantendo tipo e evidências: etapa da entrevista, 6) |
@@ -321,7 +321,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `message_current`; a etapa 6 define o id da mensagem.
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -q` passa.
 
-- [ ] **01.17 Atualização da lacuna pelo passo 2 (INFORMACAO)** · RN-510 (passo 2), RN-503, RN-506 · Tamanho P · Depende de: 01.16 · (Q-01-5 respondida no #2: opção (A))
+- [x] **01.17 Atualização da lacuna pelo passo 2 (INFORMACAO)** · RN-510 (passo 2), RN-503, RN-506 · Tamanho P · Depende de: 01.16 · (Q-01-5 respondida no #2: opção (A))
   - Teste primeiro: `test_rn510_2_competencia_recebe_a_evidencia_e_o_novo_nivel`;
     `test_rn510_2_distancia_depois_do_passo_2` e `test_rn506_ponto_forte_depois_do_passo_2`, com o
     comportamento que a resposta de Q-01-5 definir.
