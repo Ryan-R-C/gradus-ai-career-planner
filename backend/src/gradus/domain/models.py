@@ -762,9 +762,9 @@ class Gap:
 
     Invariants: level ranges, `order` from 1 upward, `follow_ups` from 0 upward and priority equal
     to the importance's (RN-504). Outside the INFORMATION type, the distance is expected minus
-    current and is positive (definition of a gap; the computation belongs to task 01.13). In an
-    INFORMATION gap the distance stays open until the answer to Q-01-5 (issue #2), and the entity
-    only checks that it is an integer (provisional).
+    current and is positive (definition of a gap; the computation belongs to task 01.13). An
+    INFORMATION gap (RN-510, step 2) has distance 0 and a current level at or above the expected
+    one, by the answer to Q-01-5 (issue #2), option (A).
     """
 
     competency_id: str
@@ -792,7 +792,14 @@ class Gap:
             raise ValueError(
                 f"RN-504: priority {self.priority} does not match importance {self.importance}"
             )
-        if self.kind is not GapType.INFORMATION:
+        if self.kind is GapType.INFORMATION:
+            if self.distance != 0 or self.current_level < self.expected_level:
+                raise ValueError(
+                    "Q-01-5 (A), RN-510 step 2: an INFORMATION gap needs distance 0 and a current "
+                    f"level at or above the expected one; got distance {self.distance}, current "
+                    f"{self.current_level}, expected {self.expected_level}"
+                )
+        else:
             expected = self.expected_level - self.current_level
             if self.distance != expected or expected <= 0:
                 raise ValueError(

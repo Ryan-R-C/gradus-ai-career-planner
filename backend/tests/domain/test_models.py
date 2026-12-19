@@ -573,17 +573,19 @@ def test_rn503_gap_without_a_positive_distance_is_rejected(kind: GapType) -> Non
         _gap(current_level=3, expected_level=3, distance=0, kind=kind)
 
 
-def test_rn503_information_gap_accepts_distance_per_q_01_5_provisional() -> None:
-    """Q-01-5 (issue #2): after RN-510 step 2, the distance is still open.
-
-    Until the answer, the entity does not impose a consistent distance on an INFORMATION gap;
-    it only checks the ranges. Updating the gap through step 2 is task 01.17, blocked.
-    """
-    for current, distance in ((4, 0), (4, -2), (1, 1)):
-        gap = _gap(
-            kind=GapType.INFORMATION, current_level=current, expected_level=2, distance=distance
-        )
+def test_rn510_2_information_gap_has_distance_0_and_current_at_or_above_expected() -> None:
+    """Q-01-5 (issue #2), option (A): after RN-510 step 2 the gap stays, with distance 0."""
+    for current in (2, 4):
+        gap = _gap(kind=GapType.INFORMATION, current_level=current, expected_level=2, distance=0)
         assert gap.kind is GapType.INFORMATION
+    for current, distance in ((4, -2), (1, 1), (1, 0), (4, 2)):
+        with pytest.raises(ValueError, match="Q-01-5"):
+            _gap(
+                kind=GapType.INFORMATION,
+                current_level=current,
+                expected_level=2,
+                distance=distance,
+            )
 
 
 def test_rn504_gap_with_a_priority_different_from_the_importance_is_rejected() -> None:
