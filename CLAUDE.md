@@ -73,6 +73,8 @@ gradus-ai-career-planner/
 │   ├── hooks/                      # sessao_inicio.sh, guarda_arquivos.py, formatar_python.py, verificar_ao_parar.py
 │   ├── skills/                     # /planejar, /proxima-tarefa, /verificar, /implementar-rn
 │   └── agents/                     # planejador-etapa, revisor-rn, guardiao-privacidade
+├── .trama/                         # Trama em modo ADOPTION (ver "Trama"): config.toml, board.json
+│   └── approvals/                  # criado só pelo approve do dono; nenhuma sessão edita
 ├── .github/
 │   ├── workflows/                  # ci.yml, evaluation.yml (RN-905), claude.yml (@claude), labels.yml
 │   ├── ISSUE_TEMPLATE/             # tarefa.yml, duvida-rn.yml
@@ -84,6 +86,8 @@ gradus-ai-career-planner/
 │   ├── regras-de-negocio.md        # a fonte das regras; tradução em business-rules.md
 │   ├── glossary.md                 # nomes das RN (pt) ↔ nomes no código (en); também em .pt-BR.md
 │   ├── plano/                      # plano de desenvolvimento por etapa (gerado por /planejar)
+│   ├── spec/                       # índice da Trama: briefing, estado na adoção e 02-rules.md (fontes com sha256)
+│   ├── plans/                      # Trama: só o pedaço aprovado do plano, convertido em tarefas
 │   ├── adr/                        # uma decisão por arquivo: 0001 stack, 0002 fluxo de agentes, 0003 ESCO e CBO
 │   └── memoria/                    # histórico que saiu do CLAUDE.md e do ESTADO.md
 ├── scripts/

@@ -16,7 +16,8 @@ pytest com Hypothesis, ruff, mypy (strict no domínio) e import-linter em `backe
 
 ## Fontes da verdade
 
-- `docs/regras-de-negocio.md`: regras de negócio (RN-xxx) e regras de ouro
+- `docs/regras-de-negocio.md`: regras de negócio (RN-xxx)
+- `CLAUDE.md`, seção "Regras de ouro": os não negociáveis, que citam as RN de cada um
 - `docs/adr/0001-stack-and-architecture.pt-BR.md`: decisão de stack e arquitetura
 - Plano: `docs/plano/` (tarefas por etapa; índice em `docs/plano/README.md`).
 
