@@ -403,7 +403,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `transition(sessao, evento, *, has_gaps=None) -> Session` e `InvalidTransition`.
   - Pronto quando: `uv run pytest tests/domain/test_session.py -q` passa.
 
-- [ ] **01.23 Máquina de estados: CONCLUIDA e sessão de check-in** · Seção 4 (Sessao), RN-514, RN-705, RN-708 · Tamanho P · Depende de: 01.22 · (Q-01-11 respondida no #2: opção (A))
+- [x] **01.23 Máquina de estados: CONCLUIDA e sessão de check-in** · Seção 4 (Sessao), RN-514, RN-705, RN-708 · Tamanho P · Depende de: 01.22 · (Q-01-11 respondida no #2: opção (A))
   - Teste primeiro: `test_rn514_voltar_ao_objetivo_a_partir_de_concluida`;
     `test_section4_plano_vai_para_concluida`; `test_rn705_sessao_de_checkin_comeca_em_checkin`;
     `test_rn708_mudanca_de_objetivo_no_checkin_leva_a_objetivo`, com os eventos e o comportamento

@@ -1,8 +1,12 @@
-"""Session state machine (section 4, `Session.stage`): the flow of stages 1 to 4.
+"""Session state machine (section 4, `Session.stage`): stages 1 to 4, COMPLETED and check-in.
 
 Transitions live in the domain, in a single table; whoever composes the application only applies
-events and asks which ones are allowed. COMPLETED and the check-in session come later, per
-Q-01-11 (issue #2): until then, no event leaves or reaches those stages. Standard library only.
+events and asks which ones are allowed. Per Q-01-11, option (A) (issue #2): PLAN goes to COMPLETED
+when the plan version is generated, and COMPLETED is final; a new analysis and a check-in are new
+sessions. A check-in session starts at CHECKIN, counts its questions in `questions_asked` (the
+MAX_CHECKIN_QUESTIONS cap belongs to the check-in use case, stage 12) and goes to PLAN, through
+GOAL and GAPS when the goal changes (RN-708, by RN-514's BACK_TO_GOAL), then ends at COMPLETED.
+Standard library only.
 """
 
 import dataclasses
@@ -23,9 +27,8 @@ class Event(StrEnum):
     QUESTION_ASKED = "QUESTION_ASKED"
     INTERVIEW_ENDED = "INTERVIEW_ENDED"
     BACK_TO_GOAL = "BACK_TO_GOAL"
+    CHECKIN_ENDED = "CHECKIN_ENDED"
     SESSION_COMPLETED = "SESSION_COMPLETED"
-    START_CHECKIN = "START_CHECKIN"
-    CHANGE_GOAL = "CHANGE_GOAL"
 
 
 class InvalidTransition(ValueError):
@@ -51,9 +54,9 @@ _TRANSITIONS: Final[Mapping[tuple[SessionStage, Event], SessionStage]] = Mapping
         (SessionStage.GAPS, Event.BACK_TO_GOAL): SessionStage.GOAL,
         (SessionStage.PLAN, Event.BACK_TO_GOAL): SessionStage.GOAL,
         (SessionStage.PLAN, Event.SESSION_COMPLETED): SessionStage.COMPLETED,
-        (SessionStage.COMPLETED, Event.BACK_TO_GOAL): SessionStage.GOAL,  # RN-514
-        (SessionStage.COMPLETED, Event.START_CHECKIN): SessionStage.CHECKIN,  # RN-705
-        (SessionStage.CHECKIN, Event.CHANGE_GOAL): SessionStage.GOAL,  # RN-708
+        (SessionStage.CHECKIN, Event.QUESTION_ASKED): SessionStage.CHECKIN,  # RN-705
+        (SessionStage.CHECKIN, Event.CHECKIN_ENDED): SessionStage.PLAN,
+        (SessionStage.CHECKIN, Event.BACK_TO_GOAL): SessionStage.GOAL,  # RN-708, RN-514
     }
 )
 
@@ -96,7 +99,8 @@ def new_checkin_session(*, id: str, account_id: str) -> Session:
 def allowed_events(stage: SessionStage) -> frozenset[Event]:
     """Events the stage accepts, so the API and the interface do not copy the rule.
 
-    For instance, going back to the goal (RN-514) only shows up in GAPS and PLAN.
+    For instance, going back to the goal (RN-514, RN-708) only shows up in GAPS, PLAN and
+    CHECKIN; COMPLETED is final and accepts no event.
     """
     stage = SessionStage(stage)
     return frozenset(event for source, event in _TRANSITIONS if source is stage)
@@ -113,9 +117,13 @@ def transition(session: Session, event: Event, *, has_gaps: bool | None = None) 
     - RN-511: GAPS + QUESTION_ASKED → GAPS, with one more question (follow-up included).
       Whether the interview is over is decided elsewhere, by the RN-508 conditions.
     - RN-508: GAPS + INTERVIEW_ENDED → PLAN.
-    - RN-514: GAPS or PLAN or COMPLETED + BACK_TO_GOAL → GOAL, and `questions_asked` starts over.
-    - RN-705: PLAN + SESSION_COMPLETED → COMPLETED. COMPLETED + START_CHECKIN → CHECKIN.
-    - RN-708: CHECKIN + CHANGE_GOAL → GOAL, and `questions_asked` starts over.
+    - RN-514: GAPS or PLAN + BACK_TO_GOAL → GOAL, and `questions_asked` starts over.
+    - Q-01-11 (A): PLAN + SESSION_COMPLETED → COMPLETED, when the plan version is generated.
+      COMPLETED is final: no event leaves it.
+    - RN-705: CHECKIN + QUESTION_ASKED → CHECKIN, with one more question. Whether the
+      MAX_CHECKIN_QUESTIONS cap was reached is decided elsewhere (check-in use case).
+    - Q-01-11 (A): CHECKIN + CHECKIN_ENDED → PLAN, for a check-in without a goal change.
+    - RN-708: CHECKIN + BACK_TO_GOAL → GOAL, as in RN-514, and `questions_asked` starts over.
 
     Any other combination raises `InvalidTransition`.
     """
@@ -137,6 +145,6 @@ def transition(session: Session, event: Event, *, has_gaps: bool | None = None) 
     questions = session.questions_asked
     if event is Event.QUESTION_ASKED:
         questions += 1
-    elif event in (Event.BACK_TO_GOAL, Event.CHANGE_GOAL):
+    elif event is Event.BACK_TO_GOAL:
         questions = 0
     return dataclasses.replace(session, stage=next_stage, questions_asked=questions)
