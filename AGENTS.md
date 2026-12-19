@@ -1,0 +1,102 @@
+# AGENTS.md — Gradus
+
+Short guide for any coding agent working in this repository (Claude Code, Codex, Hermes and
+others). The full rules are in [`CLAUDE.md`](CLAUDE.md), written in Portuguese. **If this file and
+`CLAUDE.md` differ, `CLAUDE.md` prevails.** Read it before your first change.
+
+Gradus is an AI career planner: a person uploads a resume, describes how they see themselves,
+sets a goal and gets a 90-day plan. The portfolio headline is **zero competencies assigned
+without evidence**, compared with an LLM on its own.
+
+## Where things are
+
+| What | Where |
+| --- | --- |
+| Current state and next steps (read first) | [`docs/ESTADO.md`](docs/ESTADO.md) |
+| Development plan, one file per stage, tasks with ids such as `01.9` | [`docs/plano/`](docs/plano/README.md) |
+| Business rules (`RN-xxx`), the source of truth | [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) (Portuguese) |
+| English translation of the rules (the Portuguese version wins) | [`docs/business-rules.md`](docs/business-rules.md) |
+| Rule names (Portuguese) ↔ code names (English) | [`docs/glossary.md`](docs/glossary.md) |
+| Architecture decisions | [`docs/adr/`](docs/adr/) |
+
+## Non-negotiables
+
+These summarize the "Regras de ouro" in `CLAUDE.md`.
+
+1. **No competency without evidence** (RN-301 to RN-305). The code checks that the quoted excerpt
+   exists in the source and that the cited indicator exists in the matrix. Never loosen that
+   check to make a test pass.
+2. **The LLM suggests, the code decides.** Accepted level, gaps, priority, question order, gap
+   type, hours, links and plan structure come from deterministic code (RN-502).
+3. **No personal data in the LLM, on disk or in logs.** All text goes through the anonymizer
+   before any LLM call (RN-204, RN-207); if it fails, nothing is sent (RN-205). The resume file and
+   the full conversation are never stored (RN-208, RN-803). Logs hold only IDs and metrics
+   (RN-804).
+4. **Do not invent facts** in code, tests, prompts, matrices or docs: URLs (only from search, on
+   an allowed domain: RN-607), certification names (RN-605), formal requirements (only from a
+   curated matrix with an official source: RN-408), CBO and ESCO codes (only from the local copies
+   in `dados/referencias/`: RN-404), salaries and market data (RN-808).
+5. **Test resumes are synthetic** (RN-901). Never use a real resume, including the author's. Every
+   case in `backend/evaluation/data/` declares `synthetic: true`.
+6. **No sensitive inferences** (RN-209, RN-210): no field, rule or prompt uses age, gender, health,
+   religion, race, family situation or employment gaps.
+7. **Rules change in the document first, then in the code.** If a rule is ambiguous, incomplete or
+   conflicts with the code, stop and ask (open a `duvida-rn` issue). Do not invent rules and do not
+   edit `docs/regras-de-negocio.md` or `docs/business-rules.md` unless asked.
+
+Also: dependencies point inward (Clean Architecture, checked by import-linter); the domain is pure
+(no I/O, no system clock, no randomness); rule parameters come from `config.py` and environment
+variables; secrets live only in `.env`; never edit `dados/referencias/` by hand (RN-405).
+
+## Workflow
+
+- **No plan, no code.** Work only on a task from `docs/plano/` whose dependencies are already on
+  `main` (a task with an open, unmerged PR does not count) and that is not blocked by an open
+  `duvida-rn` issue. Check open PRs first and continue on an existing branch instead of
+  reimplementing a task.
+- **One task, one branch, one PR.** Branch `etapa-NN/<task-id>-<slug>` (for example
+  `etapa-01/01.9-nivel-aceito`) created from `origin/main`. Mark the task `- [x]` in its stage
+  file **in the task's own PR** (it reaches `main` with the merge); never open a PR just to tick a
+  box and never tick another PR's task. When a whole stage ends, also update `docs/ESTADO.md`.
+- **Never** push to `main`, force-push someone else's branch, or merge a PR: the author reviews and
+  merges. On conflicts, prefer `git merge origin/main`; `--force-with-lease` only on your own
+  branch.
+- **TDD.** Write the test first and watch it fail. Test names carry the rule id:
+  `test_rn510_3_example_below_expected_becomes_competency`; tests that only check a parameter value
+  or an enum name use the section (`test_section13_...`). The implementing function cites the rule
+  in its docstring (`"""RN-510, step 3."""`).
+- **Language.** Code is in English (modules, identifiers, docstrings, comments, error messages,
+  test names), using the names from `docs/glossary.md` for everything the rules define. The plan,
+  `CLAUDE.md`, issues, PR titles and bodies, and commit messages are in Portuguese, as `CLAUDE.md`
+  states.
+- **Commits:** `tipo(escopo): resumo (RN-xxx)`, scope in English and summary in Portuguese, for
+  example `feat(domain): nível aceito pelo menor teto (RN-304)`.
+- **GitHub only through `gh api` (REST).** GraphQL is unavailable in cloud sessions, so
+  `gh pr create`, `gh pr list`, `gh issue create` and `gh issue list` fail. Ready-made commands are
+  at the top of [`.claude/skills/proxima-tarefa/SKILL.md`](.claude/skills/proxima-tarefa/SKILL.md).
+
+## Checks before any PR
+
+Run from the repository root; all must pass. These are the same steps as `.github/workflows/ci.yml`
+(`CI=1` loads the `ci` Hypothesis profile from `backend/tests/domain/conftest.py`):
+
+```bash
+(cd backend \
+  && uv sync --locked \
+  && uv run ruff check . \
+  && uv run ruff format --check . \
+  && uv run mypy src \
+  && uv run lint-imports \
+  && CI=1 uv run pytest -q)
+python3 scripts/rn_traceability.py    # every rule is covered by the plan; must exit 0
+```
+
+A single test file, filtered by rule: `(cd backend && uv run pytest tests/domain/test_accepted_level.py -k rn304 -q)`.
+
+If the change touches anonymization, evidence, gaps, classification, the plan, prompts or
+matrices, also run `(cd backend && uv run python -m evaluation.run)` once `backend/evaluation/run.py`
+exists (task 04.16): no metric with a target of 0 (RN-904) may go above 0.
+
+**Do not run commands that `CLAUDE.md` ("Comandos") marks "(ainda não existe)"**, such as the
+matrix validator (task 02.6), `alembic` (task 08.1), the API (task 08.7) or the frontend
+(task 09.10), and never fake their output: each one is created by a plan task.

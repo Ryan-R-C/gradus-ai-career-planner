@@ -29,7 +29,7 @@ Se `$ARGUMENTS` traz um id, use essa tarefa. Senão, em `docs/plano/README.md` e
 `etapa-*.md`, pegue a **primeira tarefa `- [ ]`** que:
 
 - pertence à etapa em andamento (ou à próxima, se a atual acabou);
-- tem as dependências concluídas (`- [x]`);
+- tem as dependências concluídas (`- [x]` na `origin/main`; PR aberto sem merge não conta);
 - não está bloqueada por issue `duvida-rn` aberta;
 - não tem PR aberto (procure o id no branch ou no título dos PRs abertos, com o comando acima).
 
@@ -67,8 +67,9 @@ template "Dúvida de regra" (comando de issue acima), marque a tarefa no plano c
 
 ## 5. Entregar
 
-1. Marque a tarefa como `- [x]` no arquivo da etapa. Se a etapa inteira acabou, mude o status
-   dela e atualize "Estado atual" no `CLAUDE.md`.
+1. Marque a tarefa como `- [x]` no arquivo da etapa, neste mesmo PR (a marca entra na `main` com
+   o merge; não abra PR só para marcar e não marque tarefa de outro PR). Se a etapa inteira
+   acabou, mude o status dela e atualize `docs/ESTADO.md` (até 30 linhas).
 2. Commit no padrão `tipo(escopo): resumo (RN-xxx)`, por exemplo
    `feat(domain): nível aceito pelo menor teto (RN-304)`.
 3. `git push -u origin HEAD` e abra o PR com o comando acima, corpo seguindo o template do
