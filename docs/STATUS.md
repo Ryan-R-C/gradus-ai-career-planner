@@ -23,3 +23,7 @@ The review recommends closing #58 (it carries #57's 01.18) and #60 (it came out 
 
 - 02.12 waits for the author to check `cbo.mte.gov.br` (ADR 0003); 02.7 depends on 02.12; 02.11 depends on 02.7.
 - Translating and renaming the stage files (to `docs/plan/stage-NN-*.md`) waits for the open stage-01 PRs to merge.
+
+## Trama
+
+- Adopted on 2026-12-18 (the `trama-agent` plugin PR). After trama's PRs #29 and #30 are merged, the owner approves the spec with `/trama-agent:approve spec docs/spec/02-rules.md`.
