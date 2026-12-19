@@ -521,6 +521,6 @@ def test_rn404_errors_carry_codes_and_paths_but_no_text_from_the_file(tmp_path: 
 
 
 def test_rn404_missing_local_copy_is_not_a_matrix_error(tmp_path: Path) -> None:
-    """Without `dados/referencias/` the codes cannot be checked: the reader stops loudly."""
+    """Without `data/references/` the codes cannot be checked: the reader stops loudly."""
     with pytest.raises(MissingLocalCopy):
         _read(FIXTURE, references=MissingCopies())

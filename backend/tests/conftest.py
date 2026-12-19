@@ -1,6 +1,6 @@
 """Safeguards for the whole suite.
 
-- `dados/referencias/` must end the session exactly as it started (RN-405: the local copies only
+- `data/references/` must end the session exactly as it started (RN-405: the local copies only
   change through the script, never through a test).
 """
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-REFERENCES = Path(__file__).resolve().parents[2] / "dados" / "referencias"
+REFERENCES = Path(__file__).resolve().parents[2] / "data" / "references"
 
 
 def _snapshot() -> dict[str, bytes]:
@@ -26,4 +26,4 @@ def _snapshot() -> dict[str, bytes]:
 def references_untouched() -> Iterator[None]:
     before = _snapshot()
     yield
-    assert _snapshot() == before, "a test wrote to dados/referencias/"
+    assert _snapshot() == before, "a test wrote to data/references/"

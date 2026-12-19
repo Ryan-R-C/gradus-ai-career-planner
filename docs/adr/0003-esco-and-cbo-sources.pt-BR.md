@@ -10,7 +10,7 @@
 ## Contexto
 
 A RN-404 confere que os códigos ESCO e CBO de toda matriz existem em cópias locais. A RN-405
-manda baixar essas cópias por script, com data de coleta, e versioná-las em `dados/referencias/`
+manda baixar essas cópias por script, com data de coleta, e versioná-las em `data/references/`
 sem edição manual. A RN-402 faz busca lexical nelas, e a RN-406 gera a matriz rascunho a partir
 da descrição e das habilidades da ocupação. A regra de ouro 4 proíbe escrever de memória
 códigos, URLs e requisitos.
@@ -87,7 +87,7 @@ precisa de liberação de rede ou de outro lugar para rodar o script (ver "Conse
    que ajudam a busca da RN-402), e a ligação ocupação–habilidade. CBO: `cbo2002-ocupacao.csv`, `cbo2002-sinonimo.csv` e
    `cbo2002-familia.csv`. O perfil ocupacional da CBO (atividades e competências pessoais) fica
    fora, porque nenhuma RN o usa.
-5. **Limite de tamanho.** Proposta: até 10 MB por arquivo em `dados/referencias/`, já recortado.
+5. **Limite de tamanho.** Proposta: até 10 MB por arquivo em `data/references/`, já recortado.
    O script falha, sem gravar nada, se algum arquivo passar disso.
 6. **Versão modificada e atribuição.** O `metadata.json` de cada fonte registra que a cópia é um
    recorte, de qual versão e de quais arquivos ("modified or adapted version … clearly

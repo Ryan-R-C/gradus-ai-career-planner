@@ -1,7 +1,9 @@
 """Reads the parts of the documentation that the tests check the code against.
 
-- docs/regras-de-negocio.md: the specification, in Portuguese (the source of the rules).
-- docs/business-rules.md: its English translation, with the code's names.
+- docs/business-rules.md: the specification, in English, with the code's names (the source of the
+  rules).
+- docs/regras-de-negocio.md: its Portuguese translation, with the Portuguese rules names. The
+  section 4 and section 13 readers default to it, because the glossary maps those names.
 - docs/glossary.md and docs/glossary.pt-BR.md: each name the rules use mapped to the name in
   the code. Every identifier row has the form "| `rules name` | `code name` |".
 """
@@ -10,15 +12,15 @@ import re
 from pathlib import Path
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
-SPECIFICATION = DOCS / "regras-de-negocio.md"
 BUSINESS_RULES = DOCS / "business-rules.md"
+PORTUGUESE_RULES = DOCS / "regras-de-negocio.md"
 GLOSSARY = DOCS / "glossary.md"
 GLOSSARY_PT_BR = DOCS / "glossary.pt-BR.md"
 
 _IDENTIFIER_ROW = re.compile(r"^\| `([^`]+)` \| `([^`]+)` \|", re.MULTILINE)
 
 
-def section_13_table(path: Path = SPECIFICATION) -> dict[str, str]:
+def section_13_table(path: Path = PORTUGUESE_RULES) -> dict[str, str]:
     """Section 13 parameters of a rules document: {name: initial value as written}."""
     text = path.read_text(encoding="utf-8")
     section = re.split(r"^## 13\. ", text, maxsplit=1, flags=re.MULTILINE)[1].split("\n## ", 1)[0]
@@ -53,7 +55,7 @@ def _split_top_level(text: str) -> list[str]:
     return [*parts, current]
 
 
-def section_4_model(path: Path = SPECIFICATION) -> dict[str, dict[str, str]]:
+def section_4_model(path: Path = PORTUGUESE_RULES) -> dict[str, dict[str, str]]:
     """Section 4's data model: {entity: {field: type as written, or "" without a type}}.
 
     Reads the `text` block of section 4: an entity starts at column 0, and its fields are the

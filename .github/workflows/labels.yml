@@ -1,6 +1,7 @@
 # Creates (or updates) the labels that the autonomous flow uses. Runs when this file changes on main.
-# Label names and descriptions stay in Portuguese: they are the vocabulary of the issues and of the
-# plan (CLAUDE.md, "Fluxo autônomo").
+# The label names are historical and stay in Portuguese: open issues carry them, and `gh label create
+# --force` only updates a label with the same name, so a renamed label would be a new, empty one
+# beside the old (CLAUDE.md, "Conventions"). Their descriptions are in English.
 name: Labels
 
 on:
@@ -23,12 +24,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           create() { gh label create "$1" --color "$2" --description "$3" --force; }
-          create duvida-rn   d93f0b "Regra ambígua, incompleta ou em conflito; o autor decide"
-          create bloqueado   b60205 "Parado à espera de decisão ou de outra tarefa"
-          create tarefa      0e8a16 "Tarefa do plano de desenvolvimento"
-          create plano       5319e7 "Mudança no plano de desenvolvimento"
-          create matriz      fbca04 "Matriz curada; exige fonte e revisão humana"
-          create privacidade 1d76db "Dado pessoal, anonimização, logs ou retenção"
+          create duvida-rn   d93f0b "Rule question: an RN is ambiguous, incomplete or conflicting; the author decides"
+          create bloqueado   b60205 "Blocked, waiting for a decision or for another task"
+          create tarefa      0e8a16 "A development plan task"
+          create plano       5319e7 "A change to the development plan"
+          create matriz      fbca04 "Curated matrix; needs a source and human review"
+          create privacidade 1d76db "Personal data, anonymization, logs or retention"
           for n in $(seq -w 1 14); do
-            create "etapa-$n" c5def5 "Etapa $n da ordem de implementação"
+            create "etapa-$n" c5def5 "Stage $n of the implementation order"
           done

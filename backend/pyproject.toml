@@ -74,7 +74,7 @@ strict_equality = true
 extra_checks = true
 
 # ---------------------------------------------------------------- import-linter
-# Dependencies always point inward (CLAUDE.md, "Arquitetura").
+# Dependencies always point inward (CLAUDE.md, "Architecture").
 # The rule "the domain only imports the standard library" is checked in
 # tests/architecture/test_pure_domain.py, because import-linter does not list the stdlib.
 [tool.importlinter]

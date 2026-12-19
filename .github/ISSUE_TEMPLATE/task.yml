@@ -1,0 +1,31 @@
+name: Task
+description: Work outside the plan, or more detail on a plan task. Write @claude in the text for Claude to pick up the task.
+title: "[stage-NN] "
+# The label name is historical (Portuguese for "task") and stays: open issues carry it.
+labels: ["tarefa"]
+body:
+  - type: input
+    id: stage
+    attributes:
+      label: Plan stage and task
+      placeholder: "Stage 01, task 01.3 (or: outside the plan)"
+    validations:
+      required: true
+  - type: input
+    id: rules
+    attributes:
+      label: Rules involved
+      placeholder: RN-304, RN-303
+  - type: textarea
+    id: goal
+    attributes:
+      label: What to do
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: A verifiable criterion (a passing test, a command, a metric).
+    validations:
+      required: true
