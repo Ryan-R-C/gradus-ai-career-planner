@@ -490,11 +490,24 @@ def test_rn611_removed_gaps_go_to_the_overview_in_rn505_order() -> None:
     }
 
 
-def test_rn611_gap_that_leaves_takes_all_its_items_and_shows_once() -> None:
+@pytest.mark.parametrize(
+    "second_gap_kinds",
+    [
+        # 52/5 h for gap 1, 13/15 h for each item of gap 2
+        pytest.param((STUDY, STUDY, PROOF), id="three-items"),
+        # 13/2 h for gap 1, 13/4 h for each item of gap 2: removing only the last item (Q-01-8
+        # options A or C) would keep 13/2 h for item-1-1 and item-2-1, so this case separates (B)
+        pytest.param((PROOF, STUDY), id="separates-b-from-item-by-item"),
+    ],
+)
+def test_rn611_gap_that_leaves_takes_all_its_items_and_shows_once(
+    second_gap_kinds: tuple[PlanItemType, ...],
+) -> None:
     """Q-01-8 (B): the whole gap leaves, so its competency is never both allocated and in the
     overview, and appears in the overview once, whatever its number of items."""
-    items = [*_gap(1, distance=4), *_gap(2, kinds=(STUDY, STUDY, PROOF))]
-    result = _allocate(items)  # 52/5 h for gap 1, 13/15 h for each item of gap 2
+    distance = 4 if len(second_gap_kinds) == 3 else 1
+    items = [*_gap(1, distance=distance), *_gap(2, kinds=second_gap_kinds)]
+    result = _allocate(items)
     assert dict(result.hours_by_item) == {"item-1-1": 13}
     assert result.overview == ("COMP-FIC-2",)
 

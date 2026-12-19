@@ -788,8 +788,8 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   visão geral e "a confirmar" na ordem completa da RN-505 (prioridade, distância, posição na
   matriz); pontos fortes por prioridade e depois posição na matriz; (B) as três listas por
   prioridade e depois posição na matriz; (C) pontos fortes na ordem da matriz. Tarefas bloqueadas:
-  nenhuma desta etapa (01.13 devolve os pontos fortes como conjunto, e 01.20 devolve os itens que
-  saem sem ordenar para exibição); a resposta é usada na montagem do plano, na etapa 7.
+  nenhuma desta etapa (01.13 devolve os pontos fortes como conjunto; 01.20 já devolve a visão
+  geral na ordem da RN-505, pela opção (A)); a resposta é usada na montagem do plano, na etapa 7.
 
 - **Q-01-11** (respondida no #2: opção (A)) (seção 4 `Session`, RN-208, RN-508, RN-514, RN-705, RN-706, RN-708): quais transições
   da máquina de estados não descritas valem? As RN listam os estados, mas só permitem derivar
