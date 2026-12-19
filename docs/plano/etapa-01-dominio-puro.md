@@ -403,14 +403,22 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `transition(sessao, evento, *, has_gaps=None) -> Session` e `InvalidTransition`.
   - Pronto quando: `uv run pytest tests/domain/test_session.py -q` passa.
 
-- [ ] **01.23 Máquina de estados: CONCLUIDA e sessão de check-in** · Seção 4 (Sessao), RN-514, RN-705, RN-708 · Tamanho P · Depende de: 01.22 · (Q-01-11 respondida no #2: opção (A))
-  - Teste primeiro: `test_rn514_voltar_ao_objetivo_a_partir_de_concluida`;
-    `test_section4_plano_vai_para_concluida`; `test_rn705_sessao_de_checkin_comeca_em_checkin`;
-    `test_rn708_mudanca_de_objetivo_no_checkin_leva_a_objetivo`, com os eventos e o comportamento
-    que a resposta de Q-01-11 definir.
-  - Implementação: eventos e transições que faltam em `session.py`, inclusive
-    `nova_sessao_de_checkin()`. A etapa 12 usa essas transições; a contagem contra
-    TETO_PERGUNTAS_CHECKIN e o caso de uso do check-in ficam lá.
+- [x] **01.23 Máquina de estados: CONCLUIDA e sessão de check-in** · Seção 4 (Sessao), RN-514, RN-705, RN-708 · Tamanho P · Depende de: 01.22 · (Q-01-11 respondida no #2: opção (A))
+  - Teste primeiro: `test_section4_plan_goes_to_completed`; `test_section4_completed_is_final`;
+    `test_rn514_back_to_goal_from_completed_is_refused`;
+    `test_rn705_checkin_session_starts_at_checkin`;
+    `test_rn705_question_asked_in_checkin_adds_1_and_stays_in_checkin`;
+    `test_section4_checkin_ended_goes_to_plan_keeping_questions`;
+    `test_rn708_back_to_goal_in_checkin_goes_to_goal_and_resets_questions`;
+    `test_rn705_checkin_without_goal_change_runs_to_completed`;
+    `test_rn708_checkin_with_goal_change_runs_through_goal_and_gaps_to_completed`;
+    `test_rn708_checkin_with_goal_change_and_no_gaps_skips_to_plan_and_completed`; e revisar os
+    testes de 01.22 que a opção (A) muda: `test_rn514_back_to_goal_resets_questions_asked`,
+    `test_rn511_question_asked_adds_1_in_gaps_and_is_refused_outside_gaps_and_checkin` e
+    `test_rn514_back_to_goal_is_allowed_in_gaps_plan_and_checkin`.
+  - Implementação: eventos e transições que faltam em `session.py` (SESSION_COMPLETED e
+    CHECKIN_ENDED), inclusive `new_checkin_session()`. A etapa 12 usa essas transições; a
+    contagem contra TETO_PERGUNTAS_CHECKIN e o caso de uso do check-in ficam lá.
   - Pronto quando: `uv run pytest tests/domain/test_session.py -q` passa.
 
 - [ ] **01.24 Propriedades transversais do domínio** · RN-301, RN-502, RN-610 · Tamanho P · Depende de: 01.9, 01.13, 01.15, 01.19

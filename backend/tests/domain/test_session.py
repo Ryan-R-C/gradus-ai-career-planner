@@ -1,7 +1,7 @@
-"""Session state machine: the flow of stages 1 to 4 (section 4, `Session`; task 01.22).
+"""Session state machine: the flow of stages 1 to 4 plus COMPLETED and CHECKIN (section 4).
 
-COMPLETED and the check-in session come in task 01.23, which depends on Q-01-11 (issue #2).
-Until then, no event leaves or reaches those stages.
+COMPLETED and the check-in session are implemented in task 01.23 (Q-01-11, option (A)):
+COMPLETED is final, and a check-in is a new session that goes from CHECKIN to PLAN.
 """
 
 import dataclasses
@@ -9,7 +9,7 @@ from itertools import product
 
 import pytest
 from hypothesis import strategies as st
-from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
+from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, rule
 
 from gradus.domain.models import SessionStage
 from gradus.domain.session import (
@@ -18,24 +18,31 @@ from gradus.domain.session import (
     Session,
     allowed_events,
     new_analysis_session,
+    new_checkin_session,
     transition,
 )
 
-RESUME, GOAL, GAPS, PLAN = (
+RESUME, GOAL, GAPS, PLAN, CHECKIN, COMPLETED = (
     SessionStage.RESUME,
     SessionStage.GOAL,
     SessionStage.GAPS,
     SessionStage.PLAN,
+    SessionStage.CHECKIN,
+    SessionStage.COMPLETED,
 )
 
-# This task's specification: (stage, event) → next stage. GOAL_CONFIRMED depends on whether there
-# are gaps (RN-508: without gaps, stage 3 is skipped) and is left out of this table.
+# This task's specification: (stage, event) → next stage. GOAL_CONFIRMED depends on
+# whether there are gaps (RN-508: without gaps, stage 3 is skipped) and is left out.
 ALLOWED = {
     (RESUME, Event.PROFILE_CONFIRMED): GOAL,  # RN-309
     (GAPS, Event.QUESTION_ASKED): GAPS,  # RN-511
     (GAPS, Event.INTERVIEW_ENDED): PLAN,  # RN-508
     (GAPS, Event.BACK_TO_GOAL): GOAL,  # RN-514
     (PLAN, Event.BACK_TO_GOAL): GOAL,  # RN-514
+    (PLAN, Event.SESSION_COMPLETED): COMPLETED,  # Q-01-11 (A)
+    (CHECKIN, Event.QUESTION_ASKED): CHECKIN,  # RN-705
+    (CHECKIN, Event.CHECKIN_ENDED): PLAN,  # Q-01-11 (A)
+    (CHECKIN, Event.BACK_TO_GOAL): GOAL,  # RN-708, RN-514
 }
 
 
@@ -106,31 +113,123 @@ def test_rn508_interview_ended_goes_to_plan() -> None:
     assert (session.stage, session.questions_asked) == (PLAN, 4)
 
 
-@pytest.mark.parametrize("stage", [GAPS, PLAN])
-def test_rn514_back_to_goal_from_gaps_or_plan_resets_questions_asked(stage: SessionStage) -> None:
+@pytest.mark.parametrize("stage", [GAPS, PLAN, CHECKIN])
+def test_rn514_back_to_goal_resets_questions_asked(stage: SessionStage) -> None:
     session = transition(_session(stage, 7), Event.BACK_TO_GOAL)
     assert (session.stage, session.questions_asked) == (GOAL, 0)
 
 
-def test_rn511_question_asked_adds_1_only_in_gaps() -> None:
+def test_rn514_back_to_goal_from_completed_is_refused() -> None:
+    """Q-01-11 (A): COMPLETED is final; changing the goal afterwards is a new session."""
+    with pytest.raises(InvalidTransition, match="COMPLETED"):
+        transition(_session(COMPLETED, 3), Event.BACK_TO_GOAL)
+
+
+def test_section4_completed_is_final() -> None:
+    """Q-01-11 (A): no event leaves COMPLETED."""
+    assert allowed_events(COMPLETED) == frozenset()
+
+
+def test_rn511_question_asked_adds_1_in_gaps_and_is_refused_outside_gaps_and_checkin() -> None:
     session = transition(_session(GAPS, 2), Event.QUESTION_ASKED)
     assert (session.stage, session.questions_asked) == (GAPS, 3)
-    for stage in (RESUME, GOAL, PLAN):
+    for stage in (RESUME, GOAL, PLAN, COMPLETED):
         with pytest.raises(InvalidTransition):
             transition(_session(stage), Event.QUESTION_ASKED)
+
+
+def test_section4_plan_goes_to_completed() -> None:
+    """Q-01-11 (A): PLAN + SESSION_COMPLETED → COMPLETED, when the plan version is generated."""
+    session = transition(_session(PLAN, 5), Event.SESSION_COMPLETED)
+    assert (session.stage, session.questions_asked) == (COMPLETED, 5)
+
+
+def test_rn705_checkin_session_starts_at_checkin() -> None:
+    """RN-705: new_checkin_session starts at CHECKIN with 0 questions."""
+    session = new_checkin_session(id="checkin-1", account_id="account-1")
+    assert (session.stage, session.questions_asked) == (CHECKIN, 0)
+
+
+def test_rn705_question_asked_in_checkin_adds_1_and_stays_in_checkin() -> None:
+    """RN-705: check-in questions count in questions_asked; the cap is stage 12's."""
+    session = transition(_session(CHECKIN, 2), Event.QUESTION_ASKED)
+    assert (session.stage, session.questions_asked) == (CHECKIN, 3)
+
+
+def test_section4_checkin_ended_goes_to_plan_keeping_questions() -> None:
+    """Q-01-11 (A): a check-in without a goal change goes from CHECKIN to PLAN."""
+    session = transition(_session(CHECKIN, 2), Event.CHECKIN_ENDED)
+    assert (session.stage, session.questions_asked) == (PLAN, 2)
+
+
+def test_rn708_back_to_goal_in_checkin_goes_to_goal_and_resets_questions() -> None:
+    """RN-708: changing the goal in the check-in follows RN-514 (BACK_TO_GOAL)."""
+    session = transition(_session(CHECKIN, 2), Event.BACK_TO_GOAL)
+    assert (session.stage, session.questions_asked) == (GOAL, 0)
+
+
+def test_rn705_checkin_without_goal_change_runs_to_completed() -> None:
+    session = new_checkin_session(id="checkin-1", account_id="account-1")
+    for event in (Event.QUESTION_ASKED, Event.QUESTION_ASKED, Event.CHECKIN_ENDED):
+        session = transition(session, event)
+    assert (session.stage, session.questions_asked) == (PLAN, 2)
+    session = transition(session, Event.SESSION_COMPLETED)
+    assert (session.stage, session.questions_asked) == (COMPLETED, 2)
+
+
+def test_rn708_checkin_with_goal_change_runs_through_goal_and_gaps_to_completed() -> None:
+    session = new_checkin_session(id="checkin-1", account_id="account-1")
+    session = transition(session, Event.QUESTION_ASKED)
+    session = transition(session, Event.BACK_TO_GOAL)
+    assert (session.stage, session.questions_asked) == (GOAL, 0)
+    session = transition(session, Event.GOAL_CONFIRMED, has_gaps=True)
+    assert session.stage is GAPS
+    session = transition(session, Event.QUESTION_ASKED)
+    session = transition(session, Event.INTERVIEW_ENDED)
+    assert (session.stage, session.questions_asked) == (PLAN, 1)
+    session = transition(session, Event.SESSION_COMPLETED)
+    assert (session.stage, session.questions_asked) == (COMPLETED, 1)
+
+
+def test_rn708_checkin_with_goal_change_and_no_gaps_skips_to_plan_and_completed() -> None:
+    session = new_checkin_session(id="checkin-1", account_id="account-1")
+    session = transition(session, Event.BACK_TO_GOAL)
+    session = transition(session, Event.GOAL_CONFIRMED, has_gaps=False)
+    assert (session.stage, session.questions_asked) == (PLAN, 0)
+    session = transition(session, Event.SESSION_COMPLETED)
+    assert session.stage is COMPLETED
 
 
 @pytest.mark.parametrize(
     ("stage", "event"),
     [
-        (RESUME, Event.INTERVIEW_ENDED),  # RESUME → PLAN
+        (RESUME, Event.INTERVIEW_ENDED),
         (RESUME, Event.GOAL_CONFIRMED),
-        (RESUME, Event.BACK_TO_GOAL),  # stage 1 only ends by confirming (RN-309)
-        (GOAL, Event.BACK_TO_GOAL),  # already at the goal
+        (RESUME, Event.BACK_TO_GOAL),
+        (RESUME, Event.SESSION_COMPLETED),
+        (RESUME, Event.CHECKIN_ENDED),
+        (GOAL, Event.BACK_TO_GOAL),
         (GOAL, Event.PROFILE_CONFIRMED),
+        (GOAL, Event.INTERVIEW_ENDED),
+        (GOAL, Event.SESSION_COMPLETED),
+        (GOAL, Event.CHECKIN_ENDED),
+        (GAPS, Event.PROFILE_CONFIRMED),
+        (GAPS, Event.SESSION_COMPLETED),
+        (GAPS, Event.CHECKIN_ENDED),
+        (PLAN, Event.PROFILE_CONFIRMED),
         (PLAN, Event.INTERVIEW_ENDED),
-        (SessionStage.COMPLETED, Event.BACK_TO_GOAL),  # 01.23, Q-01-11
-        (SessionStage.CHECKIN, Event.QUESTION_ASKED),  # 01.23, Q-01-11
+        (PLAN, Event.QUESTION_ASKED),
+        (PLAN, Event.CHECKIN_ENDED),
+        (COMPLETED, Event.PROFILE_CONFIRMED),
+        (COMPLETED, Event.INTERVIEW_ENDED),
+        (COMPLETED, Event.QUESTION_ASKED),
+        (COMPLETED, Event.BACK_TO_GOAL),
+        (COMPLETED, Event.SESSION_COMPLETED),
+        (COMPLETED, Event.CHECKIN_ENDED),
+        (CHECKIN, Event.PROFILE_CONFIRMED),
+        (CHECKIN, Event.GOAL_CONFIRMED),
+        (CHECKIN, Event.INTERVIEW_ENDED),
+        (CHECKIN, Event.SESSION_COMPLETED),
     ],
 )
 def test_section4_unexpected_transition_is_refused(stage: SessionStage, event: Event) -> None:
@@ -150,7 +249,7 @@ def test_section4_unexpected_transition_is_refused(stage: SessionStage, event: E
 def test_section4_every_combination_of_stage_and_event_follows_the_table(
     stage: SessionStage, event: Event, has_gaps: bool | None
 ) -> None:
-    """Exhaustive: anything not in the table, leaving COMPLETED and CHECKIN included, is refused."""
+    """Exhaustive: anything not in the table is refused."""
     if event is Event.GOAL_CONFIRMED:
         expected = (GAPS if has_gaps else PLAN) if stage is GOAL else None
     else:
@@ -170,9 +269,9 @@ def test_section4_allowed_events_match_the_table(stage: SessionStage) -> None:
     assert allowed_events(stage) == expected
 
 
-def test_rn514_back_to_goal_is_only_allowed_in_gaps_and_plan() -> None:
+def test_rn514_back_to_goal_is_allowed_in_gaps_plan_and_checkin() -> None:
     stages = {s for s in SessionStage if Event.BACK_TO_GOAL in allowed_events(s)}
-    assert stages == {GAPS, PLAN}
+    assert stages == {GAPS, PLAN, CHECKIN}
 
 
 def test_section4_transition_does_not_change_the_original_session() -> None:
@@ -184,7 +283,12 @@ def test_section4_transition_does_not_change_the_original_session() -> None:
 
 @pytest.mark.parametrize(
     ("name", "value"),
-    [("questions_asked", -1), ("questions_asked", True), ("id", ""), ("account_id", " ")],
+    [
+        ("questions_asked", -1),
+        ("questions_asked", True),
+        ("id", ""),
+        ("account_id", " "),
+    ],
 )
 def test_section4_session_with_an_invalid_value_is_rejected(name: str, value: object) -> None:
     with pytest.raises(ValueError, match=name):
@@ -197,6 +301,12 @@ class SessionMachine(RuleBasedStateMachine):
     def __init__(self) -> None:
         super().__init__()
         self.session = new_analysis_session(id="session-1", account_id="account-1")
+
+    @initialize(checkin=st.booleans())
+    def start(self, checkin: bool) -> None:
+        """Both kinds of session: an analysis (RESUME) or a check-in (CHECKIN)."""
+        if checkin:
+            self.session = new_checkin_session(id="checkin-1", account_id="account-1")
 
     @rule(event=st.sampled_from(list(Event)), has_gaps=st.booleans())
     def apply(self, event: Event, has_gaps: bool) -> None:
@@ -224,7 +334,6 @@ class SessionMachine(RuleBasedStateMachine):
     def valid_state(self) -> None:
         assert self.session.stage in SessionStage
         assert self.session.questions_asked >= 0
-        assert self.session.stage not in (SessionStage.COMPLETED, SessionStage.CHECKIN)
         if self.session.stage in (RESUME, GOAL):
             assert self.session.questions_asked == 0
 
