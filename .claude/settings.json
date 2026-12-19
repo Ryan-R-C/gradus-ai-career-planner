@@ -39,6 +39,7 @@
       "Bash(gh run list *)",
       "Bash(gh run view *)",
       "Bash(gh run watch *)",
+      "Bash(gh api *)",
       "Bash(mkdir *)",
       "Bash(touch *)",
       "Bash(chmod +x *)",
@@ -47,6 +48,7 @@
     ],
     "ask": [
       "Edit(/docs/regras-de-negocio.md)",
+      "Edit(/docs/business-rules.md)",
       "Bash(git reset --hard *)",
       "Bash(git clean *)",
       "Bash(rm -rf *)"
@@ -60,6 +62,16 @@
       "Bash(git push -f *)",
       "Bash(git push origin main)",
       "Bash(git push origin HEAD:main)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+      "Bash(git push *:refs/heads/main)",
+      "Bash(git push *:refs/heads/main *)",
+      "Bash(git push * --force)",
+      "Bash(git push * --force *)",
+      "Bash(git push * -f)",
+      "Bash(git push * -f *)",
       "Bash(gh pr merge *)",
       "Bash(gh api -X DELETE *)",
       "Bash(gh api --method DELETE *)",
@@ -67,6 +79,11 @@
       "Bash(gh api * --method DELETE *)",
       "Bash(gh api *pulls/*/merge*)",
       "Bash(gh api *auto_merge*)",
+      "Bash(gh api *git/refs*)",
+      "Bash(gh api *branches/*/protection*)",
+      "Bash(gh api *rulesets*)",
+      "Bash(gh api *collaborators*)",
+      "Bash(gh api *actions/secrets*)",
       "Bash(gh repo delete *)",
       "Bash(gh repo edit *)"
     ]
@@ -90,7 +107,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|NotebookEdit",
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit",
         "hooks": [
           {
             "type": "command",
@@ -102,7 +119,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write",
+        "matcher": "Edit|MultiEdit|Write",
         "hooks": [
           {
             "type": "command",

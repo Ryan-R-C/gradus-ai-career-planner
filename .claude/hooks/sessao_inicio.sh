@@ -20,7 +20,10 @@ if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
 fi
 
 echo "## Contexto do Gradus (hook SessionStart)"
-echo "- Branch atual: $(git branch --show-current 2>/dev/null || echo '?')"
+# Em HEAD destacado, `git branch --show-current` sai vazio: mostra o commit.
+branch=$(git branch --show-current 2>/dev/null)
+[ -n "$branch" ] || branch="(HEAD destacado em $(git rev-parse --short HEAD 2>/dev/null || echo '?'))"
+echo "- Branch atual: $branch"
 echo "- Estado (docs/ESTADO.md):"
 head -n 40 docs/ESTADO.md 2>/dev/null | sed '/^$/d; s/^/  /'
 
@@ -32,9 +35,11 @@ fi
 
 if command -v gh >/dev/null 2>&1; then
   # REST, não GraphQL: o GraphQL do GitHub não está disponível nas sessões na nuvem.
-  duvidas=$(timeout 10 gh api 'repos/{owner}/{repo}/issues?labels=duvida-rn&state=open&per_page=20' \
-    --jq '.[] | "  #\(.number) \(.title)"' 2>/dev/null)
-  if [ -n "${duvidas:-}" ]; then
+  # Sem acesso (sem token, sem rede, repositório errado), o gh sai com código != 0 ou devolve
+  # um objeto de erro em vez de uma lista: nesses casos nada é mostrado como dúvida.
+  if duvidas=$(timeout 10 gh api 'repos/{owner}/{repo}/issues?labels=duvida-rn&state=open&per_page=20' \
+      --jq 'if type == "array" then .[] | select(.pull_request == null) | "  #\(.number) \(.title)" else empty end' \
+      2>/dev/null) && [ -n "$duvidas" ]; then
     echo "- Dúvidas de regra em aberto (não implemente o que depende delas):"
     echo "$duvidas"
   fi
