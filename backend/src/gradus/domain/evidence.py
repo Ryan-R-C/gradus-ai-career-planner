@@ -440,14 +440,18 @@ def short_excerpt_cap(excerpts: Iterable[str], *, min_evidence_words_for_level: 
 class DiscardReason(StrEnum):
     """RN-304: why the code discards something the LLM proposed, counted without text (RN-804).
 
-    The first three discard a piece of evidence; INVALID_INDICATOR discards the proposed level
-    itself, when the cited indicator does not exist or belongs to another competency.
+    The first three discard a piece of evidence. The last two discard the proposed level itself:
+    INVALID_INDICATOR when the cited indicator does not exist or belongs to another competency,
+    and NO_VALID_EVIDENCE when a level of 1 or above was proposed and no cited evidence passed the
+    check (none cited, or every piece discarded; issue #45, option (B), the RN-904 headline). Each
+    is counted at most once per proposal, independently of the other.
     """
 
     INVALID_EXCERPT = "INVALID_EXCERPT"
     UNKNOWN_SOURCE = "UNKNOWN_SOURCE"
     INSUFFICIENT_EXAMPLE = "INSUFFICIENT_EXAMPLE"
     INVALID_INDICATOR = "INVALID_INDICATOR"
+    NO_VALID_EVIDENCE = "NO_VALID_EVIDENCE"
 
 
 def example_supports_level(example: ConcreteExample | None) -> bool:
@@ -615,8 +619,10 @@ def _accept(
     `indicator_level` None means a nonexistent indicator, or one from another competency: level
     0, counted as INVALID_INDICATOR when a level was proposed. Each piece of evidence goes through
     `reason_not_to_support` (RN-302, RN-305); the discarded ones are counted by reason. Without
-    valid evidence the level is 0 (RN-301). Otherwise, the level is the lowest of the proposed
-    level, the indicator's level and the RN-303 cap computed over the valid evidence.
+    valid evidence the level is 0 (RN-301), and a proposal of 1 or above also counts one
+    NO_VALID_EVIDENCE, whatever the indicator (issue #45, option (B)). Otherwise, the level is the
+    lowest of the proposed level, the indicator's level and the RN-303 cap computed over the valid
+    evidence.
     """
     if (
         isinstance(proposed_level, bool)
@@ -637,6 +643,8 @@ def _accept(
             discards[reason] += 1
     if indicator_level is None and proposed_level > MIN_LEVEL:
         discards[DiscardReason.INVALID_INDICATOR] += 1
+    if not valid and proposed_level > MIN_LEVEL:
+        discards[DiscardReason.NO_VALID_EVIDENCE] += 1
     if indicator_level is None or not valid:
         level = MIN_LEVEL
     else:

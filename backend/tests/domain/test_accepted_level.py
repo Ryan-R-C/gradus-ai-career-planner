@@ -1,8 +1,9 @@
-"""Accepted level, in stage 1 and against the target matrix (RN-304, RN-301; task 01.9).
+"""Accepted level, in stage 1 and against the target matrix (RN-304, RN-301; tasks 01.9, 01.28).
 
 The code accepts `min(proposed level, indicator level, RN-303 cap)`. A nonexistent indicator, or
 one from another competency, gives level 0; invalid evidence is discarded and counted by reason;
-without valid evidence the level is 0. Sources and excerpts are synthetic (RN-901).
+without valid evidence the level is 0, and a proposal of 1 or above also counts one
+NO_VALID_EVIDENCE (#45). Sources and excerpts are synthetic (RN-901).
 """
 
 import copy
@@ -123,6 +124,95 @@ def test_rn304_invalid_indicator_is_only_counted_when_a_level_was_proposed() -> 
     """With a proposal of 0 nothing is discarded: there is no level to justify."""
     result = _generic(0, None, (LONG,))
     assert (result.level, result.discards) == (0, NO_DISCARDS)
+
+
+# ---------------------------------------------------------------- RN-304: no valid evidence (#45)
+
+
+@pytest.mark.parametrize(
+    ("evidence", "evidence_discards"),
+    [
+        ((), {}),  # no evidence cited
+        (
+            (INVENTED, UNKNOWN_SOURCE, COURSE),  # every cited piece discarded
+            {
+                DiscardReason.INVALID_EXCERPT: 1,
+                DiscardReason.UNKNOWN_SOURCE: 1,
+                DiscardReason.INSUFFICIENT_EXAMPLE: 1,
+            },
+        ),
+    ],
+)
+def test_rn304_proposal_without_valid_evidence_is_counted_once(
+    evidence: tuple[Evidence, ...], evidence_discards: dict[DiscardReason, int]
+) -> None:
+    """#45, option (B): a proposal of level 1 or above with no valid evidence is one discard.
+
+    Each discarded piece of evidence is still counted under its own reason.
+    """
+    for result in (
+        _generic(3, "GEN_3", evidence),
+        _in_matrix("COMP-FIC-A", 3, "IND-FIC-A-3", evidence),
+    ):
+        assert result.level == 0
+        assert result.valid_evidence == ()
+        assert result.discards == {
+            **NO_DISCARDS,
+            **evidence_discards,
+            DiscardReason.NO_VALID_EVIDENCE: 1,
+        }
+
+
+@pytest.mark.parametrize("evidence", [(), (INVENTED,), (INVENTED, UNKNOWN_SOURCE)])
+def test_rn304_proposal_0_without_evidence_counts_no_valid_evidence_0(
+    evidence: tuple[Evidence, ...],
+) -> None:
+    """With a proposal of 0 there is no level to justify, as with INVALID_INDICATOR."""
+    for result in (
+        _generic(0, "GEN_3", evidence),
+        _in_matrix("COMP-FIC-A", 0, "IND-FIC-A-3", evidence),
+    ):
+        assert result.level == 0
+        assert result.discards[DiscardReason.NO_VALID_EVIDENCE] == 0
+
+
+@pytest.mark.parametrize("evidence", [(LONG,), (INVENTED, LONG), (COURSE, CONVERSATION)])
+def test_rn304_one_valid_evidence_counts_no_valid_evidence_0(
+    evidence: tuple[Evidence, ...],
+) -> None:
+    accepted = (
+        _generic(3, "GEN_3", evidence),
+        _in_matrix("COMP-FIC-A", 3, "IND-FIC-A-3", evidence),
+    )
+    for result in accepted:
+        assert result.level >= 1
+        assert result.discards[DiscardReason.NO_VALID_EVIDENCE] == 0
+    # A nonexistent indicator gives level 0 with valid evidence: only INVALID_INDICATOR counts.
+    nonexistent = (
+        _generic(3, "IND-NONEXISTENT", evidence),
+        _in_matrix("COMP-FIC-A", 3, "IND-NONEXISTENT", evidence),
+    )
+    for result in nonexistent:
+        assert result.level == 0
+        assert result.valid_evidence
+        assert result.discards[DiscardReason.INVALID_INDICATOR] == 1
+        assert result.discards[DiscardReason.NO_VALID_EVIDENCE] == 0
+
+
+@pytest.mark.parametrize("indicator", [None, "IND-NONEXISTENT", "GEN_5"])
+@pytest.mark.parametrize("evidence", [(), (INVENTED,)])
+def test_rn304_invalid_indicator_and_no_valid_evidence_count_both(
+    indicator: str | None, evidence: tuple[Evidence, ...]
+) -> None:
+    """#45: the count is per proposal and independent of the indicator."""
+    for result in (
+        _generic(2, indicator, evidence),
+        _in_matrix("COMP-FIC-A", 2, indicator, evidence),
+        _in_matrix("COMP-FIC-A", 2, "IND-FIC-B-2", evidence),  # another competency's indicator
+    ):
+        assert result.level == 0
+        assert result.discards[DiscardReason.INVALID_INDICATOR] == 1
+        assert result.discards[DiscardReason.NO_VALID_EVIDENCE] == 1
 
 
 # ---------------------------------------------------------------- RN-304 and RN-301: evidence
@@ -421,6 +511,9 @@ def _matrix_oracle(indicator: str | None, competency_id: str) -> int:
     return int(match[2]) if match and competency_id == f"COMP-FIC-{match[1]}" else 0
 
 
+# Reasons that discard the level proposal itself, not a piece of evidence.
+_PROPOSAL_REASONS = {DiscardReason.INVALID_INDICATOR, DiscardReason.NO_VALID_EVIDENCE}
+
 _POSITIVE = {"proposed": 3, "evidence": [LONG, CONVERSATION], "competency": "COMP-FIC-A"}
 
 
@@ -462,9 +555,7 @@ def test_rn301_property_positive_accepted_level_has_evidence_that_verifies_in_th
         ),
     ):
         discarded = sum(
-            count
-            for reason, count in result.discards.items()
-            if reason is not DiscardReason.INVALID_INDICATOR
+            count for reason, count in result.discards.items() if reason not in _PROPOSAL_REASONS
         )
         assert len(result.valid_evidence) + discarded == len(evidence)
         for item in result.valid_evidence:
@@ -498,3 +589,44 @@ def test_rn304_property_accepted_level_never_exceeds_proposed_or_indicator(
     assert 0 <= generic.level <= min(proposed, _generic_oracle(generic_indicator))
     in_matrix = _in_matrix(competency, proposed, matrix_indicator, tuple(evidence))
     assert 0 <= in_matrix.level <= min(proposed, _matrix_oracle(matrix_indicator, competency))
+
+
+@example(generic_indicator="GEN_3", matrix_indicator="IND-FIC-A-3", **_POSITIVE)
+@example(
+    proposed=3,
+    generic_indicator="GEN_3",
+    matrix_indicator="IND-FIC-A-3",
+    evidence=[],
+    competency="COMP-FIC-A",
+)
+@example(
+    proposed=2,
+    generic_indicator=None,
+    matrix_indicator="IND-FIC-B-2",
+    evidence=[INVENTED],
+    competency="COMP-FIC-A",
+)
+@given(
+    proposed=st.integers(0, MAX_LEVEL),
+    generic_indicator=_GENERIC_INDICATOR,
+    matrix_indicator=_MATRIX_INDICATOR,
+    evidence=_EVIDENCE,
+    competency=_COMPETENCY,
+)
+def test_rn304_property_no_valid_evidence_never_changes_the_accepted_level(
+    proposed: int,
+    generic_indicator: str | None,
+    matrix_indicator: str | None,
+    evidence: list[Evidence],
+    competency: str,
+) -> None:
+    """#45: NO_VALID_EVIDENCE is counted once exactly when a level of 1 or above was proposed and
+    no evidence passed the check; the level is then 0, as RN-301 already gives."""
+    for result in (
+        _generic(proposed, generic_indicator, tuple(evidence)),
+        _in_matrix(competency, proposed, matrix_indicator, tuple(evidence)),
+    ):
+        expected = 1 if proposed >= 1 and not result.valid_evidence else 0
+        assert result.discards[DiscardReason.NO_VALID_EVIDENCE] == expected
+        if expected:
+            assert result.level == 0

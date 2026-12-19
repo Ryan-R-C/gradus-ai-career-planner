@@ -1068,4 +1068,5 @@ def test_discard_reasons_are_the_plan_ones() -> None:
         "UNKNOWN_SOURCE",
         "INSUFFICIENT_EXAMPLE",
         "INVALID_INDICATOR",
+        "NO_VALID_EVIDENCE",
     ]
