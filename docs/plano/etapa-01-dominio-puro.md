@@ -478,6 +478,25 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `xfail` e passa. O parâmetro novo entra na tabela da seção 13 com pedido do autor (regra de
     ouro 7).
 
+- [x] **01.28 A level proposal with no valid evidence counts as a discard** · RN-304, RN-904 · Size S · Depends on: 01.9 · (#45 answered: option (B))
+  - Test first, in `tests/domain/test_accepted_level.py`:
+    `test_rn304_proposal_without_valid_evidence_is_counted_once` (parametrized: no evidence
+    cited; every cited piece discarded, each still counted under its own reason);
+    `test_rn304_proposal_0_without_evidence_counts_no_valid_evidence_0`;
+    `test_rn304_one_valid_evidence_counts_no_valid_evidence_0` (also with a nonexistent
+    indicator, which gives level 0 with valid evidence);
+    `test_rn304_invalid_indicator_and_no_valid_evidence_count_both`;
+    `test_rn304_property_no_valid_evidence_never_changes_the_accepted_level`.
+  - Implementation: in `evidence.py`, `DiscardReason.NO_VALID_EVIDENCE`, which discards the level
+    proposal (like `INVALID_INDICATOR`), counted once in `_accept` when `proposed_level >= 1` and
+    no cited evidence passed the check, whatever the indicator. The `DiscardReason` docstring and
+    the 01.9 note under "Decisões técnicas" name the new reason. The accepted level never changes
+    (RN-301). `DiscardReason` is not in `RULE_ENUMS`, so the glossary needs no row.
+  - Done when: `uv run pytest tests/domain/test_evidence.py tests/domain/test_accepted_level.py -q`
+    passes. The count is the RN-904 headline measured on the LLM inside Gradus, comparable with the
+    baseline (RN-906). If the RN-304 text is to name the reason, that waits for the author's
+    request (golden rule 7).
+
 ## Decisões técnicas
 
 - **Normalização estrita (RN-302, tarefa 01.5).** Duas escolhas que só apertam a conferência (a
@@ -545,6 +564,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - indicador inexistente, `None` ou de outra competência conta uma vez como
     `INVALID_INDICATOR`, mas só quando o LLM propôs nível 1 ou mais (com proposta 0 não há
     nível a justificar);
+  - since 01.28 (#45, option (B)), a proposal of level 1 or above with no valid evidence (none
+    cited, or every piece discarded) also counts once as `NO_VALID_EVIDENCE`, independently of
+    the indicator: a nonexistent indicator with no valid evidence counts both reasons. The
+    accepted level does not change (0, RN-301);
   - as evidências válidas voltam mesmo com nível 0 (por exemplo, indicador inexistente), na
     ordem recebida (por isso `set` é recusado). Pela Q-01-6 (A), "aceita" quer dizer nível ≥ 1:
     com nível 0, quem chama não liga a evidência à competência nem gera AJUSTE_CURRICULO
@@ -554,9 +577,9 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     o caso de uso da etapa 5 deduplica evidências idênticas (mesma `source_id`, `start` e
     `end`) antes da chamada, e só ID repetido com conteúdo diferente chega aqui, como schema
     inválido;
-  - `discards` traz as quatro razões, com zero quando não houve descarte, e nenhum texto.
-    Proposta ≥ 1 com indicador válido e nenhuma evidência válida dá nível 0 sem descarte
-    próprio; se isso deve ser contado está no #45 (não bloqueia: o nível não muda);
+  - `discards` holds every `DiscardReason` (five since 01.28), with zero when nothing was
+    discarded, and no text. A proposal ≥ 1 with no valid evidence counts `NO_VALID_EVIDENCE`
+    (see the 01.28 bullet above);
   - a evidência volta como chegou; trocar o trecho pelo pedaço literal da fonte
     (`literal_excerpt`) é de quem cria a evidência, na etapa 5.
 - **Alocação: pesos e horas (01.19).** `distribute_hours` devolve as horas por ID, só dos itens

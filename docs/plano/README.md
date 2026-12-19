@@ -5,7 +5,7 @@ a worktree, one per batch (stages 1–2, 3–6, 7–9 and 10–14), and the coor
 It covers the 14 stages of the "Implementation order" in `CLAUDE.md` and the 94 rules of the
 specification (`python3 scripts/rn_traceability.py` exits with code 0).
 
-**231 tasks · 92 open questions in 13 `duvida-rn` issues.**
+**233 tasks · 92 open questions in 13 `duvida-rn` issues.**
 
 > **Language.** This README and the [template](_modelo.md) are in English, and new stage files
 > are written in English. The stage files below are still in Portuguese and remain the valid
@@ -45,8 +45,8 @@ use the English equivalent and keep the `test_rnXXX_` prefix.
 
 | Stage | File | Tasks | Questions | Depends on | Status |
 | --- | --- | ---: | ---: | --- | --- |
-| 01 Pure domain and tests | [etapa-01](etapa-01-dominio-puro.md) | 27 | 11 · #2 | — | PENDING |
-| 02 Matrices and references | [etapa-02](etapa-02-matrizes-e-referencias.md) | 11 | 5 · #3 | 01 (01.1, 01.2, 01.4) | PENDING |
+| 01 Pure domain and tests | [etapa-01](etapa-01-dominio-puro.md) | 28 | 11 · #2 | — | PENDING |
+| 02 Matrices and references | [etapa-02](etapa-02-matrizes-e-referencias.md) | 12 | 5 · #3 | 01 (01.1, 01.2, 01.4) | PENDING |
 | 03 Test set, personas and runner | [etapa-03](etapa-03-conjunto-de-teste.md) | 9 | 3 · #4 | 01, 02 | PENDING |
 | 04 Resume reading and anonymization | [etapa-04](etapa-04-leitura-e-anonimizacao.md) | 16 | 6 · #5 | 01, 03 | PENDING |
 | 05 LLM adapter | [etapa-05](etapa-05-adaptador-llm.md) | 15 | 6 · #6 | 01 to 04 | PENDING |
