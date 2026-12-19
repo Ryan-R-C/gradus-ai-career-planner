@@ -1,6 +1,6 @@
-"""Next question and end of the interview (RN-507, RN-508 (b) and (c), RN-511; task 01.14).
+"""Next question and end of the interview (RN-507, RN-508, RN-511; tasks 01.14 and 01.18).
 
-Condition (a) of RN-508, with the answer to Q-01-7 in issue #2, comes in task 01.18. The map is
+Condition (a) of RN-508 follows the answer to Q-01-7 in issue #2 (task 01.18). The map is
 computed from the fictitious curated matrix of `factories` (RN-901); without assessments, all 8
 competencies are gaps at rung RUNG-FIC-2.
 """
@@ -150,9 +150,13 @@ def test_rn511_follow_ups_count_towards_the_limit() -> None:
 
 
 def test_rn508_b_limit_ends_even_with_every_gap_classified() -> None:
-    """To be reviewed in task 01.18, when condition (a) may hold at the same time."""
+    """With every gap classified, RN-508 (a) wins over the limit (b)."""
     gap_map = _with_kinds(*(CLASSIFIED * 2))
-    assert _reason(gap_map, questions_asked=MAX_QUESTIONS) is InterviewEndReason.QUESTION_LIMIT
+    assert _reason(gap_map, questions_asked=MAX_QUESTIONS) is InterviewEndReason.ALL_GAPS_CLASSIFIED
+    assert (
+        _reason(gap_map, questions_asked=MAX_QUESTIONS - 1)
+        is InterviewEndReason.ALL_GAPS_CLASSIFIED
+    )
 
 
 def test_rn508_c_ends_when_the_person_asks() -> None:
@@ -173,11 +177,16 @@ def test_rn508_open_gaps_below_the_limit_keep_the_interview_going() -> None:
 
 
 def test_rn508_simultaneous_conditions_follow_a_fixed_order() -> None:
-    """No gaps, then the limit (b), then the person's request (c): a plan order, not the
-    rule's (RN-508 lists "no gaps" last)."""
+    """No gaps, then condition (a), then the limit (b), then the person's request (c): a
+    plan order, not the rule's (RN-508 lists 'no gaps' last)."""
     assert (
         _reason(EMPTY_MAP, questions_asked=MAX_QUESTIONS, wants_to_stop=True)
         is InterviewEndReason.NO_GAPS
+    )
+    gap_map = _with_kinds(*(CLASSIFIED * 2))
+    assert (
+        _reason(gap_map, questions_asked=MAX_QUESTIONS, wants_to_stop=True)
+        is InterviewEndReason.ALL_GAPS_CLASSIFIED
     )
     assert (
         _reason(questions_asked=MAX_QUESTIONS, wants_to_stop=True)
@@ -185,16 +194,53 @@ def test_rn508_simultaneous_conditions_follow_a_fixed_order() -> None:
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="task 01.18 (Q-01-7 a, option B): nothing left to ask",
-)
-def test_pending_01_18_interview_ends_when_no_gap_is_left_to_ask() -> None:
-    """With every gap classified there is no next question, so the interview must end."""
+def test_rn508_a_ends_when_no_gap_is_unclassified() -> None:
+    """Q-01-7 (a), option B: with every gap classified, of any priority, there is no next
+    question, so the interview ends below the limit; an empty map is still NO_GAPS."""
     gap_map = _with_kinds(*(CLASSIFIED * 2))
     assert next_gap(gap_map) is None
-    assert _reason(gap_map, questions_asked=8) is not None
+    assert _reason(gap_map, questions_asked=8) is InterviewEndReason.ALL_GAPS_CLASSIFIED
+    assert _reason(gap_map) is InterviewEndReason.ALL_GAPS_CLASSIFIED
+    assert _reason(EMPTY_MAP) is InterviewEndReason.NO_GAPS
+
+
+def test_rn508_a_goes_on_to_medium_and_low_after_high() -> None:
+    """Q-01-7 (a), option B: with every HIGH gap classified and one MEDIUM still UNCLASSIFIED,
+    the interview does not end and the MEDIUM gap is the next one."""
+    kinds = [GapType.COMPETENCY] * len(FULL_MAP.gaps)
+    open_index = next(i for i, gap in enumerate(FULL_MAP.gaps) if gap.priority is Priority.MEDIUM)
+    kinds[open_index] = GapType.UNCLASSIFIED
+    gap_map = _with_kinds(*kinds)
+    assert all(
+        gap.kind is not GapType.UNCLASSIFIED
+        for gap in gap_map.gaps
+        if gap.priority is Priority.HIGH
+    )
+    assert _reason(gap_map, questions_asked=MAX_QUESTIONS - 1) is None
+    gap = next_gap(gap_map)
+    assert gap == gap_map.gaps[open_index]
+    assert gap is not None
+    assert gap.priority is Priority.MEDIUM
+
+
+def test_rn511_limit_reached_with_follow_up_pending_stays_unclassified() -> None:
+    """Q-01-7 (b), option B1: a vague answer to the last question asks for a follow-up; the
+    limit ends the interview and the gap that waited for the follow-up stays UNCLASSIFIED."""
+    kinds = [GapType.COMPETENCY] * len(FULL_MAP.gaps)
+    kinds[0] = GapType.UNCLASSIFIED
+    gap_map = _with_kinds(*kinds)
+    competency_id = gap_map.gaps[0].competency_id
+    vague = Classification(
+        kind=ClassificationType.UNCLASSIFIED,
+        follow_up=True,
+        accepted_level=None,
+        accepted_evidence=(),
+    )
+    after, _ = apply_classification(gap_map, {}, competency_id, vague, MATRIX)
+    waiting = next(gap for gap in after.gaps if gap.competency_id == competency_id)
+    assert (waiting.kind, waiting.follow_ups) == (GapType.UNCLASSIFIED, 1)
+    assert _reason(after, questions_asked=MAX_QUESTIONS) is InterviewEndReason.QUESTION_LIMIT
+    assert next_gap(after) == waiting  # nothing turns it into PENDING when the limit ends it
 
 
 # ---------------------------------------------------------------- input
@@ -228,6 +274,7 @@ def test_interview_refuses_input_that_is_not_a_gap_map() -> None:
 def test_interview_end_reasons_are_the_plan_ones() -> None:
     assert [reason.value for reason in InterviewEndReason] == [
         "NO_GAPS",
+        "ALL_GAPS_CLASSIFIED",
         "QUESTION_LIMIT",
         "PERSON_REQUEST",
     ]
