@@ -1,6 +1,10 @@
 # Regras de negócio — Gradus (plano de carreira com IA)
 
+[English](business-rules.md)
+
 Versão 1.0 · 30/11/2026 · Origem: [documento de questões de produto](https://claude.ai/artifact/P3VykNyLfNvZ9VhiCX4apQ) (10 decisões bloqueantes e aba "Questões detalhadas", fechadas em 30/11/2026).
+
+> Esta é a tradução em português de [`docs/business-rules.md`](business-rules.md), que é a fonte das regras: quem muda uma versão muda a outra no mesmo PR e, se as duas divergirem, vale a versão em inglês. Até 19/12/2026 este arquivo era a fonte. Aqui as regras usam os nomes em português; [`docs/glossary.pt-BR.md`](glossary.pt-BR.md) dá o nome de cada um no código, que é o mesmo da versão em inglês. Os textos de interface citados nas regras (rótulos, avisos e mensagens) são, nesta versão, a referência do texto em pt-BR (RN-812).
 
 Este arquivo é a especificação do comportamento do sistema. Cada regra tem um ID estável (`RN-xxx`), e o código e os testes que a implementam citam esse ID. Mudar uma regra é uma decisão de produto: primeiro se atualiza este arquivo, depois o código.
 
@@ -599,3 +603,4 @@ WhatsApp; idiomas além de português e inglês; OCR de currículo escaneado; re
 ## Histórico
 
 - 1.0 — 30/11/2026 — Versão inicial, a partir das 10 decisões e da aba "Questões detalhadas" do documento de produto.
+- 1.0 — 19/12/2026 — A versão em inglês passa a ser a fonte, e esta, a tradução. Nenhuma regra mudou.

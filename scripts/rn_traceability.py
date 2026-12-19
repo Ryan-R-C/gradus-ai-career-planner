@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Traceability of the business rules (RN-xxx).
 
-Reads the IDs from docs/regras-de-negocio.md and checks where each one appears.
+Reads the IDs from docs/business-rules.md (the source of the rules) and checks where each one appears.
 
     python3 scripts/rn_traceability.py           # plan: is every rule in some stage?
     python3 scripts/rn_traceability.py --code    # code: which rules already have a test and an implementation?
@@ -17,7 +17,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SPECIFICATION = ROOT / "docs" / "regras-de-negocio.md"
+SPECIFICATION = ROOT / "docs" / "business-rules.md"
 PLAN = ROOT / "docs" / "plano"
 SOURCES = ROOT / "backend" / "src"
 TESTS = ROOT / "backend" / "tests"

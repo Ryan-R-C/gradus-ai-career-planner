@@ -15,7 +15,7 @@ to build or a study track.
 
 | | |
 | --- | --- |
-| Specification (`RN-xxx` rules) | [`docs/business-rules.md`](docs/business-rules.md) (English translation) and [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) (the source, in Portuguese) |
+| Specification (`RN-xxx` rules) | [`docs/business-rules.md`](docs/business-rules.md) (the source) and [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) (Portuguese translation) |
 | Rule names in the code | [`docs/glossary.md`](docs/glossary.md) |
 | Development plan (in Portuguese) | [`docs/plano/`](docs/plano/) |
 | Architecture decisions | [`docs/adr/`](docs/adr/) |
@@ -29,9 +29,9 @@ tests, lint, types and the Clean Architecture contracts; questions about the rul
 `duvida-rn` issues for the author to decide. Details in
 [`docs/adr/0002-agent-driven-development.md`](docs/adr/0002-agent-driven-development.md).
 
-The code is written in English; the rules are written in Portuguese, with an English
-translation, and the [glossary](docs/glossary.md) links the names of one to the other. README,
-ADRs, glossary and rules exist in both languages.
+The code is written in English. The rules have their source in English, with the code's names,
+and a Portuguese translation, whose names the [glossary](docs/glossary.md) links to the code's.
+README, ADRs, glossary and rules exist in both languages.
 
 ## Run locally
 

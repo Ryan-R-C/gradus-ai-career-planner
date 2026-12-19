@@ -1,6 +1,6 @@
-"""docs/business-rules.md against docs/regras-de-negocio.md, which is the source.
+"""docs/regras-de-negocio.md against docs/business-rules.md, which is the source.
 
-The English translation must keep, rule by rule, what can be checked without reading the prose:
+The two versions must keep, rule by rule, what can be checked without reading the prose:
 the normative words (DEVE/MUST, NÃO DEVE/MUST NOT, PODE/MAY, NUNCA/NEVER), the parameters in the
 order they are cited, the enum values, the numbers and operators, the rule references, the
 `[Q x.y]` references, and the number of list items and table rows. Sections 1, 2, 4, 13 and 14
@@ -15,14 +15,14 @@ import pytest
 
 from tests.specification import (
     BUSINESS_RULES,
-    SPECIFICATION,
+    PORTUGUESE_RULES,
     glossary_pairs,
     section_4_model,
     section_13_table,
 )
 
 _TEXT = {
-    "pt": SPECIFICATION.read_text(encoding="utf-8"),
+    "pt": PORTUGUESE_RULES.read_text(encoding="utf-8"),
     "en": BUSINESS_RULES.read_text(encoding="utf-8"),
 }
 _RULE = re.compile(r"^\*\*(RN-\d{3})\b[^\n]*", re.MULTILINE)

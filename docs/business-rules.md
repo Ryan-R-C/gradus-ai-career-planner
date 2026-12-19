@@ -4,7 +4,7 @@
 
 Version 1.0 · 2026-11-30 · Origin: [product questions document](https://claude.ai/artifact/P3VykNyLfNvZ9VhiCX4apQ) (10 blocking decisions and the "Questões detalhadas" tab, closed on 2026-11-30).
 
-> This is the English translation of [`docs/regras-de-negocio.md`](regras-de-negocio.md), which is the source: if the two versions disagree, the Portuguese one prevails, and a rule changes there first. Identifiers (entities, fields, enum values and parameters) use the names in the code; [`docs/glossary.md`](glossary.md) maps each one to the name used in the Portuguese version. Rule IDs (`RN-xxx`), `[Q x.y]` references, data IDs (`TEC_DEV`, `GEN_1`), the anonymizer's markers (`[NOME]`, `[LINK_n]`) and the `[preencher]` and `{provedor}` placeholders stay as in the source. Interface texts quoted in the rules (labels, notes and messages) are given in English as a non-normative translation: the source defines them only in Portuguese, except RN-807, which defines both versions word for word.
+> This file is the source of the rules. [`docs/regras-de-negocio.md`](regras-de-negocio.md) is its Portuguese translation: whoever changes one version changes the other in the same PR, and if the two ever disagree, this file prevails. Until 2026-12-19 the Portuguese version was the source; when the roles were swapped, this file was checked against it rule by rule. Identifiers (entities, fields, enum values and parameters) use the names in the code; [`docs/glossary.md`](glossary.md) maps each one to the name used in the Portuguese version. Rule IDs (`RN-xxx`), `[Q x.y]` references, data IDs (`TEC_DEV`, `GEN_1`), the anonymizer's markers (`[NOME]`, `[LINK_n]`) and the `[preencher]` and `{provedor}` placeholders are the same in both versions. Interface texts quoted in the rules (labels, notes and messages) are given here in English and in the Portuguese version in Portuguese: each version is the reference for the interface text in its language (RN-812), and RN-807 gives both texts word for word in both files.
 
 This file is the specification of the system's behavior. Each rule has a stable ID (`RN-xxx`), and the code and the tests that implement it cite that ID. Changing a rule is a product decision: this file is updated first, then the code.
 
@@ -603,3 +603,4 @@ WhatsApp; languages other than Portuguese and English; OCR of scanned resumes; r
 ## History
 
 - 1.0 — 2026-11-30 — Initial version, from the 10 decisions and the "Questões detalhadas" tab of the product document.
+- 1.0 — 2026-12-19 — This English version becomes the source, and the Portuguese version its translation. No rule changed.

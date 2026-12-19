@@ -14,7 +14,7 @@ e cada lacuna vira uma ação: ajuste no currículo, prova a construir ou trilha
 
 | | |
 | --- | --- |
-| Especificação (regras `RN-xxx`) | [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) (fonte, em português) e [`docs/business-rules.md`](docs/business-rules.md) (tradução em inglês) |
+| Especificação (regras `RN-xxx`) | [`docs/business-rules.md`](docs/business-rules.md) (fonte, em inglês) e [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) (tradução em português) |
 | Nomes das regras no código | [`docs/glossary.pt-BR.md`](docs/glossary.pt-BR.md) |
 | Plano de desenvolvimento | [`docs/plano/`](docs/plano/) |
 | Decisões de arquitetura | [`docs/adr/`](docs/adr/) |
@@ -28,9 +28,9 @@ testes, lint, tipos e os contratos da Clean Architecture; dúvidas sobre as regr
 `duvida-rn` para o autor decidir. Detalhes em
 [`docs/adr/0002-agent-driven-development.pt-BR.md`](docs/adr/0002-agent-driven-development.pt-BR.md).
 
-O código é escrito em inglês; as regras, em português, com tradução em inglês, e o
-[glossário](docs/glossary.pt-BR.md) liga os nomes de um ao outro. README, ADRs, glossário e
-regras existem nas duas línguas.
+O código é escrito em inglês. As regras têm a fonte em inglês, com os nomes do código, e uma
+tradução em português, cujos nomes o [glossário](docs/glossary.pt-BR.md) liga aos do código.
+README, ADRs, glossário e regras existem nas duas línguas.
 
 ## Rodar localmente
 

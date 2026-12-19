@@ -1,4 +1,4 @@
-"""Configurable parameters (docs/regras-de-negocio.md, section 13).
+"""Configurable parameters (docs/business-rules.md, section 13).
 
 Each parameter enters here when the rule that uses it is implemented, with section 13's initial
 value, overridable by an environment variable. Never hard-code these values in rule code.
