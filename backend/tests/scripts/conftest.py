@@ -1,7 +1,7 @@
-"""Protects dados/referencias/ from the script tests (RN-405).
+"""Protects data/references/ from the script tests (RN-405).
 
 Every call that uses the default output writes to a temporary directory, never to the
-repository. The check that dados/referencias/ ends the session untouched lives in
+repository. The check that data/references/ ends the session untouched lives in
 tests/conftest.py and covers the whole suite.
 """
 

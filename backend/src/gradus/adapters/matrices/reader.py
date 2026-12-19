@@ -1,6 +1,6 @@
 """Reads one matrix file: YAML, schema, domain entity and content rules (RN-404, task 02.2).
 
-A curated matrix lives in `dados/matrizes/<ID>/<version>.yaml`, one file per version, never
+A curated matrix lives in `data/matrices/<ID>/<version>.yaml`, one file per version, never
 deleted (Q-02-3 (A), issue #3). `read_matrix_file` never raises because of the file's content:
 every problem becomes a `MatrixFileError` with the file, the field path, a code and, for YAML
 errors, the line. It returns the matrix only when there is no error at all.

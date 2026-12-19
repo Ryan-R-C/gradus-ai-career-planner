@@ -1,4 +1,4 @@
-"""Generates the local copies of CBO and ESCO in dados/referencias/ (RN-405; task 02.4).
+"""Generates the local copies of CBO and ESCO in data/references/ (RN-405; task 02.4).
 
 Sources and formats are in ADR 0003 (docs/adr/0003-esco-and-cbo-sources.md):
 
@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_OUTPUT = ROOT / "dados" / "referencias"
+DEFAULT_OUTPUT = ROOT / "data" / "references"
 
 MAX_BYTES_PER_FILE = 10 * 1024 * 1024
 """ADR 0003 proposal (decision 5): no subset file exceeds 10 MB."""
@@ -473,7 +473,7 @@ def generate_references(
 
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Generates the local copies of CBO and ESCO in dados/referencias/ (RN-405).",
+        description="Generates the local copies of CBO and ESCO in data/references/ (RN-405).",
     )
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="output directory")
     parser.add_argument(

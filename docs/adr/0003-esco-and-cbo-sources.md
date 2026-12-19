@@ -11,7 +11,7 @@
 
 RN-404 checks that the ESCO and CBO codes of every matrix exist in local copies. RN-405 requires
 these copies to be downloaded by a script, with the collection date, and versioned in
-`dados/referencias/` without manual edits. RN-402 runs a lexical search on them, and RN-406
+`data/references/` without manual edits. RN-402 runs a lexical search on them, and RN-406
 generates the draft matrix from the occupation's description and skills. Golden rule 4 forbids
 writing codes, URLs and requirements from memory.
 
@@ -89,7 +89,7 @@ needs network access, or another place to run the script (see "Consequences").
    `cbo2002-ocupacao.csv`, `cbo2002-sinonimo.csv` and `cbo2002-familia.csv`. The CBO's
    occupational profile (activities and personal competencies) is left out, because no RN uses
    it.
-5. **Size limit.** Proposal: up to 10 MB per file in `dados/referencias/`, already subset. The
+5. **Size limit.** Proposal: up to 10 MB per file in `data/references/`, already subset. The
    script fails, without writing anything, if any file goes over that.
 6. **Modified version and attribution.** Each source's `metadata.json` records that the copy is a
    subset, of which version and of which files ("modified or adapted version … clearly

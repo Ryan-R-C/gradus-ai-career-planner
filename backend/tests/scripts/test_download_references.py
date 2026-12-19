@@ -4,7 +4,7 @@ Formats follow ADR 0003 (task 02.3's PR). CBO: CSV with `;` and the header `CODI
 UTF-8 or Windows-1252. ESCO: the literal columns have not been confirmed, so the reader takes a
 mapping; the fixtures' one is fictitious. Every fixture identifier is visibly fictitious (codes
 9999xx, .invalid domain). Nothing here uses the network, and the conftest makes sure nothing
-writes to dados/referencias/.
+writes to data/references/.
 """
 
 import csv
@@ -441,16 +441,16 @@ def test_rn405_can_generate_only_the_cbo(tmp_path: Path) -> None:
 # ------------------------------------------------------------------------------------- CLI
 
 
-def test_rn405_tests_do_not_write_to_dados_referencias(temporary_default_output: Path) -> None:
+def test_rn405_tests_do_not_write_to_data_references(temporary_default_output: Path) -> None:
     """Without --output, the script writes to the default output, which the conftest swaps."""
     assert main(["--collected-on", DATE, "--cbo-source", str(CBO)]) == 0
     assert (temporary_default_output / "cbo" / "occupations.csv").is_file()
 
 
-def test_rn405_default_output_is_dados_referencias() -> None:
+def test_rn405_default_output_is_data_references() -> None:
     repository_root = Path(__file__).resolve().parents[3]
     assert repository_root == script.ROOT
-    assert (repository_root / "dados" / "referencias").is_dir()
+    assert (repository_root / "data" / "references").is_dir()
 
 
 def test_rn405_cli_with_an_error_exits_with_code_1_and_a_message(

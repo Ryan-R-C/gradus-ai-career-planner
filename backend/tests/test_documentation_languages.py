@@ -1,7 +1,7 @@
-"""The documents that exist in pt-BR and en-US (CLAUDE.md, "Convenções").
+"""The documents that exist in pt-BR and en-US (CLAUDE.md, "Conventions").
 
-README, ADRs and glossary: `name.md` in English and `name.pt-BR.md` in Portuguese. The rules are
-the exception: `docs/regras-de-negocio.md` is the source and `docs/business-rules.md` its
+README, ADRs and glossary: `name.md` in English and `name.pt-BR.md` in Portuguese. The rules keep
+their own names: `docs/business-rules.md` is the source and `docs/regras-de-negocio.md` its
 translation. Each version links to the other at the top, so a reader lands on the right one.
 """
 
@@ -43,5 +43,4 @@ def test_both_versions_exist_and_link_to_each_other_at_the_top(
     english_top = "\n".join(english.read_text(encoding="utf-8").splitlines()[:5])
     portuguese_top = "\n".join(portuguese.read_text(encoding="utf-8").splitlines()[:5])
     assert f"[Português]({portuguese.name})" in english_top
-    if portuguese.name != "regras-de-negocio.md":  # the source is edited only by the author
-        assert f"[English]({english.name})" in portuguese_top
+    assert f"[English]({english.name})" in portuguese_top

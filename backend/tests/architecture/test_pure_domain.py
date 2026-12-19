@@ -1,7 +1,7 @@
 """Architecture rules that import-linter does not cover by itself.
 
-CLAUDE.md, "Arquitetura": the domain only imports the standard library.
-CLAUDE.md, "Convenções": a pure domain, without I/O, system clock or randomness.
+CLAUDE.md, "Architecture": the domain only imports the standard library.
+CLAUDE.md, "Conventions": a pure domain, without I/O, system clock or randomness.
 """
 
 import ast

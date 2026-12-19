@@ -1,23 +1,24 @@
-## O que muda
+## What changes
 
-<!-- Uma ou duas frases. -->
+<!-- One or two sentences. -->
 
-## Plano e regras
+## Plan and rules
 
-- Tarefa do plano: <!-- ex.: 01.3 (docs/plano/etapa-01-...md) -->
-- Regras implementadas: <!-- ex.: RN-304, RN-303 -->
-- Issues: <!-- Closes #N / Relacionada a #N -->
+- Plan task: <!-- e.g.: 01.3 (docs/plano/etapa-01-...md) -->
+- Rules implemented: <!-- e.g.: RN-304, RN-303 -->
+- Issues: <!-- Closes #N / Related to #N -->
 
-## Checagens
+## Checks
 
-- [ ] Testes escritos antes, com o ID da regra no nome (`test_rnXXX_...`)
-- [ ] `/verificar` passou (pytest, ruff, mypy, lint-imports, rastreabilidade)
-- [ ] Revisão do subagente `revisor-rn` sem achados pendentes
-- [ ] Revisão do `guardiao-privacidade` (se toca texto da pessoa, LLM, persistência, logs ou API)
-- [ ] Avaliação sem métrica de meta 0 acima de 0 (se toca anonimização, evidência, lacunas, classificação, plano, prompts ou matrizes)
-- [ ] Nenhum fato inventado (URL, certificação, CBO/ESCO, requisito formal, salário)
-- [ ] Tarefa marcada `- [x]` no arquivo da etapa neste PR (só a deste PR) e `docs/ESTADO.md` atualizado, se a etapa terminou
+- [ ] Tests written first, with the rule ID in the name (`test_rnXXX_...`)
+- [ ] `/verify` passed (pytest, ruff, mypy, lint-imports, traceability)
+- [ ] Review by the `rule-reviewer` subagent with no pending findings
+- [ ] Review by `privacy-guardian` (if it touches text from the person, an LLM, persistence, logs or the API)
+- [ ] Evaluation with no zero-target metric above 0 (if it touches anonymization, evidence, gaps, classification, the plan, prompts or matrices)
+- [ ] No invented fact (URL, certification, CBO/ESCO, formal requirement, salary)
+- [ ] Task ticked `- [x]` in its stage file in this PR (only this PR's task), and `docs/STATUS.md` updated if the stage is done
+- [ ] If a rule changed: `docs/business-rules.md` and `docs/regras-de-negocio.md` changed together
 
-## O que ficou de fora
+## Left out
 
-<!-- Dúvidas abertas como duvida-rn, limitações conhecidas. -->
+<!-- Open questions filed as duvida-rn issues, known limitations. -->

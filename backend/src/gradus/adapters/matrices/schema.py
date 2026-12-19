@@ -5,7 +5,7 @@ error paths match the file. Every model forbids unknown keys, and the field type
 `version: 1.0` (a number) is refused, so that "1.10" never becomes 1.1; lists and mappings must
 be YAML sequences and mappings (a `!!set` is refused, its order would change between runs); enum
 values must be text. The version is `MAJOR.MINOR`, because it is also the file name (Q-02-3
-(A): `dados/matrizes/<ID>/<version>.yaml`). What the domain entity refuses when built is caught
+(A): `data/matrices/<ID>/<version>.yaml`). What the domain entity refuses when built is caught
 here first, as a schema error with a code and a path:
 
 - field by field: blank text, URL that is not http(s), indicator level outside 1 to 4, expected

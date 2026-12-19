@@ -1,4 +1,4 @@
-"""Domain scales, enums and entities (docs/regras-de-negocio.md, sections 2 and 4).
+"""Domain scales, enums and entities (docs/business-rules.md, sections 2 and 4).
 
 Enum names and values are the English names of the specification's terms; docs/glossary.md
 maps each one to the name used in the rules. Each member's value is its own name, so what goes
