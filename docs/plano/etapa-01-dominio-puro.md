@@ -46,8 +46,8 @@ seguintes chamam estas funções.
 | RN-514 | Voltar a OBJETIVO zera `perguntas_feitas` | parcial (recalcular lacunas mantendo tipo e evidências: etapa da entrevista, 6) |
 | RN-603 | Horizonte em semanas | sim |
 | RN-705, RN-708 | Estados da sessão de check-in (começa em CHECKIN; mudança de objetivo volta a OBJETIVO) | parcial, depois de Q-01-11 (perguntas, teto e caso de uso na etapa 12) |
-| RN-610 | Passos 1, 2 e 5 (pesos e horas proporcionais, com propriedade) | passos 3 e 4 depois de Q-01-8 e Q-01-9; frase "dedique X h" na etapa 7 |
-| RN-611 | A alocação devolve os itens que saem para a visão geral | parcial (bloco do plano na etapa 7) |
+| RN-610 | Passos 1, 2, 3 e 5 (pesos, horas proporcionais e saída da última lacuna abaixo do mínimo, com propriedades) | passo 4 na 01.21 (Q-01-9); frase "dedique X h" na etapa 7 |
+| RN-611 | A alocação devolve as competências que saem para a visão geral, na ordem da RN-505 | parcial (bloco do plano na etapa 7) |
 
 ## Depende de
 
@@ -357,18 +357,24 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     exata.
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa.
 
-- [ ] **01.20 Alocação: saída de itens abaixo do mínimo** · RN-610 (passos 3 e 5), RN-611 · Tamanho P · Depende de: 01.19 · (Q-01-8 respondida no #2: opção (B))
-  - Teste primeiro: `test_rn610_3_item_abaixo_do_minimo_faz_sair_o_ultimo_pela_rn505`;
-    `test_rn610_3_item_com_exatamente_o_minimo_fica`; `test_rn610_3_redistribui_depois_de_cada_saida`;
-    `test_rn610_3_propriedade_todo_item_que_fica_tem_ao_menos_o_minimo`;
-    `test_rn610_5_propriedade_soma_nunca_passa_do_total_depois_das_saidas`;
-    `test_rn611_itens_que_saem_sao_devolvidos_para_a_visao_geral`.
-  - Implementação: em `allocation.py`, `alocar_horas(itens, *, horas_semana, horizonte_semanas,
-    peso_importancia, min_horas_item) -> ResultadoAlocacao(horas_por_item, saem_para_visao_geral)`.
+- [x] **01.20 Alocação: saída de itens abaixo do mínimo** · RN-610 (passos 3 e 5), RN-611 · Tamanho P · Depende de: 01.19 · (Q-01-8 respondida no #2: opção (B))
+  - Teste primeiro: `test_rn610_3_item_below_the_minimum_removes_the_last_gap_by_rn505`;
+    `test_rn610_3_item_with_exactly_the_minimum_stays`; `test_rn610_3_redistributes_after_each_removal`;
+    `test_rn610_3_resume_adjustment_only_gap_is_never_picked`;
+    `test_rn610_3_result_does_not_depend_on_item_order` (e a propriedade
+    `test_rn610_3_property_result_does_not_depend_on_item_order`);
+    `test_rn610_3_property_every_remaining_item_has_at_least_the_minimum`;
+    `test_rn610_5_property_sum_never_exceeds_the_total_after_removals`;
+    `test_rn611_removed_gaps_go_to_the_overview_in_rn505_order`;
+    `test_rn611_property_every_proof_or_study_item_is_allocated_or_in_the_overview`.
+  - Implementação: em `allocation.py`, `allocate_hours(items, *, weekly_hours, horizon_weeks,
+    importance_weight, min_item_hours) -> AllocationResult(hours_by_item, overview)`.
     Só os itens de `RECEIVES_HOURS` (PROVA e ESTUDO) entram no passo 3: uma lacuna só com
     AJUSTE_CURRICULO (INFORMACAO, distância 0) pode ser a última pela RN-505, e tirá-la não muda
     o cálculo, então o laço não andaria. Se a lacuna que sai pela Q-01-8 (B) leva junto os seus
     ajustes (pela RN-604 eles ficam na semana 1), abrir `duvida-rn` ao começar a tarefa.
+    Questão ainda em aberto (sem `duvida-rn` aberta): `allocate_hours` não decide, deixa os
+    AJUSTE_CURRICULO fora da escolha e do resultado e registra a questão na docstring.
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa.
 
 - [ ] **01.21 Alocação: agendamento semanal** · RN-610 (passos 4 e 5), RN-603 · Tamanho M · Depende de: 01.11, 01.20 · (Q-01-9 respondida no #2: opção (B))
