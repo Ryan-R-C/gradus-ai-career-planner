@@ -1,9 +1,10 @@
-"""Hour allocation (RN-610 (partial)), in exact arithmetic (`Fraction`).
+"""Hour allocation (RN-610 (partial), RN-611), in exact arithmetic (`Fraction`).
 
-Task 01.19 brings steps 1, 2 and 5: weights and proportional hours. Steps 3 (items below the
-minimum) and 4 (weekly schedule) come in tasks 01.20 and 01.21. The parameters
-(`IMPORTANCE_WEIGHT`) and the goal's values (`weekly_hours`, `horizon_weeks`) reach the domain as
-arguments. Standard library only.
+Task 01.19 brings steps 1, 2 and 5: weights and proportional hours (`distribute_hours`). Task
+01.20 brings step 3, the exit of the last gap while some item is below the minimum, and the
+overview of RN-611 (`allocate_hours`). Step 4 (weekly schedule) comes in task 01.21. The
+parameters (`IMPORTANCE_WEIGHT`, `MIN_ITEM_HOURS`) and the goal's values (`weekly_hours`,
+`horizon_weeks`) reach the domain as arguments. Standard library only.
 """
 
 from collections.abc import Iterable, Mapping, Set
@@ -118,8 +119,8 @@ def distribute_hours(
     horizon_weeks: int,
     importance_weight: Mapping[Importance, int],
 ) -> Mapping[str, Fraction]:
-    """RN-610 (partial: steps 1, 2 and 5; steps 3 and 4 in tasks 01.20 and 01.21): hours per
-    item, proportional to its weight.
+    """RN-610 (partial: steps 1, 2 and 5; step 3 in `allocate_hours`, step 4 in task 01.21):
+    hours per item, proportional to its weight.
 
     Step 1: only PROOF and STUDY items receive hours; a gap weighs `IMPORTANCE_WEIGHT` ×
     distance, split equally among its PROOF and STUDY items. A RESUME_ADJUSTMENT neither
@@ -149,3 +150,74 @@ def distribute_hours(
     total_hours = weekly_hours * horizon_weeks
     hours = {item.id: total_hours * item_weight[item.id] / total_weight for item in receiving}
     return MappingProxyType(hours)
+
+
+@dataclass(frozen=True, kw_only=True)
+class AllocationResult:
+    """RN-610 and RN-611: the hours of the items that stay in the horizon and the overview.
+
+    `hours_by_item` holds only PROOF and STUDY items, keyed by item ID, in RN-505 order
+    (`gap_order`, then `position_in_group`). `overview` holds the IDs of the competencies whose
+    gaps left the horizon, in RN-505 order (Q-01-10 (A)), without hours.
+    """
+
+    hours_by_item: Mapping[str, Fraction]
+    overview: tuple[str, ...]
+
+
+def allocate_hours(
+    items: Iterable[AllocatableItem],
+    *,
+    weekly_hours: int,
+    horizon_weeks: int,
+    importance_weight: Mapping[Importance, int],
+    min_item_hours: int,
+) -> AllocationResult:
+    """RN-610 (partial: steps 1, 2, 3 and 5; step 4 in task 01.21) and RN-611: hours per item
+    after the exit of the gaps that do not fit, and the overview.
+
+    Step 3: while some item has fewer than `MIN_ITEM_HOURS` hours, the last gap by RN-505 (the
+    highest `gap_order`) leaves whole, with all its items (Q-01-8 (B)), and the hours are
+    distributed again (steps 1 and 2, `distribute_hours`) among the items that stay. The gap that
+    leaves is the last one among all the gaps that still have PROOF or STUDY items, whether or not
+    its own items are below the minimum; an item with exactly the minimum stays. The loop ends
+    when every item that stays has the minimum or no item is left. Step 5 holds after every exit.
+
+    Only PROOF and STUDY items (`RECEIVES_HOURS`) take part in step 3: a gap with only
+    RESUME_ADJUSTMENT items (INFORMATION, distance 0) can be the last by RN-505, but removing it
+    would not change the distribution, so it is never picked and never goes to the overview.
+
+    Open rule question (not decided here): when a gap leaves by step 3, do its RESUME_ADJUSTMENT
+    items leave with it to the overview, or do they stay in the plan (in week 1, by RN-604)? This
+    function does not decide it: RESUME_ADJUSTMENT items are validated with the others, but they
+    are outside the choice and outside the result, and whoever assembles the plan decides what
+    happens to them.
+
+    RN-611: `overview` lists the competencies of the gaps that left, by priority (the full order
+    of RN-505, Q-01-10 (A)), without hours. The choice compares `gap_order` values only, so the
+    result does not depend on the order of `items` (RN-502).
+    """
+    all_items = _items_tuple(items)
+    _require_int("weekly_hours", weekly_hours, 1)
+    _require_int("horizon_weeks", horizon_weeks, 1)
+    _require_weights(importance_weight)
+    _require_int("min_item_hours", min_item_hours, 1)
+
+    staying = sorted(
+        (item for item in all_items if item.kind in RECEIVES_HOURS),
+        key=lambda item: (item.gap_order, item.position_in_group),
+    )
+    leaving: list[str] = []
+    while True:
+        hours = distribute_hours(
+            staying,
+            weekly_hours=weekly_hours,
+            horizon_weeks=horizon_weeks,
+            importance_weight=importance_weight,
+        )
+        if all(value >= min_item_hours for value in hours.values()):
+            break
+        last = staying[-1]  # sorted by RN-505: the last item belongs to the last gap
+        leaving.append(last.competency_id)
+        staying = [item for item in staying if item.gap_order != last.gap_order]
+    return AllocationResult(hours_by_item=hours, overview=tuple(reversed(leaving)))
