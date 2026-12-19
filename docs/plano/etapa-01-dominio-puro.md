@@ -275,7 +275,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     InterviewEndReason | None` (NO_GAPS, QUESTION_LIMIT, PERSON_REQUEST). A condição (a) entra em 01.18.
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -k "rn507 or rn508" -q` passa.
 
-- [ ] **01.15 Classificação da resposta** · RN-510 (passos 1 a 6), RN-509, RN-511, RN-512, RN-304, RN-305 · Tamanho M · Depende de: 01.9, 01.13
+- [x] **01.15 Classificação da resposta** · RN-510 (passos 1 a 6), RN-509, RN-511, RN-512, RN-304, RN-305 · Tamanho M · Depende de: 01.9, 01.13
   - Teste primeiro: `test_rn510_1_pulou_vira_pendente`; `test_rn510_1_pulou_vale_mesmo_com_exemplo_valido`;
     `test_rn510_2_exemplo_valido_no_nivel_esperado_vira_informacao`;
     `test_rn510_3_exemplo_abaixo_do_esperado_vira_competencia`;
@@ -292,8 +292,11 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn510_3_exemplo_com_nivel_aceito_0_vira_competencia_sem_evidencia_aceita` (provisório, Q-01-6);
     `test_rn502_propriedade_classificacao_deterministica`.
   - Implementação: em `interview.py`, `classificar_resposta(*, lacuna, matriz, resposta,
-    evidencia, fontes, pulou, min_palavras_evidencia_nivel, max_aprofundamentos) ->
-    Classificacao(tipo, aprofundar, nivel_aceito, evidencia_aceita)`. `resposta=None` representa
+    evidencia, fontes, id_evidencia, pulou, min_palavras_evidencia_nivel, max_aprofundamentos) ->
+    Classificacao(tipo, aprofundar, nivel_aceito, evidencia_aceita, indicador_id)`.
+    `id_evidencia` vem de quem chama (por exemplo, o id da mensagem), para a evidência de conversa
+    não repetir id depois da RN-514. `evidencia` é validada e não é lida (Q-01-1 (A)); a etapa 6
+    decide se ela fica na assinatura ou sai. `resposta=None` representa
     o schema inválido depois da nova tentativa (RN-509). "Exemplo válido" (RN-510) é o trecho
     localizado por `answer_excerpt_in_message` **e** a RN-305 (`example_supports_level`);
     trecho localizado com exemplo de CURSO ou OUTRO não é exemplo válido. `competencia_id` da resposta diferente
@@ -302,18 +305,20 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -k "rn509 or rn510 or rn511 or rn512" -q`
     passa e a rastreabilidade mostra RN-510 com teste e implementação.
 
-- [ ] **01.16 Atualização da lacuna pelos passos 1, 3, 4, 5 e 6** · RN-510, RN-511, RN-505, RN-301 · Tamanho P · Depende de: 01.15
+- [x] **01.16 Atualização da lacuna pelos passos 1, 3, 4, 5 e 6** · RN-510, RN-511, RN-505, RN-301 · Tamanho P · Depende de: 01.15
   - Teste primeiro: `test_rn510_3_nivel_atual_vira_o_maior_entre_atual_e_aceito`;
     `test_rn510_3_distancia_e_recalculada`; `test_rn510_3_aceito_menor_que_atual_nao_baixa_o_nivel`;
     `test_rn301_nivel_que_sobe_leva_a_evidencia_aceita`;
     `test_rn511_aprofundar_soma_1_e_mantem_nao_classificada`;
-    `test_rn510_passos_1_4_5_e_6_so_mudam_o_tipo`;
+    `test_rn510_passos_1_4_e_5_so_mudam_o_tipo`;
     `test_rn505_ordem_e_recalculada_depois_da_mudanca_de_distancia`;
     `test_rn510_2_classificacao_informacao_e_recusada_ate_q_01_5`.
   - Implementação: em `interview.py`, `aplicar_classificacao(mapa, avaliacoes, competencia_id,
-    classificacao) -> tuple[GapMap, avaliacoes]`, que atualiza a avaliação (nível e
+    classificacao, matriz) -> tuple[GapMap, avaliacoes]`, que atualiza a avaliação (nível e
     evidências) e a lacuna (nível, distância, tipo, aprofundamentos) e reordena. Classificação
     INFORMACAO é recusada com ValueError até 01.17.
+  - Ponto em aberto: o `source_id` da evidência de conversa ainda é a chave fixa
+    `message_current`; a etapa 6 define o id da mensagem.
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -q` passa.
 
 - [ ] **01.17 Atualização da lacuna pelo passo 2 (INFORMACAO)** · RN-510 (passo 2), RN-503, RN-506 · Tamanho P · Depende de: 01.16 · (Q-01-5 respondida no #2: opção (A))

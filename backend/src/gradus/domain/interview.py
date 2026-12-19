@@ -2,25 +2,29 @@
 (RN-507, RN-508, RN-510, RN-511).
 
 Task 01.14 brings the next gap and the end by the question limit, the person's request and the
-lack of gaps. Task 01.15 classifies the answer (RN-510, RN-509, RN-511). Task 01.16 applies the
-classification to the gap map (RN-510 steps 1, 3, 4, 5 and 6). Task 01.18 brings condition (a)
-of RN-508, with the answer to Q-01-7 (issue #2): the interview ends when no gap is UNCLASSIFIED,
-of any priority. The limit (`MAX_QUESTIONS`) is a section 13 parameter and reaches the domain as
-an argument. Standard library only.
+lack of gaps. Task 01.15 classifies the answer against the target matrix (RN-510 steps 1 to 6,
+RN-509, RN-511, RN-512). Task 01.16 applies the classification to the gap map and the
+assessments (RN-510 steps 1, 3, 4, 5 and 6); step 2 comes in task 01.17. Task 01.18 brings
+condition (a) of RN-508, with the answer to Q-01-7 (issue #2): the interview ends when no gap is
+UNCLASSIFIED, of any priority. The limit (`MAX_QUESTIONS`) is a section 13 parameter and reaches
+the domain as an argument. Standard library only.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from gradus.domain.evidence import (
     AcceptedLevel,
     TextSource,
-    accept_generic_level,
+    accept_level_in_matrix,
     answer_excerpt_in_message,
     example_supports_level,
+    literal_excerpt,
 )
 from gradus.domain.gaps import GapMap, sort_gaps
 from gradus.domain.models import (
+    MAX_LEVEL,
+    MIN_LEVEL,
     CompetencyAssessment,
     Evidence,
     EvidenceOrigin,
@@ -57,20 +61,86 @@ class ClassificationType(StrEnum):
     UNCLASSIFIED = "UNCLASSIFIED"
 
 
+CURRENT_MESSAGE_SOURCE_ID = "message_current"
+"""Key of `classify_answer`'s `sources` that holds the anonymized message being classified: the
+source of the conversation evidence that the answer creates (RN-509, RN-302)."""
+
+_KINDS_WITH_LEVEL = frozenset({ClassificationType.INFORMATION, ClassificationType.COMPETENCY})
+
+
 @dataclass(frozen=True, kw_only=True)
 class Classification:
     """RN-510: the classification result.
 
-    - `kind`: the classification type (INFORMATION, EVIDENCE, COMPETENCY, PENDING, UNCLASSIFIED).
-    - `follow_up`: whether to ask a follow-up question (RN-511).
-    - `accepted_level`: the accepted level from evidence (RN-304), or None if not applicable.
-    - `accepted_evidence`: the valid evidence that was accepted, empty if none.
+    - `kind`: INFORMATION (step 2), COMPETENCY (steps 3 and 5), EVIDENCE (step 4), PENDING
+      (steps 1 and 6) or UNCLASSIFIED (step 6, waiting for the follow-up).
+    - `follow_up`: whether to ask the follow-up question; true only with UNCLASSIFIED (step 6,
+      RN-511).
+    - `accepted_level`: the level accepted against the matrix (RN-304) in steps 2 and 3, 0
+      included; None in the other steps. INFORMATION always has one.
+    - `accepted_evidence`: the conversation evidence accepted in steps 2 and 3 (RN-512). Empty
+      with accepted level 0: by Q-01-6, option (A), "accepted" means level 1 or above.
+    - `indicator_id`: the matrix indicator that justifies `accepted_level` when it is 1 or above;
+      None otherwise.
+
+    The level goes from `MIN_LEVEL` to `MAX_LEVEL`. A level of 1 or above needs the indicator
+    (RN-304) and exactly one `AcceptedLevel` at that same level, with valid evidence (RN-301).
     """
 
     kind: ClassificationType
     follow_up: bool
     accepted_level: int | None
     accepted_evidence: tuple[AcceptedLevel, ...]
+    indicator_id: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "kind", ClassificationType(self.kind))
+        if not isinstance(self.follow_up, bool):
+            raise ValueError(f"follow_up must be true or false: {self.follow_up!r}")
+        if self.follow_up is not (self.kind is ClassificationType.UNCLASSIFIED):
+            raise ValueError("RN-511: follow_up is true exactly when the kind is UNCLASSIFIED")
+        level = self.accepted_level
+        if level is not None and (
+            isinstance(level, bool)
+            or not isinstance(level, int)
+            or not MIN_LEVEL <= level <= MAX_LEVEL
+        ):
+            raise ValueError(
+                f"accepted_level must be an integer from {MIN_LEVEL} to {MAX_LEVEL} or None: "
+                f"{level!r}"
+            )
+        if level is not None and self.kind not in _KINDS_WITH_LEVEL:
+            raise ValueError(f"RN-510: {self.kind} has no accepted level")
+        if level is None and self.kind is ClassificationType.INFORMATION:
+            raise ValueError("RN-510, step 2: INFORMATION needs the accepted level")
+        if not isinstance(self.accepted_evidence, tuple) or not all(
+            isinstance(item, AcceptedLevel) for item in self.accepted_evidence
+        ):
+            raise ValueError("accepted_evidence must be a tuple of AcceptedLevel")
+        if self.indicator_id is not None and (
+            not isinstance(self.indicator_id, str) or not self.indicator_id.strip()
+        ):
+            raise ValueError(
+                f"indicator_id must be a non-empty text or None: {self.indicator_id!r}"
+            )
+        if level is not None and level >= 1:
+            if not self.accepted_evidence:
+                raise ValueError(f"RN-301: accepted level {level} without accepted evidence")
+            if len(self.accepted_evidence) != 1:
+                raise ValueError(
+                    f"RN-301: accepted level {level} needs exactly one AcceptedLevel, "
+                    f"not {len(self.accepted_evidence)}"
+                )
+            accepted = self.accepted_evidence[0]
+            if accepted.level != level or not accepted.valid_evidence:
+                raise ValueError(
+                    f"RN-301: accepted level {level} needs accepted evidence at that level "
+                    f"(got level {accepted.level} with {len(accepted.valid_evidence)} valid)"
+                )
+            if self.indicator_id is None:
+                raise ValueError(f"RN-304: accepted level {level} without an indicator")
+        elif self.accepted_evidence or self.indicator_id is not None:
+            raise ValueError("Q-01-6 (A): evidence and indicator come only with level 1 or above")
 
 
 def _require_gap_map(gap_map: object) -> GapMap:
@@ -124,6 +194,58 @@ def interview_end_reason(
     return None
 
 
+def _require_count(name: str, value: object, minimum: int) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise ValueError(f"{name} must be an integer of at least {minimum}: {value!r}")
+
+
+def _conversation_level(
+    *,
+    gap: Gap,
+    matrix: Matrix,
+    answer: StructuredAnswer,
+    message: str | None,
+    evidence_id: str,
+    min_evidence_words_for_level: int,
+) -> AcceptedLevel | None:
+    """RN-509 and RN-305: the level accepted for the answer's example, or None without a valid
+    example.
+
+    The example is valid when the excerpt is found in the message (`answer_excerpt_in_message`,
+    which also refuses `has_example` false and a missing example) and the example supports a
+    level (RN-305: COURSE and OTHER do not). The level is accepted against the target matrix
+    (RN-304, `accept_level_in_matrix`): `GEN_n`, an indicator of another competency or no
+    indicator gives level 0. The stored excerpt is the literal piece of the anonymized message,
+    not the LLM's text (RN-302, `literal_excerpt`).
+    """
+    if message is None or not example_supports_level(answer.example):
+        return None
+    position = answer_excerpt_in_message(answer, message)
+    if position is None:
+        return None
+    start, end = position
+    evidence = Evidence(
+        id=evidence_id,
+        origin=EvidenceOrigin.CONVERSATION,
+        excerpt=literal_excerpt(message, start, end),
+        source_id=CURRENT_MESSAGE_SOURCE_ID,
+        start=start,
+        end=end,
+        example=answer.example,
+    )
+    return accept_level_in_matrix(
+        matrix,
+        gap.competency_id,
+        proposed_level=answer.proposed_level,
+        indicator_id=answer.indicator_id,
+        evidence=(evidence,),
+        sources={
+            CURRENT_MESSAGE_SOURCE_ID: TextSource(origin=EvidenceOrigin.CONVERSATION, text=message)
+        },
+        min_evidence_words_for_level=min_evidence_words_for_level,
+    )
+
+
 def classify_answer(
     *,
     gap: Gap,
@@ -131,68 +253,64 @@ def classify_answer(
     answer: StructuredAnswer | None,
     evidence: tuple[AcceptedLevel, ...],
     sources: dict[str, str],
+    evidence_id: str,
     skipped: bool,
     min_evidence_words_for_level: int,
     max_follow_ups: int,
 ) -> Classification:
-    """RN-510: classifies the person's answer for a gap.
+    """RN-510, steps 1 to 6, with RN-509, RN-511 and RN-512: classifies the answer for a gap.
 
-    Steps (RN-510):
-    1. If the gap is for another competency → PENDING (error).
-    2. If there's no valid schema (answer is None or lacks required fields) → INFORMATION.
-    3. If there's a valid example at expected level → INFORMATION, follow-up=0.
-    4. If there's a valid example below expected level → COMPETENCY,
-       follow-up = max_follow_ups - questions_asked.
-    5. If no example and declares knows → EVIDENCE.
-    6. If no example and doesn't know → COMPETENCY.
-    7. If vague with follow-up available → asks for follow-up (UNCLASSIFIED).
-    8. If vague without follow-up → PENDING.
+    The first step that holds wins:
 
-    Args:
-        gap: The gap being answered.
-        matrix: The matrix defining indicators and levels.
-        answer: The structured answer from the person, or None if invalid/missing.
-        evidence: The accepted levels from evidence verification (RN-304).
-        sources: Mapping of source_id to anonymized text (resume or conversation messages).
-        skipped: Whether the person skipped the question.
-        min_evidence_words_for_level: Minimum words for evidence to support level > 1 (RN-303).
-        max_follow_ups: Maximum follow-up questions allowed (RN-511).
+    1. The person skipped → PENDING.
+    2. Valid example and accepted level ≥ expected → INFORMATION, with the evidence, the level
+       and the indicator.
+    3. Valid example and accepted level < expected → COMPETENCY, with the accepted level, 0
+       included. The evidence and the indicator are returned only from level 1 on (Q-01-6,
+       option (A)). There is no follow-up: RN-510 only follows up a vague answer.
+    4. No valid example and `knowledge_claim` YES → EVIDENCE.
+    5. No valid example and `knowledge_claim` NO → COMPETENCY.
+    6. Vague answer (`knowledge_claim` UNDETERMINED without a valid example, or `answer` None,
+       the invalid schema after the retry, RN-509): UNCLASSIFIED with a follow-up while
+       `gap.follow_ups` is below `max_follow_ups` (RN-511); PENDING otherwise.
 
-    Returns:
-        Classification with kind, follow_up, accepted_level, accepted_evidence.
+    The example is checked against `sources[CURRENT_MESSAGE_SOURCE_ID]`, the anonymized message;
+    without that key there is no valid example. `evidence` is not read: the conversation
+    evidence is built here from the answer (Q-01-1, option (A)), with the id `evidence_id` given
+    by the caller (for example, the message id), so two answers about the same competency never
+    share an id, even after RN-514 resets the follow-ups. An answer for another
+    competency is a programming error (`ValueError`; the stage 6 adapter treats it as an invalid
+    schema); its message never repeats the answer's `competency_id` (RN-804). A gap of a
+    competency outside the matrix is also a programming error. Parameters come from the caller,
+    read from `config.py`.
     """
     if not isinstance(gap, Gap):
         raise ValueError(f"gap must be a Gap: {type(gap).__name__}")
     if not isinstance(matrix, Matrix):
         raise ValueError(f"matrix must be a Matrix: {type(matrix).__name__}")
+    if matrix.competency(gap.competency_id) is None:
+        raise ValueError(f"{gap.competency_id!r} is not a competency of matrix {matrix.id}")
     if answer is not None and not isinstance(answer, StructuredAnswer):
         raise ValueError(f"answer must be a StructuredAnswer or None: {type(answer).__name__}")
-    if not isinstance(evidence, tuple):
-        raise ValueError(f"evidence must be a tuple of AcceptedLevel: {type(evidence).__name__}")
-    for item in evidence:
-        if not isinstance(item, AcceptedLevel):
-            raise ValueError(f"evidence items must be AcceptedLevel: {type(item).__name__}")
-    if not isinstance(sources, dict):
-        raise ValueError(f"sources must be a dict: {type(sources).__name__}")
+    if answer is not None and answer.competency_id != gap.competency_id:
+        # RN-804: the answer's competency_id comes from the LLM and may hold the person's text.
+        raise ValueError(f"answer for another competency given to the gap of {gap.competency_id!r}")
+    if not isinstance(evidence, tuple) or not all(
+        isinstance(item, AcceptedLevel) for item in evidence
+    ):
+        raise ValueError("evidence must be a tuple of AcceptedLevel")
+    if not isinstance(sources, dict) or not all(
+        isinstance(key, str) and isinstance(text, str) for key, text in sources.items()
+    ):
+        raise ValueError("sources must be a {source_id: text} dict")
+    if not isinstance(evidence_id, str) or not evidence_id.strip():
+        raise ValueError(f"evidence_id must be a non-empty string: {evidence_id!r}")
     if not isinstance(skipped, bool):
-        raise ValueError(f"skipped must be a bool: {skipped!r}")
-    if (
-        isinstance(min_evidence_words_for_level, bool)
-        or not isinstance(min_evidence_words_for_level, int)
-        or min_evidence_words_for_level < 1
-    ):
-        raise ValueError(
-            "min_evidence_words_for_level must be an integer of at least 1: "
-            f"{min_evidence_words_for_level!r}"
-        )
-    if (
-        isinstance(max_follow_ups, bool)
-        or not isinstance(max_follow_ups, int)
-        or max_follow_ups < 0
-    ):
-        raise ValueError(f"max_follow_ups must be an integer of at least 0: {max_follow_ups!r}")
+        raise ValueError(f"skipped must be true or false: {skipped!r}")
+    _require_count("min_evidence_words_for_level", min_evidence_words_for_level, 1)
+    _require_count("max_follow_ups", max_follow_ups, 0)
 
-    # Step 1: If the person skipped → PENDING
+    # Step 1.
     if skipped:
         return Classification(
             kind=ClassificationType.PENDING,
@@ -201,102 +319,41 @@ def classify_answer(
             accepted_evidence=(),
         )
 
-    # Step 2: No valid schema (answer is None or lacks required fields)
-    if answer is None or answer.indicator_id is None or answer.proposed_level is None:
+    accepted = None
+    if answer is not None:
+        accepted = _conversation_level(
+            gap=gap,
+            matrix=matrix,
+            answer=answer,
+            message=sources.get(CURRENT_MESSAGE_SOURCE_ID),
+            evidence_id=evidence_id,
+            min_evidence_words_for_level=min_evidence_words_for_level,
+        )
+
+    # Steps 2 and 3.
+    if answer is not None and accepted is not None:
+        linked = accepted.level >= 1
         return Classification(
-            kind=ClassificationType.INFORMATION,
+            kind=(
+                ClassificationType.INFORMATION
+                if accepted.level >= gap.expected_level
+                else ClassificationType.COMPETENCY
+            ),
             follow_up=False,
-            accepted_level=None,
-            accepted_evidence=(),
+            accepted_level=accepted.level,
+            accepted_evidence=(accepted,) if linked else (),
+            indicator_id=answer.indicator_id if linked else None,
         )
 
-    # Check if there's a valid example in the answer
-    has_valid_example = False
-    accepted_level_for_example: int | None = None
-    valid_evidence_for_example: tuple[AcceptedLevel, ...] = ()
-
-    example_supported = (
-        answer.has_example and answer.example is not None and example_supports_level(answer.example)
-    )
-    if example_supported:
-        # Find the excerpt position in the message
-        # We need the message text - assume it's in sources with key "message_current"
-        message_text = sources.get("message_current", "")
-        if message_text:
-            excerpt_pos = answer_excerpt_in_message(answer, message_text)
-            if excerpt_pos is not None:
-                # Create evidence from the answer
-                evidence_item = Evidence(
-                    id=f"ev-{answer.indicator_id}",
-                    source_id="message_current",
-                    origin=EvidenceOrigin.CONVERSATION,
-                    excerpt=answer.excerpt,
-                    start=excerpt_pos[0],
-                    end=excerpt_pos[1],
-                    example=answer.example,
-                )
-
-                # Build sources map
-                sources_map: dict[str, TextSource] = {}
-                for source_id, text in sources.items():
-                    origin = EvidenceOrigin.CONVERSATION
-                    if source_id == "resume":
-                        origin = EvidenceOrigin.RESUME
-                    sources_map[source_id] = TextSource(origin=origin, text=text)
-
-                # Check if evidence supports a level
-                accepted = accept_generic_level(
-                    proposed_level=answer.proposed_level,
-                    indicator_id=answer.indicator_id,
-                    evidence=(evidence_item,),
-                    sources=sources_map,
-                    min_evidence_words_for_level=min_evidence_words_for_level,
-                )
-
-                if accepted.level > 0:
-                    has_valid_example = True
-                    accepted_level_for_example = accepted.level
-                    valid_evidence_for_example = (accepted,)
-
-    # Step 3: Valid example at or above expected level → INFORMATION, no follow-up
-    if (
-        has_valid_example
-        and accepted_level_for_example is not None
-        and accepted_level_for_example >= gap.expected_level
-    ):
-        return Classification(
-            kind=ClassificationType.INFORMATION,
-            follow_up=False,
-            accepted_level=accepted_level_for_example,
-            accepted_evidence=valid_evidence_for_example,
-        )
-
-    # Step 4: Valid example below expected level → COMPETENCY,
-    # follow-up = max_follow_ups - questions_asked
-    if (
-        has_valid_example
-        and accepted_level_for_example is not None
-        and accepted_level_for_example < gap.expected_level
-    ):
-        follow_ups_remaining = max_follow_ups - gap.follow_ups
-        return Classification(
-            kind=ClassificationType.COMPETENCY,
-            follow_up=follow_ups_remaining > 0,
-            accepted_level=accepted_level_for_example,
-            accepted_evidence=valid_evidence_for_example,
-        )
-
-    # Step 5: No valid example and declares knows (knowledge_claim = YES) → EVIDENCE
-    if not has_valid_example and answer.knowledge_claim is KnowledgeClaim.YES:
+    # Steps 4 and 5.
+    if answer is not None and answer.knowledge_claim is KnowledgeClaim.YES:
         return Classification(
             kind=ClassificationType.EVIDENCE,
             follow_up=False,
             accepted_level=None,
             accepted_evidence=(),
         )
-
-    # Step 6: No valid example and doesn't know (knowledge_claim = NO) → COMPETENCY
-    if not has_valid_example and answer.knowledge_claim is KnowledgeClaim.NO:
+    if answer is not None and answer.knowledge_claim is KnowledgeClaim.NO:
         return Classification(
             kind=ClassificationType.COMPETENCY,
             follow_up=False,
@@ -304,19 +361,14 @@ def classify_answer(
             accepted_evidence=(),
         )
 
-    # Step 7: Vague (knowledge_claim = UNDETERMINED, no valid example) with follow-up
-    # available → UNCLASSIFIED, follow_up=True
-    if answer.knowledge_claim is KnowledgeClaim.UNDETERMINED and not has_valid_example:
-        follow_ups_remaining = max_follow_ups - gap.follow_ups
-        if follow_ups_remaining > 0:
-            return Classification(
-                kind=ClassificationType.UNCLASSIFIED,
-                follow_up=True,
-                accepted_level=None,
-                accepted_evidence=(),
-            )
-
-    # Step 8: Vague without follow-up → PENDING
+    # Step 6.
+    if gap.follow_ups < max_follow_ups:
+        return Classification(
+            kind=ClassificationType.UNCLASSIFIED,
+            follow_up=True,
+            accepted_level=None,
+            accepted_evidence=(),
+        )
     return Classification(
         kind=ClassificationType.PENDING,
         follow_up=False,
@@ -325,39 +377,99 @@ def classify_answer(
     )
 
 
+def _assessment_after_step_3(
+    old: CompetencyAssessment | None,
+    competency_id: str,
+    classification: Classification,
+    new_level: int,
+    level_rose: bool,
+) -> CompetencyAssessment:
+    """RN-510, step 3, and RN-301: links the accepted evidence to the competency's assessment.
+
+    The assessment takes the new level and, when the level rose, the accepted indicator, which is
+    the one that justifies it (RN-304); otherwise it keeps its own. Without an assessment, the
+    competency was at level 0 (RN-301) and one is created. Evidence already linked is refused
+    (RN-301, RN-514: the conversation evidence of each answer has its own id).
+    """
+    new_ids = tuple(
+        item.id for accepted in classification.accepted_evidence for item in accepted.valid_evidence
+    )
+    if old is not None and any(new_id in old.evidence_ids for new_id in new_ids):
+        raise ValueError(
+            "RN-301, RN-514: the accepted evidence is already linked to the assessment; each "
+            "answer needs its own evidence id"
+        )
+    if old is None:
+        return CompetencyAssessment(
+            competency_id=competency_id,
+            current_level=new_level,
+            evidence_ids=new_ids,
+            indicator_id=classification.indicator_id,
+        )
+    return replace(
+        old,
+        current_level=new_level,
+        evidence_ids=old.evidence_ids + new_ids,
+        indicator_id=classification.indicator_id if level_rose else old.indicator_id,
+    )
+
+
+def _require_indicator_in_matrix(
+    matrix: Matrix, competency_id: str, level: int, indicator_id: str | None
+) -> None:
+    """RN-304: the indicator of an accepted level 1 or above is a matrix indicator of the
+    competency, at a level no lower than the accepted one."""
+    located = None if indicator_id is None else matrix.locate_indicator(indicator_id)
+    if located is None or located[0].id != competency_id or located[1] < level:
+        raise ValueError(
+            f"RN-304: accepted level {level} for {competency_id!r} needs an indicator of that "
+            f"competency in matrix {matrix.id} at level {level} or above"
+        )
+
+
+def _require_coherent_level(
+    gap: Gap, assessment: CompetencyAssessment | None, competency_id: str
+) -> None:
+    """RN-301: the map's current level is the assessment's, or 0 without an assessment."""
+    assessed = 0 if assessment is None else assessment.current_level
+    if gap.current_level != assessed:
+        origin = "the assessment" if assessment is not None else "no assessment (level 0)"
+        raise ValueError(
+            f"RN-301: the gap map has level {gap.current_level} for {competency_id!r}, but "
+            f"{origin} gives {assessed}"
+        )
+
+
 def apply_classification(
-    map: GapMap,
+    gap_map: GapMap,
     assessments: dict[str, CompetencyAssessment],
     competency_id: str,
     classification: Classification,
     matrix: Matrix,
 ) -> tuple[GapMap, dict[str, CompetencyAssessment]]:
-    """RN-510 steps 1, 3, 4, 5 and 6: applies the classification to the gap map and assessments.
+    """RN-510, steps 1, 3, 4, 5 and 6, on the gap map and the assessments (task 01.16).
 
-    Updates the assessment (level and evidence) and the gap (level, distance, type, follow-ups)
-    and reorders the gaps (RN-505). Classification INFORMATION is refused with
-    ValueError until 01.17.
+    - Step 3 (COMPETENCY with an accepted level): the accepted level must be below the expected
+      one (otherwise it would be step 2); the current level becomes the highest of the current
+      and the accepted one, the distance is recalculated and the type is COMPETENCY. With
+      accepted level 1 or above the indicator must be of the competency in `matrix`, at that
+      level or above (RN-304), and the evidence is linked to the assessment (RN-301, Q-01-6
+      (A)); with level 0 nothing is linked.
+    - Steps 1, 4, 5 and 6 (PENDING, EVIDENCE, COMPETENCY without level): only the type changes.
+    - Step 6 with a follow-up (UNCLASSIFIED): the gap becomes (or stays) UNCLASSIFIED with one
+      more follow-up (RN-511), even if it was PENDING and is asked again in the check-in.
 
-    Args:
-        map: The gap map to update.
-        assessments: Dictionary of competency_id -> CompetencyAssessment.
-        competency_id: The competency being updated.
-        classification: The classification result.
-        matrix: The matrix (needed for reordering gaps).
-
-    Returns:
-        Tuple of (updated GapMap, updated assessments).
-
-    Raises:
-        ValueError: If classification is INFORMATION (until 01.17) or competency not found.
+    INFORMATION (step 2) is refused with ValueError until task 01.17 (Q-01-5). The map must be
+    of `matrix`, same ID and version (RN-410), and its current level must be the assessment's,
+    or 0 without one (RN-301). The gaps are reordered (RN-505). The input is not changed.
     """
-    if not isinstance(map, GapMap):
-        raise ValueError(f"map must be a GapMap: {type(map).__name__}")
+    if not isinstance(gap_map, GapMap):
+        raise ValueError(f"gap_map must be a GapMap: {type(gap_map).__name__}")
     if not isinstance(assessments, dict):
         raise ValueError(f"assessments must be a dict: {type(assessments).__name__}")
-    for v in assessments.values():
-        if not isinstance(v, CompetencyAssessment):
-            raise ValueError(f"assessments values must be CompetencyAssessment: {type(v).__name__}")
+    for key, value in assessments.items():
+        if not isinstance(value, CompetencyAssessment) or value.competency_id != key:
+            raise ValueError(f"assessments must map each competency to its assessment: {key!r}")
     if not isinstance(competency_id, str):
         raise ValueError(f"competency_id must be a string: {type(competency_id).__name__}")
     if not isinstance(classification, Classification):
@@ -366,126 +478,57 @@ def apply_classification(
         )
     if not isinstance(matrix, Matrix):
         raise ValueError(f"matrix must be a Matrix: {type(matrix).__name__}")
-
-    # RN-510: INFORMATION is refused until 01.17
+    if (gap_map.matrix_id, gap_map.matrix_version) != (matrix.id, matrix.version):
+        raise ValueError(
+            f"RN-410: the map is of matrix {gap_map.matrix_id} {gap_map.matrix_version}, "
+            f"not {matrix.id} {matrix.version}"
+        )
     if classification.kind is ClassificationType.INFORMATION:
-        raise ValueError("INFORMATION classification is not applicable until task 01.17")
+        raise ValueError("INFORMATION classification is only applied from task 01.17 (Q-01-5)")
 
-    # Find the gap
-    gap_index = None
-    for i, gap in enumerate(map.gaps):
-        if gap.competency_id == competency_id:
-            gap_index = i
-            break
-
-    if gap_index is None:
-        raise ValueError(f"Competency {competency_id!r} not found in gap map")
-
-    gap = map.gaps[gap_index]
-
-    # Create updated gap based on classification
-    new_gaps = list(map.gaps)
-    new_assessments = dict(assessments)
-
-    if classification.kind is ClassificationType.COMPETENCY:
-        # Step 3 (accepted_level < expected), Step 5 (no example, declares knows → EVIDENCE),
-        # Step 6 (no example, doesn't know → COMPETENCY)
-        # Update gap: current_level becomes max(current, accepted),
-        # distance recalculated, type = COMPETENCY
-        new_level = gap.current_level
-        if classification.accepted_level is not None:
-            new_level = max(gap.current_level, classification.accepted_level)
-
-        new_distance = gap.expected_level - new_level
-        new_kind = GapType.COMPETENCY
-        new_follow_ups = gap.follow_ups + (1 if classification.follow_up else 0)
-
-        new_gap = Gap(
-            competency_id=gap.competency_id,
-            current_level=new_level,
-            expected_level=gap.expected_level,
-            distance=new_distance,
-            importance=gap.importance,
-            priority=gap.priority,
-            order=gap.order,
-            kind=new_kind,
-            follow_ups=new_follow_ups,
-        )
-        new_gaps[gap_index] = new_gap
-
-        # Update assessment
-        old_assessment = new_assessments.get(competency_id)
-        if old_assessment is not None:
-            new_evidence_ids = list(old_assessment.evidence_ids)
-            if classification.accepted_evidence:
-                for accepted in classification.accepted_evidence:
-                    for evidence in accepted.valid_evidence:
-                        new_evidence_ids.append(evidence.id)
-            new_assessments[competency_id] = CompetencyAssessment(
-                competency_id=competency_id,
-                current_level=new_level,
-                evidence_ids=tuple(new_evidence_ids),
-                indicator_id=old_assessment.indicator_id,
-                has_public_proof=old_assessment.has_public_proof,
-                edited_by_person=old_assessment.edited_by_person,
-            )
-
-    elif classification.kind is ClassificationType.EVIDENCE:
-        # Step 5: No example, declares knows → EVIDENCE
-        # Gap type becomes EVIDENCE, follow_ups = 0, distance stays
-        new_gap = Gap(
-            competency_id=gap.competency_id,
-            current_level=gap.current_level,
-            expected_level=gap.expected_level,
-            distance=gap.distance,
-            importance=gap.importance,
-            priority=gap.priority,
-            order=gap.order,
-            kind=GapType.EVIDENCE,
-            follow_ups=0,
-        )
-        new_gaps[gap_index] = new_gap
-
-        # Assessment unchanged (no level change, no evidence accepted)
-
-    elif classification.kind is ClassificationType.PENDING:
-        # Step 1 or 8: Gap becomes PENDING
-        new_gap = Gap(
-            competency_id=gap.competency_id,
-            current_level=gap.current_level,
-            expected_level=gap.expected_level,
-            distance=gap.distance,
-            importance=gap.importance,
-            priority=gap.priority,
-            order=gap.order,
-            kind=GapType.PENDING,
-            follow_ups=gap.follow_ups,
-        )
-        new_gaps[gap_index] = new_gap
-
-    elif classification.kind is ClassificationType.UNCLASSIFIED:
-        # Step 7: Vague with follow-up available → stays UNCLASSIFIED, follow_ups + 1
-        new_gap = Gap(
-            competency_id=gap.competency_id,
-            current_level=gap.current_level,
-            expected_level=gap.expected_level,
-            distance=gap.distance,
-            importance=gap.importance,
-            priority=gap.priority,
-            order=gap.order,
-            kind=GapType.UNCLASSIFIED,
-            follow_ups=gap.follow_ups + 1,
-        )
-        new_gaps[gap_index] = new_gap
-
-    # Reorder gaps (RN-505)
-    new_gaps = list(sort_gaps(new_gaps, matrix))
-
-    new_map = GapMap(
-        matrix_id=map.matrix_id,
-        matrix_version=map.matrix_version,
-        rung_id=map.rung_id,
-        gaps=tuple(new_gaps),
+    gap_index = next(
+        (i for i, gap in enumerate(gap_map.gaps) if gap.competency_id == competency_id), None
     )
+    if gap_index is None:
+        raise ValueError(f"competency {competency_id!r} is not in the gap map")
+    gap = gap_map.gaps[gap_index]
+    old_assessment = assessments.get(competency_id)
+    _require_coherent_level(gap, old_assessment, competency_id)
+    new_assessments = dict(assessments)
+    accepted_level = classification.accepted_level
 
-    return new_map, new_assessments
+    if classification.kind is ClassificationType.UNCLASSIFIED:
+        new_gap = replace(gap, kind=GapType.UNCLASSIFIED, follow_ups=gap.follow_ups + 1)
+    elif (
+        classification.kind is ClassificationType.COMPETENCY
+        and accepted_level is not None
+        and accepted_level >= 1
+    ):
+        _require_indicator_in_matrix(
+            matrix, competency_id, accepted_level, classification.indicator_id
+        )
+        if accepted_level >= gap.expected_level:
+            raise ValueError(
+                f"RN-510, step 3: accepted level {accepted_level} is not below the expected "
+                f"level {gap.expected_level}; that is step 2 (INFORMATION)"
+            )
+        new_level = max(gap.current_level, accepted_level)
+        new_gap = replace(
+            gap,
+            current_level=new_level,
+            distance=gap.expected_level - new_level,
+            kind=GapType.COMPETENCY,
+        )
+        new_assessments[competency_id] = _assessment_after_step_3(
+            old_assessment,
+            competency_id,
+            classification,
+            new_level,
+            level_rose=new_level > gap.current_level,
+        )
+    else:
+        new_gap = replace(gap, kind=GapType(classification.kind.value))
+
+    new_gaps = list(gap_map.gaps)
+    new_gaps[gap_index] = new_gap
+    return replace(gap_map, gaps=sort_gaps(new_gaps, matrix)), new_assessments
