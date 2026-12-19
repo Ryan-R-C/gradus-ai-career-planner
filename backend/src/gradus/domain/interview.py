@@ -466,9 +466,10 @@ def apply_classification(
     - Step 6 with a follow-up (UNCLASSIFIED): the gap becomes (or stays) UNCLASSIFIED with one
       more follow-up (RN-511), even if it was PENDING and is asked again in the check-in.
 
-    The map must be
-    of `matrix`, same ID and version (RN-410), and its current level must be the assessment's,
-    or 0 without one (RN-301). The gaps are reordered (RN-505). The input is not changed.
+    The map must be of `matrix`, same ID and version (RN-410), and its current level must be the
+    assessment's, or 0 without one (RN-301). A gap that is already INFORMATION is refused: RN-705
+    only asks PENDING or UNCLASSIFIED gaps again. The gaps are reordered (RN-505). The input is
+    not changed.
     """
     if not isinstance(gap_map, GapMap):
         raise ValueError(f"gap_map must be a GapMap: {type(gap_map).__name__}")
@@ -496,6 +497,11 @@ def apply_classification(
     if gap_index is None:
         raise ValueError(f"competency {competency_id!r} is not in the gap map")
     gap = gap_map.gaps[gap_index]
+    if gap.kind is GapType.INFORMATION:
+        raise ValueError(
+            f"RN-705, Q-01-5 (A): the gap of {competency_id!r} is already INFORMATION; only "
+            "PENDING or UNCLASSIFIED gaps are asked again"
+        )
     old_assessment = assessments.get(competency_id)
     _require_coherent_level(gap, old_assessment, competency_id)
     new_assessments = dict(assessments)

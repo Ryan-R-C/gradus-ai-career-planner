@@ -322,10 +322,10 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -q` passa.
 
 - [x] **01.17 Atualização da lacuna pelo passo 2 (INFORMACAO)** · RN-510 (passo 2), RN-503, RN-506 · Tamanho P · Depende de: 01.16 · (Q-01-5 respondida no #2: opção (A))
-  - Teste primeiro: `test_rn510_2_competencia_recebe_a_evidencia_e_o_novo_nivel`;
-    `test_rn510_2_distancia_depois_do_passo_2` e `test_rn506_ponto_forte_depois_do_passo_2`, com o
-    comportamento que a resposta de Q-01-5 definir.
-  - Implementação: `aplicar_classificacao` passa a aceitar INFORMACAO; o teste de recusa de 01.16 sai.
+  - Teste primeiro: `test_rn510_2_competency_takes_the_evidence_and_the_new_level`;
+    `test_rn510_2_distance_after_step_2_is_0`; `test_rn506_no_strength_after_step_2`;
+    `test_rn510_2_information_gap_has_distance_0_and_current_at_or_above_expected`.
+  - Implementação: `apply_classification` passa a aceitar INFORMATION; o teste de recusa de 01.16 sai.
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -q` passa.
 
 - [x] **01.18 Fim da entrevista pela condição (a)** · RN-508, RN-510 (passo 6), RN-511 · Tamanho P · Depende de: 01.14 · (Q-01-7 respondida no #2: (a) opção (B); (b) opção (B1))

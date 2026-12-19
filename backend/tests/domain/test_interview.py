@@ -54,6 +54,12 @@ def _with_kinds(*kinds: GapType, follow_ups: dict[int, int] | None = None) -> Ga
             gap,
             kind=kinds[i] if i < len(kinds) else gap.kind,
             follow_ups=follow_ups.get(gap.order, gap.follow_ups),
+            # Q-01-5 (A): an INFORMATION gap has the expected level and distance 0.
+            **(
+                {"current_level": gap.expected_level, "distance": 0}
+                if i < len(kinds) and kinds[i] is GapType.INFORMATION
+                else {}
+            ),
         )
         for i, gap in enumerate(FULL_MAP.gaps)
     )
@@ -995,6 +1001,48 @@ def test_rn304_apply_checks_the_indicator_against_the_matrix(
     classification = _competency_at(2, _LEVEL_2, indicator_id)
     with pytest.raises(ValueError, match="RN-304"):
         _apply(classification, competency_id=competency_id)
+
+
+def _information_at(
+    level: int, accepted: tuple[AcceptedLevel, ...], indicator_id: str | None
+) -> Classification:
+    """A step 2 classification built by hand, as a caller other than `classify_answer` would."""
+    return dataclasses.replace(
+        _competency_at(level, accepted, indicator_id), kind=ClassificationType.INFORMATION
+    )
+
+
+_LEVEL_4 = _classify(_answer(indicator_id="IND-FIC-D-4", proposed_level=4)).accepted_evidence
+
+
+@pytest.mark.parametrize(
+    "indicator_id",
+    [
+        "IND-FIC-A-4",  # indicator of another competency
+        "IND-FIC-D-9",  # nonexistent indicator
+        "IND-FIC-D-3",  # indicator below the accepted level 4
+    ],
+)
+def test_rn304_apply_checks_the_step_2_indicator_against_the_matrix(indicator_id: str) -> None:
+    with pytest.raises(ValueError, match="RN-304"):
+        _apply(_information_at(4, _LEVEL_4, indicator_id))
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _answer(indicator_id="IND-FIC-D-4", proposed_level=4),
+        _answer(indicator_id="IND-FIC-D-2"),
+        _no_example(KnowledgeClaim.NO),
+    ],
+)
+def test_rn705_apply_refuses_a_gap_already_information(answer: StructuredAnswer) -> None:
+    """Q-01-5 (A) closes the gap as INFORMATION; RN-705 only asks PENDING or UNCLASSIFIED gaps
+    again, so nothing more is applied to it."""
+    gap_map, assessments = _apply(_classify(_answer(indicator_id="IND-FIC-D-3")))
+    classification = _classify(answer, gap=_gap(gap_map), evidence_id="ev-msg-2")
+    with pytest.raises(ValueError, match="RN-705"):
+        _apply(classification, gap_map=gap_map, assessments=assessments)
 
 
 def test_rn301_apply_refuses_a_map_level_without_assessment() -> None:
