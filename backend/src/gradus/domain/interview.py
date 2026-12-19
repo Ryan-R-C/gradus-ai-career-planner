@@ -4,9 +4,10 @@
 Task 01.14 brings the next gap and the end by the question limit, the person's request and the
 lack of gaps. Task 01.15 classifies the answer against the target matrix (RN-510 steps 1 to 6,
 RN-509, RN-511, RN-512). Task 01.16 applies the classification to the gap map and the
-assessments (RN-510 steps 1, 3, 4, 5 and 6); step 2 comes in task 01.17. Condition (a) of
-RN-508, with the answer to Q-01-7 (issue #2), comes in task 01.18. The limit (`MAX_QUESTIONS`)
-is a section 13 parameter and reaches the domain as an argument. Standard library only.
+assessments (RN-510 steps 1, 3, 4, 5 and 6); step 2 comes in task 01.17. Task 01.18 brings
+condition (a) of RN-508, with the answer to Q-01-7 (issue #2): the interview ends when no gap is
+UNCLASSIFIED, of any priority. The limit (`MAX_QUESTIONS`) is a section 13 parameter and reaches
+the domain as an argument. Standard library only.
 """
 
 from dataclasses import dataclass, replace
@@ -38,12 +39,14 @@ from gradus.domain.models import (
 class InterviewEndReason(StrEnum):
     """RN-508: why the interview ends, checked in this order when several hold at once.
 
-    The order is a plan choice, not the rule's: no gaps first (nothing was asked), then the
-    limit (b), then the person's request (c). Condition (a), in task 01.18, goes right after
-    NO_GAPS.
+    The order is a plan choice, not the rule's: no gaps first (nothing was asked), then
+    RN-508 (a) (task 01.18: every gap is classified, no UNCLASSIFIED left), then the limit (b),
+    then the person's request (c). `questions_asked` counts every question, follow-ups included
+    (RN-511).
     """
 
     NO_GAPS = "NO_GAPS"
+    ALL_GAPS_CLASSIFIED = "ALL_GAPS_CLASSIFIED"
     QUESTION_LIMIT = "QUESTION_LIMIT"
     PERSON_REQUEST = "PERSON_REQUEST"
 
@@ -163,14 +166,11 @@ def next_gap(gap_map: GapMap) -> Gap | None:
 def interview_end_reason(
     gap_map: GapMap, *, questions_asked: int, wants_to_stop: bool, max_questions: int
 ) -> InterviewEndReason | None:
-    """RN-508 (b) and (c), and stage 3 skipped without gaps: why the interview ends, or None.
+    """RN-508 (a), (b) and (c), and stage 3 skipped without gaps: why the interview ends, or None.
 
-    Order when several hold: no gaps (nothing was asked), then (b) `questions_asked` reached
-    `max_questions`, then (c) the person asked to stop. `questions_asked` counts every question,
-    follow-ups included (RN-511), so the limit holds even for a gap waiting for its follow-up.
-    Condition (a) comes in task 01.18. Until then, a map whose gaps are all classified, below
-    the limit and without a request, returns None while `next_gap` also returns None: the
-    caller must not loop waiting for a next question.
+    Order when several hold: no gaps first (nothing was asked), then RN-508 (a) (task 01.18:
+    every gap is classified, no UNCLASSIFIED left), then the limit (b), then the person's
+    request (c). `questions_asked` counts every question, follow-ups included (RN-511).
     """
     gap_map = _require_gap_map(gap_map)
     if (
@@ -185,6 +185,8 @@ def interview_end_reason(
         raise ValueError(f"wants_to_stop must be true or false: {wants_to_stop!r}")
     if not gap_map.gaps:
         return InterviewEndReason.NO_GAPS
+    if all(gap.kind is not GapType.UNCLASSIFIED for gap in gap_map.gaps):
+        return InterviewEndReason.ALL_GAPS_CLASSIFIED
     if questions_asked >= max_questions:
         return InterviewEndReason.QUESTION_LIMIT
     if wants_to_stop:

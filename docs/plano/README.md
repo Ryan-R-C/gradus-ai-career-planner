@@ -18,8 +18,8 @@ Cobre as 14 etapas da "Ordem de implementação" do `CLAUDE.md` e as 94 regras d
 3. O PR marca a tarefa como `- [x]` no arquivo da etapa. O autor revisa e faz o merge.
 4. Uma dúvida nova sobre uma regra vira issue `duvida-rn`, e a tarefa fica `(bloqueada por #N)`.
    O agente segue com outra tarefa independente.
-5. Quando uma etapa termina, o status dela muda para `CONCLUIDA` e o "Estado atual" do
-   `CLAUDE.md` é atualizado.
+5. Quando uma etapa termina, o status dela muda para `CONCLUIDA` e o `docs/ESTADO.md` é
+   atualizado.
 
 Para replanejar (depois de muitas respostas às dúvidas ou de mudança nas RN), rode
 `/planejar <etapas>`.

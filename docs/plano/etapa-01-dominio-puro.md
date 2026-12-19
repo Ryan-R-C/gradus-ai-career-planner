@@ -328,7 +328,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Implementação: `aplicar_classificacao` passa a aceitar INFORMACAO; o teste de recusa de 01.16 sai.
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -q` passa.
 
-- [ ] **01.18 Fim da entrevista pela condição (a)** · RN-508, RN-510 (passo 6), RN-511 · Tamanho P · Depende de: 01.14 · (Q-01-7 respondida no #2: (a) opção (B); (b) opção (B1))
+- [x] **01.18 Fim da entrevista pela condição (a)** · RN-508, RN-510 (passo 6), RN-511 · Tamanho P · Depende de: 01.14 · (Q-01-7 respondida no #2: (a) opção (B); (b) opção (B1))
   - Teste primeiro: `test_rn508_a_ends_when_no_gap_is_unclassified` (todas as lacunas
     classificadas, abaixo do teto, termina; mapa vazio continua NO_GAPS);
     `test_rn508_a_goes_on_to_medium_and_low_after_high` (ALTA todas classificadas e uma MEDIA
