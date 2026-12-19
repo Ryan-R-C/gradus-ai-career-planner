@@ -58,6 +58,11 @@ Quando todos voltarem:
 
 ## 5. Publicar
 
+Antes do PR, grave o corpo dele em `/tmp/resumo-plano.md`, seguindo
+`.github/pull_request_template.md`: em "O que muda", as etapas (re)planejadas e o número de
+tarefas de cada uma; em "Plano e regras", a saída de `python3 scripts/rn_traceability.py`; em
+"O que ficou de fora", as questões abertas que bloqueiam o início (as da etapa 1 primeiro).
+
 ```bash
 cd .worktrees/plano-$DATA
 git add docs/plano && git commit -m "docs(plano): plano de desenvolvimento ($DATA)"
@@ -68,7 +73,8 @@ gh api repos/{owner}/{repo}/pulls -f title="Plano de desenvolvimento ($DATA)" \
 
 Crie **uma issue `duvida-rn` por etapa** que tenha questões novas, com rótulos `duvida-rn` e
 `etapa-NN`, o texto completo das questões em checklist (`- [ ] **Q-NN-k** ...`) e instruções
-para o autor responder citando o ID. Cite o número da issue no topo da seção "Questões abertas"
+para o autor responder citando o ID; grave o corpo em `/tmp/duvidas-etapa-NN.md` antes do
+comando abaixo. Cite o número da issue no topo da seção "Questões abertas"
 de cada etapa e na tabela do README do plano. Questões que já têm issue não se repetem.
 
 ```bash
