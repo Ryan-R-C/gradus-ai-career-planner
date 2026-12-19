@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Stop: antes de o Claude encerrar, roda as checagens do backend se houve mudança nele.
+"""Stop: antes de o Claude encerrar, roda as checagens do backend se houve mudança nele
+(no diretório de trabalho ou em commits do branch desde a origin/main).
 
 Se algo falhar, devolve {"decision": "block"} com o resumo dos erros, e o Claude
 continua trabalhando para corrigir. Proteções contra laço:
@@ -27,7 +28,12 @@ CHECAGENS = [
 ]
 
 
+def _arquivo_do_backend(caminho: str) -> bool:
+    return caminho.endswith((".py", "pyproject.toml", "uv.lock"))
+
+
 def houve_mudanca_no_backend(raiz: Path) -> bool:
+    """Mudança ainda não commitada ou já commitada no branch (desde a origin/main)."""
     status = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=all", "--", "backend"],
         cwd=raiz,
@@ -36,10 +42,19 @@ def houve_mudanca_no_backend(raiz: Path) -> bool:
         timeout=30,
     )
     for linha in status.stdout.splitlines():
-        caminho = linha[3:].strip().strip('"')
-        if caminho.endswith((".py", "pyproject.toml", "uv.lock")):
+        if _arquivo_do_backend(linha[3:].strip().strip('"')):
             return True
-    return False
+    # Sem isto, o trabalho já commitado passava sem as checagens.
+    no_branch = subprocess.run(
+        ["git", "diff", "--name-only", "origin/main...HEAD", "--", "backend"],
+        cwd=raiz,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if no_branch.returncode != 0:  # sem origin/main (clone raso, sem remoto)
+        return False
+    return any(_arquivo_do_backend(c.strip()) for c in no_branch.stdout.splitlines())
 
 
 def main() -> None:
