@@ -1,78 +1,84 @@
 ---
 name: next-task
-description: Pega a próxima tarefa livre do plano em docs/plano/, implementa com TDD num branch próprio, passa pelas checagens e pelos revisores e abre o PR. Use para seguir o desenvolvimento do Gradus de forma autônoma, uma tarefa por vez.
-argument-hint: "[id da tarefa, ex.: 01.3; vazio = a próxima livre]"
+description: Takes the next free task of the plan in docs/plano/, implements it with TDD on its own branch, goes through the checks and the reviewers and opens the PR. Use to move Gradus development forward autonomously, one task at a time.
+argument-hint: "[task id, e.g.: 01.3; empty = the next free one]"
 ---
 
 # /next-task
 
-> **GitHub só por REST.** Nas sessões do Claude Code na nuvem o GraphQL do GitHub não está
-> disponível, e `gh pr create`, `gh pr list`, `gh issue create` e `gh issue list` dependem dele.
-> Use `gh api` com os comandos abaixo (funcionam também no GitHub Actions):
+> **GitHub only through REST.** In Claude Code cloud sessions GitHub's GraphQL is unavailable,
+> and `gh pr create`, `gh pr list`, `gh issue create` and `gh issue list` depend on it. Use
+> `gh api` with the commands below (they also work in GitHub Actions):
 >
 > ```bash
-> # PRs abertos de um branch
+> # Open PRs and their branches
 > gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --jq '.[] | "#\(.number) \(.head.ref) \(.title)"'
-> # Issues abertas de dúvida de regra
+> # Open rule question issues
 > gh api 'repos/{owner}/{repo}/issues?labels=duvida-rn&state=open' --jq '.[] | "#\(.number) \(.title)"'
-> # Abrir issue de dúvida (corpo com as seções do template .github/ISSUE_TEMPLATE/rule-question.yml)
-> gh api repos/{owner}/{repo}/issues -f title='[RN-xxx] ...' -F body=@/tmp/duvida.md -f 'labels[]=duvida-rn'
-> # Abrir PR (corpo seguindo .github/pull_request_template.md)
+> # Open a rule question issue (body with the sections of .github/ISSUE_TEMPLATE/rule-question.yml)
+> gh api repos/{owner}/{repo}/issues -f title='[RN-xxx] ...' -F body=@/tmp/question.md -f 'labels[]=duvida-rn'
+> # Open a PR (body following .github/pull_request_template.md)
 > gh api repos/{owner}/{repo}/pulls -f title='...' -f head="$(git branch --show-current)" -f base=main -F body=@/tmp/pr.md
-> # Situação do CI do último commit do branch
+> # CI status of the branch's last commit
 > gh api "repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/check-runs" --jq '.check_runs[] | "\(.name): \(.status) \(.conclusion)"'
 > ```
 
-## 1. Escolher
+## 1. Choose
 
-Se `$ARGUMENTS` traz um id, use essa tarefa. Senão, em `docs/plano/README.md` e nos arquivos
-`etapa-*.md`, pegue a **primeira tarefa `- [ ]`** que:
+If `$ARGUMENTS` has an id, use that task. Otherwise, in `docs/plano/README.md` and the
+`etapa-*.md` files (stage files written from now on may be named `stage-*.md`), take the
+**first `- [ ]` task** that:
 
-- pertence à etapa em andamento (ou à próxima, se a atual acabou);
-- tem as dependências concluídas (`- [x]` na `origin/main`; PR aberto sem merge não conta);
-- não está bloqueada por issue `duvida-rn` aberta;
-- não tem PR aberto (procure o id no branch ou no título dos PRs abertos, com o comando acima).
+- belongs to the stage in progress (or to the next one, if the current one is done);
+- has its dependencies done (`- [x]` on `origin/main`; an open, unmerged PR does not count);
+- is not blocked by an open `duvida-rn` issue;
+- has no open PR (look for the id in the branch or the title of the open PRs, with the command
+  above; older branches are named `etapa-NN/...`, newer ones `stage-NN/...`).
 
-Se nenhuma estiver livre, pare e diga quais issues `duvida-rn` estão travando o trabalho.
+If none is free, stop and say which `duvida-rn` issues are holding the work.
 
-## 2. Preparar
+The stage files are still in Portuguese and use the old names of skills, subagents, paths and
+rule names: `CLAUDE.md`, "The plan", maps them to the current ones.
+
+## 2. Prepare
 
 ```bash
-git fetch origin && git switch -c etapa-NN/<id>-<slug> origin/main
+git fetch origin && git switch -c stage-NN/<id>-<slug> origin/main
 ```
 
-Leia a tarefa, as RN que ela cita (texto completo em `docs/regras-de-negocio.md`) e o código
-que ela toca.
+Read the task, the RN it cites (full text in `docs/business-rules.md`) and the code it touches.
 
 ## 3. TDD
 
-1. Escreva os testes nomeados na tarefa (`test_rnXXX_...`, com o resto do nome em inglês; o
-   plano descreve em português), cobrindo o caminho feliz, as bordas
-   da RN e, quando a regra for numérica ou de alocação, uma propriedade com Hypothesis.
-2. Rode e veja falhar pelo motivo certo.
-3. Implemente o mínimo para passar, com a RN na docstring. O código é em inglês, com os nomes
-   de `docs/glossary.md` para o que as RN definem.
-4. Refatore com os testes verdes.
+1. Write the tests the task names (`test_rnXXX_...`, the rest of the name in English, even when
+   the Portuguese plan describes it in Portuguese), covering the happy path, the RN's edges and,
+   when the rule is numeric or about allocation, a Hypothesis property.
+2. Run them and watch them fail for the right reason.
+3. Implement the minimum to pass, with the RN in the docstring. Use the names of
+   `docs/business-rules.md`, which are the code's names (`docs/glossary.md` maps the Portuguese
+   ones).
+4. Refactor with the tests green.
 
-Se, no meio, a RN se mostrar ambígua ou em conflito: **não invente**. Abra uma issue com o
-template "Dúvida de regra" (comando de issue acima), marque a tarefa no plano com
-`(bloqueada por #N)`, faça commit do que for independente e volte ao passo 1.
+If, midway, the RN turns out to be ambiguous or conflicting: **do not invent**. Open an issue
+with the "Rule question" template (issue command above), mark the task in the plan with
+`(blocked by #N)`, commit whatever is independent and go back to step 1.
 
-## 4. Verificar e revisar
+## 4. Verify and review
 
-1. Rode `/verify` até tudo passar.
-2. Peça revisão, em paralelo, aos subagentes `rule-reviewer` e, se a tarefa mexer em texto da
-   pessoa, LLM, persistência, logs ou API, `privacy-guardian`.
-3. Corrija os achados procedentes. Achado que depende de decisão do autor vira issue `duvida-rn`.
+1. Run `/verify` until everything passes.
+2. Ask, in parallel, the `rule-reviewer` subagent and, if the task touches text from the person,
+   an LLM, persistence, logs or the API, `privacy-guardian` for a review.
+3. Fix the valid findings. A finding that depends on a decision by the author becomes a
+   `duvida-rn` issue.
 
-## 5. Entregar
+## 5. Deliver
 
-1. Marque a tarefa como `- [x]` no arquivo da etapa, neste mesmo PR (a marca entra na `main` com
-   o merge; não abra PR só para marcar e não marque tarefa de outro PR). Se a etapa inteira
-   acabou, mude o status dela e atualize `docs/STATUS.md` (até 30 linhas).
-2. Commit no padrão `tipo(escopo): resumo (RN-xxx)`, por exemplo
-   `feat(domain): nível aceito pelo menor teto (RN-304)`.
-3. `git push -u origin HEAD` e abra o PR com o comando acima, corpo seguindo o template do
-   repositório. Nunca faça merge: o autor revisa e faz o merge.
-4. Acompanhe o CI (comando de check-runs acima) e corrija o que falhar no mesmo branch.
-5. Responda em poucas linhas: tarefa, PR, o que ficou de fora e a próxima tarefa livre.
+1. Mark the task as `- [x]` in the stage file, in this same PR (the mark reaches `main` with the
+   merge; do not open a PR just to tick it and do not tick another PR's task). If the whole stage
+   is done, change its status and update `docs/STATUS.md` (up to 30 lines).
+2. Commit following `type(scope): summary (RN-xxx)`, in English, for example
+   `feat(domain): accepted level by the lowest ceiling (RN-304)`.
+3. `git push -u origin HEAD` and open the PR with the command above, the body following the
+   repository's template, in English. Never merge: the author reviews and merges.
+4. Follow CI (check-runs command above) and fix whatever fails on the same branch.
+5. Answer in a few lines: the task, the PR, what was left out and the next free task.

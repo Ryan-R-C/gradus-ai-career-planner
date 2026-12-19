@@ -1,4 +1,4 @@
-# Só para desenvolvimento local. Credenciais de exemplo, sem uso fora da sua máquina.
+# Local development only. Sample credentials, not for use outside your machine.
 services:
   db:
     image: postgres:16

@@ -1,8 +1,8 @@
 # AGENTS.md — Gradus
 
 Short guide for any coding agent working in this repository (Claude Code, Codex, Hermes and
-others). The full rules are in [`CLAUDE.md`](CLAUDE.md), written in Portuguese. **If this file and
-`CLAUDE.md` differ, `CLAUDE.md` prevails.** Read it before your first change.
+others). The full rules are in [`CLAUDE.md`](CLAUDE.md). **If this file and `CLAUDE.md` differ,
+`CLAUDE.md` prevails.** Read it before your first change.
 
 Gradus is an AI career planner: a person uploads a resume, describes how they see themselves,
 sets a goal and gets a 90-day plan. The portfolio headline is **zero competencies assigned
@@ -13,15 +13,15 @@ without evidence**, compared with an LLM on its own.
 | What | Where |
 | --- | --- |
 | Current state and next steps (read first) | [`docs/STATUS.md`](docs/STATUS.md) |
-| Development plan, one file per stage, tasks with ids such as `01.9` | [`docs/plano/`](docs/plano/README.md) |
-| Business rules (`RN-xxx`), the source of truth | [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) (Portuguese) |
-| English translation of the rules (the Portuguese version wins) | [`docs/business-rules.md`](docs/business-rules.md) |
-| Rule names (Portuguese) ↔ code names (English) | [`docs/glossary.md`](docs/glossary.md) |
+| Development plan, one file per stage, tasks with ids such as `01.9` (stage files still in Portuguese) | [`docs/plano/`](docs/plano/README.md) |
+| Business rules (`RN-xxx`), the source of truth | [`docs/business-rules.md`](docs/business-rules.md) |
+| Portuguese translation of the rules (the English version wins) | [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) |
+| Portuguese rule names ↔ code names | [`docs/glossary.md`](docs/glossary.md) |
 | Architecture decisions | [`docs/adr/`](docs/adr/) |
 
 ## Non-negotiables
 
-These summarize the "Regras de ouro" in `CLAUDE.md`.
+These summarize the "Golden rules" in `CLAUDE.md`.
 
 1. **No competency without evidence** (RN-301 to RN-305). The code checks that the quoted excerpt
    exists in the source and that the cited indicator exists in the matrix. Never loosen that
@@ -42,7 +42,8 @@ These summarize the "Regras de ouro" in `CLAUDE.md`.
    religion, race, family situation or employment gaps.
 7. **Rules change in the document first, then in the code.** If a rule is ambiguous, incomplete or
    conflicts with the code, stop and ask (open a `duvida-rn` issue). Do not invent rules and do not
-   edit `docs/regras-de-negocio.md` or `docs/business-rules.md` unless asked.
+   edit `docs/business-rules.md` or `docs/regras-de-negocio.md` unless asked; a change to one goes
+   into the other in the same PR.
 
 Also: dependencies point inward (Clean Architecture, checked by import-linter); the domain is pure
 (no I/O, no system clock, no randomness); rule parameters come from `config.py` and environment
@@ -54,10 +55,11 @@ variables; secrets live only in `.env`; never edit `data/references/` by hand (R
   `main` (a task with an open, unmerged PR does not count) and that is not blocked by an open
   `duvida-rn` issue. Check open PRs first and continue on an existing branch instead of
   reimplementing a task.
-- **One task, one branch, one PR.** Branch `etapa-NN/<task-id>-<slug>` (for example
-  `etapa-01/01.9-nivel-aceito`) created from `origin/main`. Mark the task `- [x]` in its stage
-  file **in the task's own PR** (it reaches `main` with the merge); never open a PR just to tick a
-  box and never tick another PR's task. When a whole stage ends, also update `docs/STATUS.md`.
+- **One task, one branch, one PR.** Branch `stage-NN/<task-id>-<slug>` (for example
+  `stage-01/01.9-accepted-level`) created from `origin/main`; branches opened before 2026-12-19
+  keep their `etapa-NN/` name. Mark the task `- [x]` in its stage file **in the task's own PR**
+  (it reaches `main` with the merge); never open a PR just to tick a box and never tick another
+  PR's task. When a whole stage ends, also update `docs/STATUS.md`.
 - **Never** push to `main`, force-push someone else's branch, or merge a PR: the author reviews and
   merges. On conflicts, prefer `git merge origin/main`; `--force-with-lease` only on your own
   branch.
@@ -65,12 +67,16 @@ variables; secrets live only in `.env`; never edit `data/references/` by hand (R
   `test_rn510_3_example_below_expected_becomes_competency`; tests that only check a parameter value
   or an enum name use the section (`test_section13_...`). The implementing function cites the rule
   in its docstring (`"""RN-510, step 3."""`).
-- **Language.** Code is in English (modules, identifiers, docstrings, comments, error messages,
-  test names), using the names from `docs/glossary.md` for everything the rules define. The plan,
-  `CLAUDE.md`, issues, PR titles and bodies, and commit messages are in Portuguese, as `CLAUDE.md`
-  states.
-- **Commits:** `tipo(escopo): resumo (RN-xxx)`, scope in English and summary in Portuguese, for
-  example `feat(domain): nível aceito pelo menor teto (RN-304)`.
+- **Language.** Everything is in English: code, docs, `CLAUDE.md`, skills, subagents, hooks,
+  issues, PR titles, bodies and comments, and commit messages. The code uses the names of
+  `docs/business-rules.md`, which `docs/glossary.md` maps to the Portuguese translation's names.
+  Exceptions: user-facing product text (`frontend/src/i18n/`, pt-BR and en), test data that
+  imitates what people write, the `.pt-BR.md` copies of bilingual docs and
+  `docs/regras-de-negocio.md`, the GitHub labels (`duvida-rn`, `etapa-NN`, ...), and the stage
+  files in `docs/plano/`, which stay in Portuguese until a follow-up translates them (`CLAUDE.md`,
+  "The plan", maps their old names to the new ones).
+- **Commits:** `type(scope): summary (RN-xxx)`, entirely in English, for example
+  `feat(domain): accepted level by the lowest ceiling (RN-304)`.
 - **GitHub only through `gh api` (REST).** GraphQL is unavailable in cloud sessions, so
   `gh pr create`, `gh pr list`, `gh issue create` and `gh issue list` fail. Ready-made commands are
   at the top of [`.claude/skills/next-task/SKILL.md`](.claude/skills/next-task/SKILL.md).
@@ -97,6 +103,6 @@ If the change touches anonymization, evidence, gaps, classification, the plan, p
 matrices, also run `(cd backend && uv run python -m evaluation.run)` once `backend/evaluation/run.py`
 exists (task 04.16): no metric with a target of 0 (RN-904) may go above 0.
 
-**Do not run commands that `CLAUDE.md` ("Comandos") marks "(ainda não existe)"**, such as the
+**Do not run commands that `CLAUDE.md` ("Commands") marks "(does not exist yet)"**, such as the
 matrix validator (task 02.6), `alembic` (task 08.1), the API (task 08.7) or the frontend
 (task 09.10), and never fake their output: each one is created by a plan task.

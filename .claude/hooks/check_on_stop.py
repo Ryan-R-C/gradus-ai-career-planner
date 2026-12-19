@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Stop: antes de o Claude encerrar, roda as checagens do backend se houve mudança nele
-(no diretório de trabalho ou em commits do branch desde a origin/main).
+"""Stop: before Claude stops, runs the backend checks if the backend changed
+(in the working tree or in the branch's commits since origin/main).
 
-Se algo falhar, devolve {"decision": "block"} com o resumo dos erros, e o Claude
-continua trabalhando para corrigir. Proteções contra laço:
-- não bloqueia quando o Claude já está continuando por causa deste hook (stop_hook_active);
-- bloqueia no máximo MAX_BLOQUEIOS vezes por sessão.
+If something fails, returns {"decision": "block"} with a summary of the errors, and Claude
+keeps working to fix it. Loop protections:
+- does not block when Claude is already continuing because of this hook (stop_hook_active);
+- blocks at most MAX_BLOCKS times per session.
 """
 
 import json
@@ -16,10 +16,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-MAX_BLOQUEIOS = 3
-LINHAS_POR_FALHA = 30
+MAX_BLOCKS = 3
+LINES_PER_FAILURE = 30
 
-CHECAGENS = [
+CHECKS = [
     ("ruff check", ["ruff", "check", "."]),
     ("ruff format", ["ruff", "format", "--check", "."]),
     ("mypy", ["mypy", "src"]),
@@ -28,79 +28,79 @@ CHECAGENS = [
 ]
 
 
-def _arquivo_do_backend(caminho: str) -> bool:
-    return caminho.endswith((".py", "pyproject.toml", "uv.lock"))
+def _is_backend_file(path: str) -> bool:
+    return path.endswith((".py", "pyproject.toml", "uv.lock"))
 
 
-def houve_mudanca_no_backend(raiz: Path) -> bool:
-    """Mudança ainda não commitada ou já commitada no branch (desde a origin/main)."""
+def backend_changed(root: Path) -> bool:
+    """A change not committed yet, or already committed on the branch (since origin/main)."""
     status = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=all", "--", "backend"],
-        cwd=raiz,
+        cwd=root,
         capture_output=True,
         text=True,
         timeout=30,
     )
-    for linha in status.stdout.splitlines():
-        if _arquivo_do_backend(linha[3:].strip().strip('"')):
+    for line in status.stdout.splitlines():
+        if _is_backend_file(line[3:].strip().strip('"')):
             return True
-    # Sem isto, o trabalho já commitado passava sem as checagens.
-    no_branch = subprocess.run(
+    # Without this, work that was already committed would skip the checks.
+    on_branch = subprocess.run(
         ["git", "diff", "--name-only", "origin/main...HEAD", "--", "backend"],
-        cwd=raiz,
+        cwd=root,
         capture_output=True,
         text=True,
         timeout=30,
     )
-    if no_branch.returncode != 0:  # sem origin/main (clone raso, sem remoto)
+    if on_branch.returncode != 0:  # no origin/main (shallow clone, no remote)
         return False
-    return any(_arquivo_do_backend(c.strip()) for c in no_branch.stdout.splitlines())
+    return any(_is_backend_file(p.strip()) for p in on_branch.stdout.splitlines())
 
 
 def main() -> None:
-    dados = json.load(sys.stdin)
-    if dados.get("stop_hook_active"):
+    payload = json.load(sys.stdin)
+    if payload.get("stop_hook_active"):
         return
 
-    raiz = Path(os.environ.get("CLAUDE_PROJECT_DIR") or dados.get("cwd") or ".").resolve()
-    backend = raiz / "backend"
+    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".").resolve()
+    backend = root / "backend"
     if not (backend / "pyproject.toml").is_file() or not shutil.which("uv"):
         return
-    if not houve_mudanca_no_backend(raiz):
+    if not backend_changed(root):
         return
 
-    sessao = str(dados.get("session_id") or "sem-sessao").replace("/", "_")
-    contador = Path(tempfile.gettempdir()) / f"gradus-stop-{sessao}"
-    bloqueios = int(contador.read_text()) if contador.is_file() else 0
-    if bloqueios >= MAX_BLOQUEIOS:
+    session = str(payload.get("session_id") or "no-session").replace("/", "_")
+    counter = Path(tempfile.gettempdir()) / f"gradus-stop-{session}"
+    blocks = int(counter.read_text()) if counter.is_file() else 0
+    if blocks >= MAX_BLOCKS:
         return
 
-    falhas: list[str] = []
-    for nome, comando in CHECAGENS:
+    failures: list[str] = []
+    for name, command in CHECKS:
         try:
-            resultado = subprocess.run(
-                ["uv", "run", "--frozen", "--quiet", *comando],
+            result = subprocess.run(
+                ["uv", "run", "--frozen", "--quiet", *command],
                 cwd=backend,
                 capture_output=True,
                 text=True,
                 timeout=300,
             )
         except subprocess.TimeoutExpired:
-            falhas.append(f"### {nome}\n(passou de 5 minutos)")
+            failures.append(f"### {name}\n(took more than 5 minutes)")
             continue
-        sem_testes = nome == "pytest" and resultado.returncode == 5
-        if resultado.returncode != 0 and not sem_testes:
-            saida = (resultado.stdout + resultado.stderr).strip().splitlines()
-            falhas.append(f"### {nome}\n" + "\n".join(saida[-LINHAS_POR_FALHA:]))
+        no_tests = name == "pytest" and result.returncode == 5
+        if result.returncode != 0 and not no_tests:
+            output = (result.stdout + result.stderr).strip().splitlines()
+            failures.append(f"### {name}\n" + "\n".join(output[-LINES_PER_FAILURE:]))
 
-    if falhas:
-        contador.write_text(str(bloqueios + 1))
-        motivo = (
-            "As checagens do backend falharam. Corrija antes de encerrar; se a falha for "
-            "esperada (ex.: teste vermelho de propósito no TDD), diga isso explicitamente.\n\n"
-            + "\n\n".join(falhas)
+    if failures:
+        counter.write_text(str(blocks + 1))
+        reason = (
+            "The backend checks failed. Fix them before stopping; if the failure is "
+            "expected (e.g.: a test that is red on purpose in TDD), say so explicitly.\n\n"
+            + "\n\n".join(failures)
         )
-        print(json.dumps({"decision": "block", "reason": motivo}, ensure_ascii=False))
+        print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

@@ -16,9 +16,9 @@ e cada lacuna vira uma ação: ajuste no currículo, prova a construir ou trilha
 | --- | --- |
 | Especificação (regras `RN-xxx`) | [`docs/business-rules.md`](docs/business-rules.md) (fonte, em inglês) e [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) (tradução em português) |
 | Nomes das regras no código | [`docs/glossary.pt-BR.md`](docs/glossary.pt-BR.md) |
-| Plano de desenvolvimento | [`docs/plano/`](docs/plano/) |
+| Plano de desenvolvimento (etapas ainda em português) | [`docs/plano/`](docs/plano/) |
 | Decisões de arquitetura | [`docs/adr/`](docs/adr/) |
-| Guia para agentes (e pessoas) | [`CLAUDE.md`](CLAUDE.md) |
+| Guia para agentes (e pessoas), em inglês | [`CLAUDE.md`](CLAUDE.md) e a versão curta [`AGENTS.md`](AGENTS.md) |
 
 ## Como o desenvolvimento funciona
 

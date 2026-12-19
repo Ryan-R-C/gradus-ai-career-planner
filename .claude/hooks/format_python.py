@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""PostToolUse (Edit|MultiEdit|Write): formata e corrige o arquivo Python do backend recém-editado.
+"""PostToolUse (Edit|MultiEdit|Write): formats and fixes the backend Python file just edited.
 
-Roda `ruff format` e `ruff check --fix` só no arquivo tocado. `--unfixable F401` impede que o
-ruff apague um import ainda sem uso: no TDD é comum gravar o import numa edição e o uso na
-seguinte. O import sem uso não bloqueia aqui; o hook Stop, o `/verify` e o CI o cobram no
-fim. Se sobrar outro erro de lint, sai com código 2: o Claude Code mostra o stderr ao Claude,
-que corrige em seguida.
+Runs `ruff format` and `ruff check --fix` on the touched file only. `--unfixable F401` keeps ruff
+from deleting an import that is not used yet: in TDD the import is often written in one edit and
+used in the next. An unused import does not block here; the Stop hook, `/verify` and CI demand it
+at the end. If another lint error is left, the hook exits with code 2: Claude Code shows stderr
+to Claude, which fixes it next.
 """
 
 import json
@@ -15,51 +15,51 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Regras que o hook não corrige nem cobra durante a edição.
-ADIADAS = ("F401",)
+# Rules the hook neither fixes nor demands while editing.
+DEFERRED = ("F401",)
 
 
 def main() -> None:
-    dados = json.load(sys.stdin)
-    caminho = (dados.get("tool_input") or {}).get("file_path") or ""
-    if not caminho.endswith(".py"):
+    payload = json.load(sys.stdin)
+    path = (payload.get("tool_input") or {}).get("file_path") or ""
+    if not path.endswith(".py"):
         return
 
-    raiz = Path(os.environ.get("CLAUDE_PROJECT_DIR") or dados.get("cwd") or ".").resolve()
-    backend = raiz / "backend"
-    arquivo = Path(caminho).resolve()
-    if backend not in arquivo.parents or not (backend / "pyproject.toml").is_file():
+    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".").resolve()
+    backend = root / "backend"
+    file = Path(path).resolve()
+    if backend not in file.parents or not (backend / "pyproject.toml").is_file():
         return
-    if not shutil.which("uv") or not arquivo.is_file():
+    if not shutil.which("uv") or not file.is_file():
         return
 
     base = ["uv", "run", "--frozen", "--quiet", "ruff"]
-    subprocess.run([*base, "format", str(arquivo)], cwd=backend, capture_output=True, timeout=60)
-    checagem = subprocess.run(
+    subprocess.run([*base, "format", str(file)], cwd=backend, capture_output=True, timeout=60)
+    check = subprocess.run(
         [
             *base,
             "check",
             "--fix",
-            *(f"--unfixable={regra}" for regra in ADIADAS),
+            *(f"--unfixable={rule}" for rule in DEFERRED),
             "--output-format",
             "concise",
-            str(arquivo),
+            str(file),
         ],
         cwd=backend,
         capture_output=True,
         text=True,
         timeout=60,
     )
-    if checagem.returncode == 0:
+    if check.returncode == 0:
         return
-    problemas = [
-        linha
-        for linha in checagem.stdout.splitlines()
-        if ": " in linha and not any(f" {regra} " in linha for regra in ADIADAS)
+    problems = [
+        line
+        for line in check.stdout.splitlines()
+        if ": " in line and not any(f" {rule} " in line for rule in DEFERRED)
     ]
-    if problemas:
+    if problems:
         print(
-            f"ruff ainda aponta problemas em {arquivo.relative_to(raiz)}:\n" + "\n".join(problemas),
+            f"ruff still reports problems in {file.relative_to(root)}:\n" + "\n".join(problems),
             file=sys.stderr,
         )
         sys.exit(2)

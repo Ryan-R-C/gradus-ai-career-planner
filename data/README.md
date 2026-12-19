@@ -1,15 +1,18 @@
 # data/
 
-Arquivos versionados que o código lê. Nenhum deles é escrito de memória: cada conteúdo
-tem fonte registrada, e as mudanças entram em PR próprio.
+Versioned files that the code reads. None of them is written from memory: each content has a
+recorded source, and changes go in their own PR.
 
-| Caminho | O que é | Quem muda | Regra |
+| Path | What it is | Who changes it | Rule |
 | --- | --- | --- | --- |
-| `matrizes/` | Matrizes curadas em YAML, uma pasta por cargo e um arquivo por versão (`<ID>/<versão>.yaml`), nunca apagado; material de curadoria em `matrices/curation/` | PR com fonte de cada mudança e revisão humana | RN-403, RN-404, RN-410 |
-| `referencias/` | Cópias locais da ESCO (pt, en) e da CBO | Só `backend/scripts/download_references.py`; nunca à mão | RN-405 |
-| `allowed_domains.yaml` | Domínios aceitos na busca na web, com área e idiomas | À mão, em PR próprio | RN-607 |
-| `proof_domains.yaml` | Tipo de link de prova por domínio | À mão, em PR próprio | RN-206 |
-| `default_proof_types.yaml` | Tipos de prova para matrizes rascunho | À mão, em PR próprio | RN-605 |
-| `forbidden_terms.yaml` | Termos proibidos em texto gerado (pt e en) | À mão, em PR próprio | RN-808 |
+| `matrices/` | Curated YAML matrices, one folder per role and one file per version (`<ID>/<version>.yaml`), never deleted; curation material in `matrices/curation/` | A PR with the source of each change and human review | RN-403, RN-404, RN-410 |
+| `references/` | Local copies of ESCO (pt, en) and CBO | Only `backend/scripts/download_references.py`; never by hand | RN-405 |
+| `allowed_domains.yaml` | Domains accepted in web search, with area and languages | By hand, in its own PR | RN-607 |
+| `proof_domains.yaml` | Proof link type by domain | By hand, in its own PR | RN-206 |
+| `default_proof_types.yaml` | Proof types for draft matrices | By hand, in its own PR | RN-605 |
+| `forbidden_terms.yaml` | Forbidden terms in generated text (pt and en) | By hand, in its own PR | RN-808 |
 
-Os arquivos `.yaml` são criados nas etapas do plano que precisam deles.
+The `.yaml` files are created in the plan stages that need them. The Portuguese stage files in
+`docs/plano/` still call this folder `dados/` and use the old file names (`matrizes/`,
+`referencias/`, `curadoria/`, `dominios_permitidos.yaml`, `dominios_prova.yaml`,
+`tipos_prova_padrao.yaml`, `termos_proibidos.yaml`); `CLAUDE.md`, "The plan", maps them.

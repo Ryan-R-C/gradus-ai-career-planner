@@ -24,10 +24,17 @@ its own for long periods without breaking the golden rules in CLAUDE.md.
 4. **Automatic guards.** Permissions and hooks in `.claude/settings.json`: formatting after each
    edit, checks before finishing, and blocking of secrets, of manual edits to
    `data/references/` and of evaluation cases without `synthetic: true`. Editing
-   `docs/regras-de-negocio.md` always asks for approval.
+   `docs/business-rules.md` or `docs/regras-de-negocio.md` always asks for approval.
 5. **Gates on GitHub.** `main` only accepts PRs with green CI. The author merges.
 
 ## Consequences
 
 - Progress is visible in the plan, the issues and the PRs, not only in the conversations.
 - The author needs to answer the `duvida-rn` issues to unblock the blocked work.
+
+## Update (2026-12-19)
+
+The agent tooling and conventions switched to English: the skills, subagents and hooks were
+renamed (`/plan`, `/next-task`, `/verify`, `rule-reviewer`, `privacy-guardian`), task branches
+are named `stage-NN/<id>-<slug>`, and `docs/business-rules.md` became the source of the rules,
+with `docs/regras-de-negocio.md` as its translation. The decisions above are unchanged.

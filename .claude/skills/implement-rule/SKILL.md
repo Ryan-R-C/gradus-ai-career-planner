@@ -1,32 +1,33 @@
 ---
 name: implement-rule
-description: Implementa uma regra de negócio específica do Gradus (RN-xxx) com teste primeiro e rastreabilidade. Use quando o pedido citar uma RN pelo ID, por exemplo "@claude /implement-rule RN-510".
+description: Implements one specific Gradus business rule (RN-xxx) test first and with traceability. Use when the request cites an RN by its ID, for example "@claude /implement-rule RN-510".
 argument-hint: "RN-xxx [RN-yyy ...]"
 ---
 
 # /implement-rule $ARGUMENTS
 
-1. Leia em `docs/regras-de-negocio.md` o texto completo de cada regra pedida, as regras que ela
-   cita e os parâmetros da seção 13 que ela usa. Ache em `docs/plano/` a tarefa que cita a
-   regra e anote o id dela (ex.: `01.9`) e a etapa (`NN`). Confira, como no passo 1 de
-   `/next-task`, que as dependências dela estão na `main` e que ela não tem PR aberto (se
-   tiver, continue no branch dele). Se nenhuma tarefa do plano cobre a regra, pare e diga isso:
-   sem tarefa no plano não há código.
-2. Se a regra estiver ambígua, incompleta ou em conflito com outra ou com o código, pare:
-   abra uma issue `duvida-rn` com as seções do template "Dúvida de regra" (via `gh api`, como
-   em `/next-task`) e responda com o link.
-3. Crie o branch da tarefa no padrão do plano, `etapa-NN/<id-da-tarefa>-<slug>` (o id achado
-   no passo 1, ex.: `etapa-01/01.9-nivel-aceito`), a partir de `origin/main`, se ainda não
-   estiver nele:
-   `git fetch origin && git switch -c etapa-NN/<id-da-tarefa>-<slug> origin/main`.
-4. Escreva os testes primeiro, um por passo ou condição da regra, no formato
-   `test_rnXXX_<step>_<behavior>`, em inglês, incluindo as bordas (igual, zero, máximo, vazio).
-   Para regras numéricas, um teste de propriedade com Hypothesis.
-5. Implemente na camada certa (regra pura no domínio), com a RN na docstring e os parâmetros
-   vindos de `config.py`. O código é em inglês; os nomes que a RN define vêm de
-   `docs/glossary.md` (se faltar algum, acrescente a linha nas duas versões do glossário).
-6. Rode `/verify` até tudo passar. Peça revisão, em paralelo, ao subagente `rule-reviewer` e,
-   se a mudança mexer em texto da pessoa, LLM, persistência, logs ou API, ao
-   `privacy-guardian`. Corrija os achados procedentes (achado que depende do autor vira
-   issue `duvida-rn`) e siga o passo 5 de `/next-task` para entregar: o `- [x]` da tarefa
-   vai no próprio PR.
+1. Read in `docs/business-rules.md` the full text of each requested rule, the rules it cites and
+   the section 13 parameters it uses. Find in `docs/plano/` the task that cites the rule and note
+   its id (e.g.: `01.9`) and its stage (`NN`). Check, as in step 1 of `/next-task`, that its
+   dependencies are on `main` and that it has no open PR (if it has one, continue on that PR's
+   branch). If no plan task covers the rule, stop and say so: no plan task, no code.
+2. If the rule is ambiguous, incomplete or conflicts with another rule or with the code, stop:
+   open a `duvida-rn` issue with the sections of the "Rule question" template (through `gh api`,
+   as in `/next-task`) and answer with the link.
+3. Create the task's branch following the plan's pattern, `stage-NN/<task-id>-<slug>` (the id
+   found in step 1, e.g.: `stage-01/01.9-accepted-level`), from `origin/main`, if you are not on
+   it yet:
+   `git fetch origin && git switch -c stage-NN/<task-id>-<slug> origin/main`.
+   If the task already has a branch (including an older `etapa-NN/...` one), use that branch.
+4. Write the tests first, one per step or condition of the rule, in the format
+   `test_rnXXX_<step>_<behavior>`, covering the edges (equal, zero, maximum, empty). For numeric
+   rules, a Hypothesis property test.
+5. Implement in the right layer (a pure rule goes in the domain), with the RN in the docstring
+   and the parameters coming from `config.py`. Use the names of `docs/business-rules.md`, which
+   are the code's names (`docs/glossary.md` maps the Portuguese ones; if a name is missing, add
+   its row to both versions of the glossary).
+6. Run `/verify` until everything passes. Ask, in parallel, the `rule-reviewer` subagent and,
+   if the change touches text from the person, an LLM, persistence, logs or the API,
+   `privacy-guardian` for a review. Fix the valid findings (a finding that depends on the author
+   becomes a `duvida-rn` issue) and follow step 5 of `/next-task` to deliver: the task's `- [x]`
+   goes in its own PR.

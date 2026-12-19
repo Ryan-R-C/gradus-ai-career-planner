@@ -1,18 +1,18 @@
 ---
 name: verify
-description: Roda todas as checagens do Gradus (testes, lint, formatação, mypy, contratos de arquitetura, rastreabilidade e, quando a mudança pede, a avaliação com metas zero). Use antes de dar qualquer tarefa por concluída e antes de abrir PR.
+description: Runs every Gradus check (tests, lint, formatting, mypy, architecture contracts, traceability and, when the change calls for it, the evaluation with zero targets). Use before calling any task done and before opening a PR.
 ---
 
 # /verify
 
-Rode tudo a partir da raiz do repositório e só declare sucesso se tudo passar. Corrija o que
-falhar; não enfraqueça teste, regra de lint ou conferência de evidência para passar. Cada bloco
-roda num subshell `( ... )`, então o diretório volta para a raiz ao fim dele.
+Run everything from the repository root and only declare success if everything passes. Fix
+whatever fails; do not weaken a test, a lint rule or the evidence check to make it pass. Each
+block runs in a `( ... )` subshell, so the directory goes back to the root at the end of it.
 
 ## Backend
 
-Os mesmos passos do job Backend do `.github/workflows/ci.yml`. `CI=1` carrega o perfil `ci` do
-Hypothesis (500 exemplos, em `backend/tests/domain/conftest.py`), como no GitHub Actions.
+The same steps as the Backend job of `.github/workflows/ci.yml`. `CI=1` loads the Hypothesis
+`ci` profile (500 examples, in `backend/tests/domain/conftest.py`), as in GitHub Actions.
 
 ```bash
 (cd backend \
@@ -24,22 +24,22 @@ Hypothesis (500 exemplos, em `backend/tests/domain/conftest.py`), como no GitHub
   && CI=1 uv run pytest -q)
 ```
 
-## Matrizes
+## Matrices
 
-Só se existir `backend/src/gradus/adapters/matrices/__main__.py` (tarefa 02.6):
+Only if `backend/src/gradus/adapters/matrices/__main__.py` exists (task 02.6):
 
 ```bash
 if [ -f backend/src/gradus/adapters/matrices/__main__.py ]; then
   (cd backend && uv run python -m gradus.adapters.matrices)
 else
-  echo "Matrizes: pulado (o comando da tarefa 02.6 ainda não existe)"
+  echo "Matrices: skipped (task 02.6's command does not exist yet)"
 fi
 ```
 
 ## Frontend
 
-Só se existir `frontend/package.json` (tarefa 09.10). Os scripts que não existirem no
-`package.json` são pulados, como no CI:
+Only if `frontend/package.json` exists (task 09.10). Scripts missing from `package.json` are
+skipped, as in CI:
 
 ```bash
 if [ -f frontend/package.json ]; then
@@ -50,36 +50,35 @@ if [ -f frontend/package.json ]; then
     && npm test --if-present \
     && npm run build --if-present)
 else
-  echo "Frontend: pulado (ainda não há frontend/package.json)"
+  echo "Frontend: skipped (there is no frontend/package.json yet)"
 fi
 ```
 
-## Rastreabilidade
+## Traceability
 
-Na raiz do repositório:
+At the repository root:
 
 ```bash
-python3 scripts/rn_traceability.py         # o plano cobre toda RN (precisa sair com 0)
-python3 scripts/rn_traceability.py --code  # informativo
+python3 scripts/rn_traceability.py         # the plan covers every RN (must exit 0)
+python3 scripts/rn_traceability.py --code  # informational
 ```
 
-## Avaliação (RN-905)
+## Evaluation (RN-905)
 
-Se a mudança tocou anonimização, evidência, avaliação, lacunas, classificação, plano, prompts
-ou matrizes, e `backend/evaluation/run.py` já existe (tarefa 04.16):
+If the change touched anonymization, evidence, evaluation, gaps, classification, the plan,
+prompts or matrices, and `backend/evaluation/run.py` already exists (task 04.16):
 
 ```bash
 if [ -f backend/evaluation/run.py ]; then
   (cd backend && uv run python -m evaluation.run)
 else
-  echo "Avaliação: pulada (backend/evaluation/run.py ainda não existe)"
+  echo "Evaluation: skipped (backend/evaluation/run.py does not exist yet)"
 fi
 ```
 
-Nenhuma métrica com meta 0 (RN-904) pode passar de 0. Se a avaliação precisar de chave de LLM
-que não está no ambiente, diga isso no PR em vez de pular em silêncio.
+No metric with a target of 0 (RN-904) may go above 0. If the evaluation needs an LLM key that is
+not in the environment, say so in the PR instead of skipping it silently.
 
-## Resposta
+## Answer
 
-Uma linha por checagem (passou / falhou e por quê; pulada e por quê). Nada de "deve passar":
-rode.
+One line per check (passed / failed and why; skipped and why). No "should pass": run it.

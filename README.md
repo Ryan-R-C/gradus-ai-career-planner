@@ -17,9 +17,9 @@ to build or a study track.
 | --- | --- |
 | Specification (`RN-xxx` rules) | [`docs/business-rules.md`](docs/business-rules.md) (the source) and [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) (Portuguese translation) |
 | Rule names in the code | [`docs/glossary.md`](docs/glossary.md) |
-| Development plan (in Portuguese) | [`docs/plano/`](docs/plano/) |
+| Development plan (stage files still in Portuguese) | [`docs/plano/`](docs/plano/) |
 | Architecture decisions | [`docs/adr/`](docs/adr/) |
-| Guide for agents (and people), in Portuguese | [`CLAUDE.md`](CLAUDE.md) |
+| Guide for agents (and people) | [`CLAUDE.md`](CLAUDE.md) and its short version [`AGENTS.md`](AGENTS.md) |
 
 ## How development works
 

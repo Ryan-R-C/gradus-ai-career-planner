@@ -1,89 +1,94 @@
 ---
 name: plan
-description: Cria ou refaz o plano de desenvolvimento do Gradus em docs/plano/, com subagentes stage-planner trabalhando em paralelo numa worktree, e abre um PR com o plano. Use quando docs/plano/README.md não existir, quando o autor pedir replanejamento ou depois de uma mudança grande nas regras.
-argument-hint: "[etapas a (re)planejar, ex.: 7-9; vazio = todas as pendentes]"
+description: Creates or redoes the Gradus development plan in docs/plano/, with stage-planner subagents working in parallel in a worktree, and opens a PR with the plan. Use when docs/plano/README.md does not exist, when the author asks for replanning or after a large change in the rules.
+argument-hint: "[stages to (re)plan, e.g.: 7-9; empty = all pending ones]"
 ---
 
 # /plan
 
-Planeje as etapas pedidas em `$ARGUMENTS` (vazio: todas as etapas ainda não concluídas da
-"Ordem de implementação" do CLAUDE.md). O plano é executado depois por `/next-task`,
-sem você por perto, então ele precisa ser concreto.
+Plan the stages requested in `$ARGUMENTS` (empty: every stage of the "Implementation order" in
+CLAUDE.md that is not done yet). The plan is executed later by `/next-task`, without you
+around, so it has to be concrete.
 
-## 1. Preparar a worktree
+New and replanned stage files are written in English (`docs/plano/_modelo.md` is the template).
+The existing stage files are still in Portuguese; `CLAUDE.md`, "The plan", says how they will be
+translated. Do not translate a stage you were not asked to replan.
+
+## 1. Prepare the worktree
 
 ```bash
 git fetch origin
-DATA=$(date +%Y-%m-%d)
-git worktree add .worktrees/plano-$DATA -b plano/$DATA origin/main
+DATE=$(date +%Y-%m-%d)
+git worktree add .worktrees/plan-$DATE -b plan/$DATE origin/main
 ```
 
-Todo arquivo do plano é gravado em `.worktrees/plano-$DATA/docs/plano/`. A worktree isola o
-planejamento do que estiver em andamento no checkout principal.
+Every plan file is written in `.worktrees/plan-$DATE/docs/plano/`. The worktree isolates the
+planning from whatever is in progress in the main checkout.
 
-## 2. Ler o contexto
+## 2. Read the context
 
-Leia `CLAUDE.md`, `docs/regras-de-negocio.md`, `docs/plano/_modelo.md`, o plano atual (se
-houver), `docs/adr/` e as issues `duvida-rn` (abertas e fechadas: respostas do autor nos
-comentários valem como decisão; não as contradiga):
+Read `CLAUDE.md`, `docs/business-rules.md`, `docs/plano/_modelo.md`, the current plan (if any),
+`docs/adr/` and the `duvida-rn` issues (open and closed: the author's answers in the comments
+count as decisions; do not contradict them):
 
 ```bash
 gh api 'repos/{owner}/{repo}/issues?labels=duvida-rn&state=all&per_page=100' --jq '.[] | "#\(.number) [\(.state)] \(.title)"'
 gh api repos/{owner}/{repo}/issues/N/comments --jq '.[].body'
 ```
 
-Use sempre `gh api` (REST): o GraphQL do GitHub não está disponível nas sessões na nuvem, então
-`gh issue ...` e `gh pr ...` falham lá.
+Always use `gh api` (REST): GitHub's GraphQL is unavailable in cloud sessions, so `gh issue ...`
+and `gh pr ...` fail there.
 
-## 3. Dividir e despachar em paralelo
+## 3. Split and dispatch in parallel
 
-Agrupe as etapas em 3 a 5 lotes de tamanho parecido, mantendo juntas as que dependem muito
-uma da outra. Para as 14 etapas, um bom ponto de partida é: 1–2, 3–6, 7–9, 10–14.
+Group the stages into 3 to 5 batches of similar size, keeping together the ones that depend
+heavily on each other. For the 14 stages, a good starting point is: 1–2, 3–6, 7–9, 10–14.
 
-Dispare **um subagente `stage-planner` por lote, todos na mesma mensagem**, para rodarem
-em paralelo. Cada pedido diz: o caminho absoluto da worktree, as etapas do lote, o que já
-existe no código e as decisões já tomadas em issues `duvida-rn`.
+Launch **one `stage-planner` subagent per batch, all in the same message**, so they run in
+parallel. Each request states: the absolute path of the worktree, the batch's stages, what
+already exists in the code and the decisions already made in `duvida-rn` issues.
 
-## 4. Consolidar
+## 4. Consolidate
 
-Quando todos voltarem:
+When they all return:
 
-1. Leia cada `etapa-NN-*.md` e corrija inconsistências entre lotes (dependências, nomes de
-   arquivos, tarefas duplicadas ou órfãs).
-2. Escreva `docs/plano/README.md` com: como o plano é executado (fluxo de `/next-task`),
-   tabela das etapas (número, título, status, dependências, arquivo), caminho crítico, e a
-   lista consolidada de questões abertas.
-3. Rode na worktree `python3 scripts/rn_traceability.py`. Toda RN precisa aparecer em
-   alguma etapa; corrija até sair com código 0.
+1. Read each stage file and fix inconsistencies between batches (dependencies, file names,
+   duplicated or orphan tasks).
+2. Write `docs/plano/README.md` with: how the plan is executed (the `/next-task` flow), the table
+   of stages (number, title, status, dependencies, file), the critical path, and the
+   consolidated list of open questions.
+3. Run `python3 scripts/rn_traceability.py` in the worktree. Every RN must appear in some stage;
+   fix it until it exits with code 0.
 
-## 5. Publicar
+## 5. Publish
 
-Antes do PR, grave o corpo dele em `/tmp/resumo-plano.md`, seguindo
-`.github/pull_request_template.md`: em "O que muda", as etapas (re)planejadas e o número de
-tarefas de cada uma; em "Plano e regras", a saída de `python3 scripts/rn_traceability.py`; em
-"O que ficou de fora", as questões abertas que bloqueiam o início (as da etapa 1 primeiro).
-
-```bash
-cd .worktrees/plano-$DATA
-git add docs/plano && git commit -m "docs(plano): plano de desenvolvimento ($DATA)"
-git push -u origin plano/$DATA
-gh api repos/{owner}/{repo}/pulls -f title="Plano de desenvolvimento ($DATA)" \
-  -f head=plano/$DATA -f base=main -F body=@/tmp/resumo-plano.md
-```
-
-Crie **uma issue `duvida-rn` por etapa** que tenha questões novas, com rótulos `duvida-rn` e
-`etapa-NN`, o texto completo das questões em checklist (`- [ ] **Q-NN-k** ...`) e instruções
-para o autor responder citando o ID; grave o corpo em `/tmp/duvidas-etapa-NN.md` antes do
-comando abaixo. Cite o número da issue no topo da seção "Questões abertas"
-de cada etapa e na tabela do README do plano. Questões que já têm issue não se repetem.
+Before the PR, write its body to `/tmp/plan-summary.md`, following
+`.github/pull_request_template.md`: under "What changes", the (re)planned stages and the number
+of tasks in each; under "Plan and rules", the output of `python3 scripts/rn_traceability.py`;
+under "Left out", the open questions that block the start (stage 1's first).
 
 ```bash
-gh api repos/{owner}/{repo}/issues -f title='[etapa-NN] Dúvidas de regra: <título> (K questões)' \
-  -F body=@/tmp/duvidas-etapa-NN.md -f 'labels[]=duvida-rn' -f 'labels[]=etapa-NN'
+cd .worktrees/plan-$DATE
+git add docs/plano && git commit -m "docs(plan): development plan ($DATE)"
+git push -u origin plan/$DATE
+gh api repos/{owner}/{repo}/pulls -f title="Development plan ($DATE)" \
+  -f head=plan/$DATE -f base=main -F body=@/tmp/plan-summary.md
 ```
-Depois: `git worktree remove .worktrees/plano-$DATA`.
 
-## 6. Relatar
+Create **one `duvida-rn` issue per stage** that has new questions, with the labels `duvida-rn`
+and `etapa-NN` (the label names are historical and stay as they are), the full text of the
+questions as a checklist (`- [ ] **Q-NN-k** ...`) and instructions for the author to answer
+citing the ID; write the body to `/tmp/questions-stage-NN.md` before the command below. Cite the
+issue number at the top of each stage's "Open questions" section and in the plan README's
+table. Questions that already have an issue are not repeated.
 
-Resposta curta: link do PR, número de etapas e tarefas, as questões abertas que bloqueiam o
-início (as da etapa 1 primeiro) e o próximo passo.
+```bash
+gh api repos/{owner}/{repo}/issues -f title='[stage-NN] Rule questions: <title> (K questions)' \
+  -F body=@/tmp/questions-stage-NN.md -f 'labels[]=duvida-rn' -f 'labels[]=etapa-NN'
+```
+Then: `git worktree remove .worktrees/plan-$DATE`.
+
+## 6. Report
+
+A short answer: the PR link, the number of stages and tasks, the open questions that block the
+start (stage 1's first) and the next step.

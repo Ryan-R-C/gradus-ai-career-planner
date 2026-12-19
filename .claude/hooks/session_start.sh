@@ -1,47 +1,47 @@
 #!/usr/bin/env bash
-# SessionStart: prepara o ambiente (só em sessões na nuvem) e dá contexto ao Claude.
-# O que este script imprime em stdout entra no contexto da sessão.
+# SessionStart: prepares the environment (only in cloud sessions) and gives Claude context.
+# What this script prints to stdout goes into the session's context.
 set -u
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
   if [ -f backend/pyproject.toml ] && command -v uv >/dev/null 2>&1; then
     (cd backend && uv sync --frozen -q) >/dev/null 2>&1 \
-      || echo "Aviso: 'uv sync' falhou no backend; rode-o antes dos testes."
+      || echo "Warning: 'uv sync' failed in the backend; run it before the tests."
   fi
   if [ -f frontend/package-lock.json ]; then
     (cd frontend && npm ci --silent) >/dev/null 2>&1 \
-      || echo "Aviso: 'npm ci' falhou no frontend."
+      || echo "Warning: 'npm ci' failed in the frontend."
   fi
   if [ -f backend/alembic.ini ] && command -v docker >/dev/null 2>&1; then
     docker compose up -d db >/dev/null 2>&1 \
-      || echo "Aviso: não consegui subir o PostgreSQL com 'docker compose up -d db'."
+      || echo "Warning: could not start PostgreSQL with 'docker compose up -d db'."
   fi
 fi
 
-echo "## Contexto do Gradus (hook SessionStart)"
-# Em HEAD destacado, `git branch --show-current` sai vazio: mostra o commit.
+echo "## Gradus context (SessionStart hook)"
+# On a detached HEAD, `git branch --show-current` prints nothing: show the commit instead.
 branch=$(git branch --show-current 2>/dev/null)
-[ -n "$branch" ] || branch="(HEAD destacado em $(git rev-parse --short HEAD 2>/dev/null || echo '?'))"
-echo "- Branch atual: $branch"
-echo "- Estado (docs/STATUS.md):"
+[ -n "$branch" ] || branch="(detached HEAD at $(git rev-parse --short HEAD 2>/dev/null || echo '?'))"
+echo "- Current branch: $branch"
+echo "- Status (docs/STATUS.md):"
 head -n 40 docs/STATUS.md 2>/dev/null | sed '/^$/d; s/^/  /'
 
 if [ ! -f docs/plano/README.md ]; then
-  echo "- Ainda não há plano de desenvolvimento em docs/plano/. Antes de escrever código, rode /plan."
+  echo "- There is no development plan in docs/plano/ yet. Before writing code, run /plan."
 else
-  echo "- Plano de desenvolvimento: docs/plano/README.md. Para seguir sozinho, use /next-task."
+  echo "- Development plan: docs/plano/README.md. To go on by yourself, use /next-task."
 fi
 
 if command -v gh >/dev/null 2>&1; then
-  # REST, não GraphQL: o GraphQL do GitHub não está disponível nas sessões na nuvem.
-  # Sem acesso (sem token, sem rede, repositório errado), o gh sai com código != 0 ou devolve
-  # um objeto de erro em vez de uma lista: nesses casos nada é mostrado como dúvida.
-  if duvidas=$(timeout 10 gh api 'repos/{owner}/{repo}/issues?labels=duvida-rn&state=open&per_page=20' \
+  # REST, not GraphQL: GitHub's GraphQL is unavailable in cloud sessions.
+  # Without access (no token, no network, wrong repository), gh exits with a code != 0 or returns
+  # an error object instead of a list: in those cases nothing is shown as an open question.
+  if questions=$(timeout 10 gh api 'repos/{owner}/{repo}/issues?labels=duvida-rn&state=open&per_page=20' \
       --jq 'if type == "array" then .[] | select(.pull_request == null) | "  #\(.number) \(.title)" else empty end' \
-      2>/dev/null) && [ -n "$duvidas" ]; then
-    echo "- Dúvidas de regra em aberto (não implemente o que depende delas):"
-    echo "$duvidas"
+      2>/dev/null) && [ -n "$questions" ]; then
+    echo "- Open rule questions (label duvida-rn; do not implement what depends on them):"
+    echo "$questions"
   fi
 fi
 exit 0

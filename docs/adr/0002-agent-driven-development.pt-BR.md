@@ -23,10 +23,17 @@ precisa trabalhar sozinho por longos períodos sem quebrar as regras de ouro do 
 4. **Guardas automáticas.** Permissões e hooks em `.claude/settings.json`: formatação após cada
    edição, checagens antes de encerrar, bloqueio de segredos, de edição manual de
    `data/references/` e de caso de avaliação sem `synthetic: true`. Editar
-   `docs/regras-de-negocio.md` sempre pede aprovação.
+   `docs/business-rules.md` ou `docs/regras-de-negocio.md` sempre pede aprovação.
 5. **Portões no GitHub.** A `main` só aceita PR com o CI verde. O autor faz o merge.
 
 ## Consequências
 
 - O progresso fica visível no plano, nas issues e nos PRs, não só nas conversas.
 - O autor precisa responder às issues `duvida-rn` para destravar o trabalho bloqueado.
+
+## Atualização (19/12/2026)
+
+As ferramentas e convenções dos agentes passaram para o inglês: skills, subagentes e hooks
+foram renomeados (`/plan`, `/next-task`, `/verify`, `rule-reviewer`, `privacy-guardian`), os
+branches de tarefa se chamam `stage-NN/<id>-<slug>`, e `docs/business-rules.md` passou a ser a
+fonte das regras, com `docs/regras-de-negocio.md` como tradução. As decisões acima não mudam.

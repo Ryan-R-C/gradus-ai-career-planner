@@ -6,8 +6,10 @@ Reads the IDs from docs/business-rules.md (the source of the rules) and checks w
     python3 scripts/rn_traceability.py           # plan: is every rule in some stage?
     python3 scripts/rn_traceability.py --code    # code: which rules already have a test and an implementation?
 
-In plan mode, it exits with code 1 if some rule is not in any docs/plano/etapa-*.md file. In
-code mode, it only reports (the code grows stage by stage).
+In plan mode, it exits with code 1 if some rule is not in any stage file. The stage files are
+docs/plano/etapa-*.md today (in Portuguese); stage-*.md files, in docs/plano/ or in docs/plan/
+(where the follow-up translation moves them), are read too. In code mode, it only reports (the
+code grows stage by stage).
 """
 
 import argparse
@@ -18,7 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SPECIFICATION = ROOT / "docs" / "business-rules.md"
-PLAN = ROOT / "docs" / "plano"
+PLAN_FOLDERS = (ROOT / "docs" / "plano", ROOT / "docs" / "plan")
+STAGE_PATTERNS = ("etapa-*.md", "stage-*.md")
 SOURCES = ROOT / "backend" / "src"
 TESTS = ROOT / "backend" / "tests"
 
@@ -40,9 +43,16 @@ def mentions(files: list[Path], pattern: re.Pattern[str]) -> dict[str, set[str]]
 
 
 def plan_mode(rules: list[str]) -> int:
-    stages = sorted(PLAN.glob("etapa-*.md"))
+    stages = sorted(
+        {
+            stage
+            for folder in PLAN_FOLDERS
+            for pattern in STAGE_PATTERNS
+            for stage in folder.glob(pattern)
+        }
+    )
     if not stages:
-        print("No docs/plano/etapa-*.md file found. Run /plan.")
+        print("No stage file (docs/plano/etapa-*.md or stage-*.md) found. Run /plan.")
         return 1
     where = mentions(stages, MENTION)
     missing = [rn for rn in rules if rn not in where]
