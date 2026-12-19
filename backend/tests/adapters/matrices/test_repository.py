@@ -116,8 +116,8 @@ def test_rn403_repository_reads_only_the_version_files_of_each_matrix_folder(
 ) -> None:
     """Curation material (Q-02-4 (B)), hidden files, other extensions and links are not read;
     a `.yaml` directly in the folder is misplaced."""
-    (tmp_path / "curadoria").mkdir()
-    shutil.copy(FIXTURE, tmp_path / "curadoria" / "FICTITIOUS_MATRIX.yaml")
+    (tmp_path / "curation").mkdir()
+    shutil.copy(FIXTURE, tmp_path / "curation" / "FICTITIOUS_MATRIX.yaml")
     (tmp_path / ".hidden").mkdir()
     shutil.copy(FIXTURE, tmp_path / ".hidden" / "1.0.yaml")
     (tmp_path / "FICTITIOUS_MATRIX").mkdir()

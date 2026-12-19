@@ -1,4 +1,4 @@
-"""`MatrixRepository` over the YAML files of `dados/matrizes/`.
+"""`MatrixRepository` over the YAML files of `data/matrices/`.
 
 RN-403, RN-404 and RN-410 (partial: every version stays available).
 """
@@ -16,7 +16,7 @@ from gradus.ports.references import References
 
 logger = logging.getLogger(__name__)
 
-CURATION_FOLDER = "curadoria"
+CURATION_FOLDER = "curation"
 """Curation material (Q-02-4 (B)), next to the matrices; the application never reads it."""
 
 
@@ -33,7 +33,7 @@ class YamlMatrixRepository:
     """Reads `<directory>/<ID>/<version>.yaml` once, at construction (Q-02-3 (A)), and keeps
     only the valid curated matrices.
 
-    Read: the `.yaml` files of each first-level folder, except `curadoria/` (Q-02-4 (B)).
+    Read: the `.yaml` files of each first-level folder, except `curation/` (Q-02-4 (B)).
     Hidden files and folders, symbolic links and other extensions are ignored. A `.yaml` file
     directly in `<directory>` is misplaced (`misplaced_file`) and a DRAFT matrix is refused
     (`not_curated`): drafts are generated (stage 11), never kept here.

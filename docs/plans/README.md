@@ -1,3 +1,3 @@
 # docs/plans
 
-O plano oficial do Gradus é o `docs/plano/`; aqui a Trama grava só o pedaço aprovado dele, convertido em tarefas.
+The official Gradus plan is `docs/plano/`; here Trama writes only its approved slice, turned into tasks.

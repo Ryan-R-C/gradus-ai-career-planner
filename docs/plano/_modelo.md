@@ -1,48 +1,49 @@
-# Etapa NN — Título
+# Stage NN — Title
 
-> Origem: CLAUDE.md, "Ordem de implementação", item NN.
-> Status: PENDENTE <!-- PENDENTE | EM_ANDAMENTO | CONCLUIDA -->
+> Origin: CLAUDE.md, "Implementation order", item NN.
+> Status: PENDING <!-- PENDING | IN_PROGRESS | DONE -->
 
-## Objetivo
+## Goal
 
-Uma ou duas frases: o que existe ao fim da etapa que não existia antes.
+One or two sentences: what exists at the end of the stage that did not exist before.
 
-## Regras cobertas
+## Rules covered
 
-| RN | O que esta etapa entrega | Completa? |
+| RN | What this stage delivers | Complete? |
 | --- | --- | --- |
-| RN-xxx | ... | sim / parcial (resto na etapa MM) |
+| RN-xxx | ... | yes / partial (the rest in stage MM) |
 
-## Depende de
+## Depends on
 
-- Etapa MM (motivo) · ou "nenhuma".
+- Stage MM (reason) · or "none".
 
-## Entregáveis
+## Deliverables
 
-Arquivos e pastas criados ou alterados (caminhos da seção "Estrutura" do CLAUDE.md).
+Files and folders created or changed (paths from the "Structure" section of CLAUDE.md).
 
-## Tarefas
+## Tasks
 
-Cada tarefa vira um branch `etapa-NN/<slug>` e um PR. Ordem de execução de cima para baixo.
+Each task becomes a `stage-NN/<id>-<slug>` branch and a PR. Execution order from top to bottom.
+Code names (files, functions, tests, rule names) are the names of `docs/business-rules.md`.
 
-- [ ] **NN.1 Título curto** · RN-xxx, RN-yyy · Tamanho P/M/G · Depende de: —
-  - Teste primeiro: `test_rnxxx_<passo>_<comportamento>` (o que o teste prova).
-  - Implementação: arquivos e funções.
-  - Pronto quando: critério verificável (comando que passa, métrica, arquivo que existe).
+- [ ] **NN.1 Short title** · RN-xxx, RN-yyy · Size S/M/L · Depends on: —
+  - Test first: `test_rnxxx_<step>_<behavior>` (what the test proves).
+  - Implementation: files and functions.
+  - Done when: a verifiable criterion (a command that passes, a metric, a file that exists).
 
-## Decisões técnicas
+## Technical decisions
 
-Escolhas de implementação que esta etapa precisa fazer e que não estão nas RN.
-As que forem difíceis de desfazer viram ADR em `docs/adr/`.
+Implementation choices this stage has to make that are not in the RN. The ones that are hard to
+undo become an ADR in `docs/adr/`.
 
-## Riscos
+## Risks
 
-O que pode dar errado e como a etapa reduz o risco.
+What can go wrong and how the stage reduces the risk.
 
-## Questões abertas sobre as regras
+## Open questions about the rules
 
-Ambiguidades, lacunas ou conflitos encontrados nas RN. **Não resolva aqui**: as questões da
-etapa vão juntas, em checklist, para uma issue `duvida-rn` da etapa, e cada uma bloqueia só as
-tarefas listadas.
+Ambiguities, gaps or conflicts found in the RN. **Do not resolve them here**: the stage's
+questions go together, as a checklist, into one `duvida-rn` issue for the stage, and each one
+blocks only the tasks listed.
 
-- **Q-NN-1** (RN-xxx): pergunta objetiva. Opções possíveis. Tarefas bloqueadas: NN.k.
+- **Q-NN-1** (RN-xxx): an objective question. Possible options. Blocked tasks: NN.k.

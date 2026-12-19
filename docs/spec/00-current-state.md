@@ -1,30 +1,30 @@
-# Estado atual (adoção)
+# Current state (adoption)
 
-Mapa do Gradus na adoção da Trama (18/12/2026), sem mudar código do app, como pede o modo de adoção da Trama. O estado do dia a dia continua em `docs/ESTADO.md`.
+A map of Gradus at its Trama adoption (2026-12-18), without changing the app's code, as Trama's adoption mode asks. The day-to-day status stays in `docs/STATUS.md`.
 
 ## Stack
 
-Hoje: Python 3.12 com uv, pacote `backend/src/gradus` com Pydantic v2 e PyYAML; `frontend/` só tem `src/i18n/`. Previsto no ADR 0001, e adicionado na etapa que precisar: FastAPI, PostgreSQL com SQLAlchemy 2 e Alembic, Presidio; frontend React + Vite + TypeScript.
+Today: Python 3.12 with uv, the `backend/src/gradus` package with Pydantic v2 and PyYAML; `frontend/` only has `src/i18n/`. Planned in ADR 0001, and added in the stage that needs it: FastAPI, PostgreSQL with SQLAlchemy 2 and Alembic, Presidio; a React + Vite + TypeScript frontend.
 
-## Checagem
+## Check
 
 `cd backend && uv run pytest && uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run lint-imports`
 
-## Testes
+## Tests
 
-pytest com Hypothesis, ruff, mypy (strict no domínio) e import-linter em `backend/`. O hook Stop roda as checagens ao fim da sessão.
+pytest with Hypothesis, ruff, mypy (strict in the domain) and import-linter in `backend/`. The Stop hook runs the checks at the end of the session.
 
-## Fontes da verdade
+## Sources of truth
 
-- `docs/regras-de-negocio.md`: regras de negócio (RN-xxx)
-- `CLAUDE.md`, seção "Regras de ouro": os não negociáveis, que citam as RN de cada um
-- `docs/adr/0001-stack-and-architecture.pt-BR.md`: decisão de stack e arquitetura
-- Plano: `docs/plano/` (tarefas por etapa; índice em `docs/plano/README.md`).
+- `docs/business-rules.md`: business rules (RN-xxx), the source; `docs/regras-de-negocio.md` is its Portuguese translation
+- `CLAUDE.md`, "Golden rules" section: the non-negotiables, which cite the RN of each one
+- `docs/adr/0001-stack-and-architecture.md`: stack and architecture decision
+- Plan: `docs/plano/` (tasks by stage; index in `docs/plano/README.md`).
 
-## Skills e hooks do projeto
+## Project skills and hooks
 
-`planejar`, `proxima-tarefa`, `implementar-rn`, `verificar`; subagentes `planejador-etapa`, `revisor-rn`, `guardiao-privacidade`; hooks em `.claude/hooks/`.
+`plan`, `next-task`, `implement-rule`, `verify`; subagents `stage-planner`, `rule-reviewer`, `privacy-guardian`; hooks in `.claude/hooks/`. (At adoption they still had Portuguese names; they were renamed on 2026-12-19.)
 
-## Lacunas conhecidas
+## Known gaps
 
-O `frontend/` ainda não tem `package.json`, então a checagem cobre só o backend. O estado do dia (tarefa em curso, PRs abertos) fica em `docs/ESTADO.md`.
+`frontend/` has no `package.json` yet, so the check covers only the backend. The day's status (task in progress, open PRs) lives in `docs/STATUS.md`.

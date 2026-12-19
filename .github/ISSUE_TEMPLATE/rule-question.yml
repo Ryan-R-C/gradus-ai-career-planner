@@ -1,0 +1,41 @@
+name: Rule question
+description: "An RN is ambiguous, incomplete or conflicting. The author decides; nobody invents a rule."
+title: "[RN-xxx] "
+# The label name is historical (Portuguese for "rule question") and stays: open issues carry it.
+labels: ["duvida-rn"]
+body:
+  - type: input
+    id: rules
+    attributes:
+      label: Rules involved
+      placeholder: "RN-510, RN-305"
+    validations:
+      required: true
+  - type: textarea
+    id: excerpt
+    attributes:
+      label: What the specification says
+      description: "Quote the exact excerpt of docs/business-rules.md (and of CLAUDE.md, if relevant)."
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Where the question is
+      description: "Ambiguity, gap or conflict. Give a concrete case in which two readings lead to different results."
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options
+      description: "Possible readings and the consequence of each one. Mark the one that seems safest, if any."
+    validations:
+      required: true
+  - type: textarea
+    id: blocks
+    attributes:
+      label: What is blocked
+      description: "Plan tasks (e.g.: 05.2) and PRs waiting for the answer."
+    validations:
+      required: true

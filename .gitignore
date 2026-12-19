@@ -1,13 +1,13 @@
-# Segredos (CLAUDE.md, "Convenções")
+# Secrets (CLAUDE.md, "Conventions")
 .env
 .env.local
 .env.*.local
 
-# Claude Code: preferências locais e worktrees de trabalho
+# Claude Code: local preferences and working worktrees
 .claude/settings.local.json
 .worktrees/
 
-# Currículos nunca entram no git (RN-208, RN-901), exceto os sintéticos do conjunto de teste
+# Resumes never go into git (RN-208, RN-901), except the synthetic ones of the test set
 *.pdf
 *.docx
 !backend/evaluation/data/**/*.pdf
@@ -34,7 +34,7 @@ build/
 node_modules/
 frontend/dist/
 
-# Sistema e editores
+# System and editors
 .DS_Store
 .idea/
 .vscode/

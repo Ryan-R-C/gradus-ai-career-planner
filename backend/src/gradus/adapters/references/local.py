@@ -45,7 +45,7 @@ _OCCUPATION_INDEX: Final[Mapping[ReferenceSystem, str]] = MappingProxyType(
 
 
 class LocalReferences(References):
-    """`References` over the copies' directory (usually `dados/referencias/`)."""
+    """`References` over the copies' directory (usually `data/references/`)."""
 
     def __init__(self, directory: Path) -> None:
         self._directory = Path(directory)

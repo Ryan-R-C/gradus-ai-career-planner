@@ -13,7 +13,7 @@ class MissingLocalCopy(RuntimeError):
 
 
 class References(Protocol):
-    """Lookup in the local copies in `dados/referencias/`.
+    """Lookup in the local copies in `data/references/`.
 
     Codes are compared in the canonical form of ADR 0003, without normalization: the 6 digits of
     the occupation in the CBO and the concept's full URI in ESCO. ESCO occupations and skills are

@@ -201,7 +201,7 @@ FICTITIOUS_LOCAL_COPY_OCCUPATIONS = frozenset(
 FICTITIOUS_LOCAL_COPY_ESCO_SKILLS = frozenset(
     f"esco-fictitious:skill-{letter}" for letter in "ABCDEFGHIJKLMNOP"
 )
-"""They play the role of the local copies in `dados/referencias/` in the domain tests."""
+"""They play the role of the local copies in `data/references/` in the domain tests."""
 
 
 def fictitious_reference_exists(system: ReferenceSystem, code: str) -> bool:
