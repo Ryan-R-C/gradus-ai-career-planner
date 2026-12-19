@@ -12,6 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from gradus.config import Parameters
+from gradus.domain.evidence import AcceptedLevel
 from gradus.domain.gaps import GapMap, compute_gaps
 from gradus.domain.interview import (
     CURRENT_MESSAGE_SOURCE_ID,
@@ -699,6 +700,7 @@ def test_rn301_two_answers_with_the_same_follow_ups_link_both_evidences() -> Non
     assert _gap(gap_map).follow_ups == GAP_D.follow_ups
     gap_map, assessments = _apply(second, gap_map=gap_map, assessments=assessments)
     assert assessments["COMP-FIC-D"].evidence_ids == ("ev-msg-1", "ev-msg-2")
+    assert assessments["COMP-FIC-D"].indicator_id == "IND-FIC-D-2"
     assert _gap(gap_map).current_level == 2
 
 
@@ -731,7 +733,7 @@ def test_rn511_follow_up_adds_1_and_keeps_unclassified() -> None:
         (_no_example(KnowledgeClaim.NO), False, GapType.COMPETENCY),  # step 5
     ],
 )
-def test_rn510_steps_1_4_5_and_6_only_change_the_kind(
+def test_rn510_steps_1_4_and_5_only_change_the_kind(
     answer: StructuredAnswer | None, skipped: bool, kind: GapType
 ) -> None:
     before = {"COMP-FIC-D": _assessment()}
@@ -747,6 +749,7 @@ def test_rn510_steps_1_4_5_and_6_only_change_the_kind(
 
 
 def test_rn510_6_pending_after_follow_up_only_changes_the_kind() -> None:
+    """Step 6 without a follow-up left; steps 1, 4 and 5 are in the test above."""
     gap_map = _with_kinds(follow_ups={1: MAX_FOLLOW_UPS})
     gap_before = gap_map.gaps[0]
     classification = _classify(None, gap=gap_before)
@@ -784,3 +787,254 @@ def test_apply_classification_refuses_a_competency_outside_the_map() -> None:
     classification = _classify(_no_example(KnowledgeClaim.NO))
     with pytest.raises(ValueError, match="COMP-FIC-Z"):
         _apply(classification, competency_id="COMP-FIC-Z")
+
+
+# ---------------------------------------------------------------- invariants and matrix checks
+
+
+_LEVEL_1 = _classify(_answer(indicator_id="IND-FIC-D-1")).accepted_evidence
+_LEVEL_2 = _classify(_answer(indicator_id="IND-FIC-D-2")).accepted_evidence
+_LEVEL_3 = _classify(_answer(indicator_id="IND-FIC-D-3")).accepted_evidence
+_LEVEL_0 = (AcceptedLevel(level=0, valid_evidence=(), discards={}),)
+
+
+def _competency_at(
+    level: int, accepted: tuple[AcceptedLevel, ...], indicator_id: str | None
+) -> Classification:
+    """A step 3 classification built by hand, as a caller other than `classify_answer` would."""
+    return Classification(
+        kind=ClassificationType.COMPETENCY,
+        follow_up=False,
+        accepted_level=level,
+        accepted_evidence=accepted,
+        indicator_id=indicator_id,
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"follow_up": 1}, "follow_up"),
+        ({"follow_up": True}, "RN-511"),
+        ({"kind": ClassificationType.UNCLASSIFIED}, "RN-511"),
+        ({"accepted_level": True}, "accepted_level"),
+        ({"accepted_level": 2.0}, "accepted_level"),
+        ({"accepted_level": 5}, "accepted_level"),
+        (
+            {"accepted_level": -1, "accepted_evidence": (), "indicator_id": None},
+            "accepted_level",
+        ),
+        ({"kind": ClassificationType.EVIDENCE}, "RN-510"),
+        (
+            {
+                "kind": ClassificationType.INFORMATION,
+                "accepted_level": None,
+                "accepted_evidence": (),
+                "indicator_id": None,
+            },
+            "RN-510, step 2",
+        ),
+        ({"accepted_evidence": list(_LEVEL_2)}, "accepted_evidence"),
+        ({"accepted_evidence": ("ev-msg-1",)}, "accepted_evidence"),
+        ({"indicator_id": 42}, "indicator_id"),
+        ({"indicator_id": ""}, "indicator_id"),
+        ({"indicator_id": "   "}, "indicator_id"),
+        ({"accepted_evidence": ()}, "RN-301"),
+        ({"accepted_evidence": _LEVEL_0}, "RN-301"),
+        ({"accepted_evidence": _LEVEL_1}, "RN-301"),
+        ({"accepted_evidence": _LEVEL_2 + _LEVEL_1}, "RN-301"),
+        ({"indicator_id": None}, "RN-304"),
+        ({"accepted_level": 0}, "Q-01-6"),
+        ({"accepted_level": None}, "Q-01-6"),
+    ],
+)
+def test_rn301_classification_refuses_invalid_construction(
+    changes: dict[str, object], message: str
+) -> None:
+    """Every invariant of `Classification`, from a valid step 3 classification at level 2."""
+    fields: dict[str, object] = {
+        "kind": ClassificationType.COMPETENCY,
+        "follow_up": False,
+        "accepted_level": 2,
+        "accepted_evidence": _LEVEL_2,
+        "indicator_id": "IND-FIC-D-2",
+    }
+    Classification(**fields)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match=message):
+        Classification(**(fields | changes))  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("indicator_id", "competency_id"),
+    [
+        ("IND-FIC-A-3", "COMP-FIC-D"),  # indicator of another competency
+        ("IND-FIC-D-9", "COMP-FIC-D"),  # nonexistent indicator
+        ("IND-FIC-D-1", "COMP-FIC-D"),  # indicator below the accepted level
+        ("IND-FIC-D-2", "COMP-FIC-A"),  # classification of D applied to A
+    ],
+)
+def test_rn304_apply_checks_the_indicator_against_the_matrix(
+    indicator_id: str, competency_id: str
+) -> None:
+    classification = _competency_at(2, _LEVEL_2, indicator_id)
+    with pytest.raises(ValueError, match="RN-304"):
+        _apply(classification, competency_id=competency_id)
+
+
+def test_rn301_apply_refuses_a_map_level_without_assessment() -> None:
+    """Without an assessment the level is 0 (RN-301): a map at 2 does not match."""
+    with pytest.raises(ValueError, match="RN-301"):
+        _apply(_classify(None, skipped=True), gap_map=_MAP_D_AT_2)
+
+
+def test_rn301_apply_refuses_an_assessment_that_disagrees_with_the_map() -> None:
+    with pytest.raises(ValueError, match="RN-301"):
+        _apply(_classify(None, skipped=True), assessments={"COMP-FIC-D": _D_AT_2})
+
+
+def test_rn511_follow_up_on_a_pending_gap_makes_it_unclassified() -> None:
+    """A PENDING gap asked again (check-in) with a vague answer waits for its follow-up."""
+    gap_map = _with_kinds(GapType.PENDING)
+    classification = _classify(None, gap=gap_map.gaps[0])
+    assert classification.kind is ClassificationType.UNCLASSIFIED
+    updated, _ = _apply(classification, gap_map=gap_map)
+    gap = _gap(updated)
+    assert (gap.kind, gap.follow_ups) == (GapType.UNCLASSIFIED, 1)
+
+
+def test_rn510_3_competency_at_or_above_expected_is_refused() -> None:
+    classification = _competency_at(3, _LEVEL_3, "IND-FIC-D-3")
+    with pytest.raises(ValueError, match="RN-510, step 3"):
+        _apply(classification)
+
+
+def test_rn514_apply_refuses_evidence_already_linked() -> None:
+    first = _classify(_answer(indicator_id="IND-FIC-D-1", proposed_level=1), evidence_id="ev-msg-1")
+    gap_map, assessments = _apply(first)
+    again = _classify(
+        _answer(indicator_id="IND-FIC-D-2"), gap=_gap(gap_map), evidence_id="ev-msg-1"
+    )
+    with pytest.raises(ValueError, match="RN-514"):
+        _apply(again, gap_map=gap_map, assessments=assessments)
+
+
+@pytest.mark.parametrize("skipped", [True, False])
+def test_classify_answer_refuses_a_gap_outside_the_matrix(skipped: bool) -> None:
+    gap = dataclasses.replace(GAP_D, competency_id="COMP-FIC-Z")
+    with pytest.raises(ValueError, match="COMP-FIC-Z"):
+        _classify(None, gap=gap, skipped=skipped)
+
+
+def test_rn804_answer_for_another_competency_does_not_echo_the_llm_text() -> None:
+    """The answer's `competency_id` comes from the LLM and may hold the person's text."""
+    leaked = "migrei o Sistema Fictício Alfa"
+    with pytest.raises(ValueError, match="another competency") as error:
+        _classify(_answer(competency_id=leaked))
+    assert leaked not in str(error.value)
+    assert GAP_D.competency_id in str(error.value)
+
+
+def test_rn302_conversation_evidence_stores_the_literal_excerpt() -> None:
+    """The LLM's excerpt, in another case and with extra spaces, is located in the message, but
+    what is stored is the piece of the anonymized message (section 4)."""
+    excerpt = "  " + MESSAGE.upper().replace(" ", "   ") + " "
+    classification = _classify(_answer(indicator_id="IND-FIC-D-2", excerpt=excerpt))
+    assert classification.accepted_level == 2
+    evidence = classification.accepted_evidence[0].valid_evidence[0]
+    assert evidence.excerpt == MESSAGE[evidence.start : evidence.end] == MESSAGE
+
+
+def test_apply_classification_takes_the_gap_map_by_keyword() -> None:
+    gap_map, _ = apply_classification(
+        gap_map=FULL_MAP,
+        assessments={},
+        competency_id=GAP_D.competency_id,
+        classification=_classify(_no_example(KnowledgeClaim.NO)),
+        matrix=MATRIX,
+    )
+    assert _gap(gap_map).kind is GapType.COMPETENCY
+
+
+def test_rn510_3_accepted_level_0_without_assessment_creates_none() -> None:
+    classification = _classify(_answer(indicator_id="GEN_4", proposed_level=4))
+    assert classification.accepted_level == 0
+    gap_map, assessments = _apply(classification, assessments={})
+    assert _gap(gap_map).kind is GapType.COMPETENCY
+    assert assessments == {}
+
+
+def test_rn304_accepted_level_equal_to_current_keeps_the_indicator() -> None:
+    """Accepted 2 through IND-FIC-D-3 on a competency at 2 through IND-FIC-D-2: the level did not
+    rise, so the indicator that justified it stays; the evidence is linked (Q-01-6 (A))."""
+    classification = _classify(
+        _answer(indicator_id="IND-FIC-D-3", proposed_level=2), gap=_gap(_MAP_D_AT_2)
+    )
+    assert (classification.accepted_level, classification.indicator_id) == (2, "IND-FIC-D-3")
+    _, assessments = _apply(
+        classification, gap_map=_MAP_D_AT_2, assessments={"COMP-FIC-D": _D_AT_2}
+    )
+    assessment = assessments["COMP-FIC-D"]
+    assert (assessment.current_level, assessment.indicator_id) == (2, "IND-FIC-D-2")
+    assert assessment.evidence_ids == ("ev-cv-1", "ev-msg-1")
+
+
+def test_rn410_apply_refuses_a_matrix_with_another_id() -> None:
+    other_id = dataclasses.replace(MATRIX, id=MATRIX.id + "-OTHER")
+    with pytest.raises(ValueError, match="RN-410"):
+        apply_classification(
+            FULL_MAP, {}, "COMP-FIC-D", _classify(_no_example(KnowledgeClaim.NO)), other_id
+        )
+
+
+def test_rn303_short_excerpt_caps_the_classification_at_1() -> None:
+    """An excerpt with fewer than MIN_EVIDENCE_WORDS_FOR_LEVEL words supports at most level 1,
+    so an indicator at the expected level still gives COMPETENCY on gap D."""
+    excerpt = "migrei o processamento para filas"
+    assert excerpt in MESSAGE
+    assert len(excerpt.split()) < MIN_WORDS
+    classification = _classify(_answer(indicator_id="IND-FIC-D-3", excerpt=excerpt))
+    assert classification.kind is ClassificationType.COMPETENCY
+    assert classification.accepted_level == 1
+    gap_map, _ = _apply(classification)
+    assert (_gap(gap_map).kind, _gap(gap_map).current_level) == (GapType.COMPETENCY, 1)
+
+
+@pytest.mark.parametrize(
+    ("changes", "name"),
+    [
+        ({"skipped": 1}, "skipped"),
+        ({"skipped": None}, "skipped"),
+        ({"min_evidence_words_for_level": 0}, "min_evidence_words_for_level"),
+        ({"max_follow_ups": -1}, "max_follow_ups"),
+        ({"evidence": ("ev-msg-1",)}, "evidence"),
+        ({"evidence": list(_LEVEL_2)}, "evidence"),
+        ({"sources": {CURRENT_MESSAGE_SOURCE_ID: 1}}, "sources"),
+        ({"answer": "não sei"}, "answer"),
+        ({"matrix": None}, "matrix"),
+        ({"gap": GAP_D.competency_id}, "gap"),
+    ],
+)
+def test_classify_answer_refuses_invalid_input(changes: dict[str, object], name: str) -> None:
+    arguments: dict[str, object] = {
+        "gap": GAP_D,
+        "matrix": MATRIX,
+        "answer": _answer(),
+        "evidence": (),
+        "sources": SOURCES,
+        "evidence_id": "ev-msg-1",
+        "skipped": False,
+        "min_evidence_words_for_level": MIN_WORDS,
+        "max_follow_ups": MAX_FOLLOW_UPS,
+    }
+    with pytest.raises(ValueError, match=name):
+        classify_answer(**(arguments | changes))  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "classification", [ClassificationType.COMPETENCY, None, {"kind": "COMPETENCY"}]
+)
+def test_apply_classification_refuses_what_is_not_a_classification(
+    classification: object,
+) -> None:
+    with pytest.raises(ValueError, match="Classification"):
+        _apply(classification)  # type: ignore[arg-type]

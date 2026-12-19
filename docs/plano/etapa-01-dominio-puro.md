@@ -310,13 +310,15 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn510_3_distancia_e_recalculada`; `test_rn510_3_aceito_menor_que_atual_nao_baixa_o_nivel`;
     `test_rn301_nivel_que_sobe_leva_a_evidencia_aceita`;
     `test_rn511_aprofundar_soma_1_e_mantem_nao_classificada`;
-    `test_rn510_passos_1_4_5_e_6_so_mudam_o_tipo`;
+    `test_rn510_passos_1_4_e_5_so_mudam_o_tipo`;
     `test_rn505_ordem_e_recalculada_depois_da_mudanca_de_distancia`;
     `test_rn510_2_classificacao_informacao_e_recusada_ate_q_01_5`.
   - Implementação: em `interview.py`, `aplicar_classificacao(mapa, avaliacoes, competencia_id,
-    classificacao) -> tuple[GapMap, avaliacoes]`, que atualiza a avaliação (nível e
+    classificacao, matriz) -> tuple[GapMap, avaliacoes]`, que atualiza a avaliação (nível e
     evidências) e a lacuna (nível, distância, tipo, aprofundamentos) e reordena. Classificação
     INFORMACAO é recusada com ValueError até 01.17.
+  - Ponto em aberto: o `source_id` da evidência de conversa ainda é a chave fixa
+    `message_current`; a etapa 6 define o id da mensagem.
   - Pronto quando: `uv run pytest tests/domain/test_interview.py -q` passa.
 
 - [ ] **01.17 Atualização da lacuna pelo passo 2 (INFORMACAO)** · RN-510 (passo 2), RN-503, RN-506 · Tamanho P · Depende de: 01.16 · (Q-01-5 respondida no #2: opção (A))
