@@ -187,7 +187,7 @@ def allocate_hours(
     RESUME_ADJUSTMENT items (INFORMATION, distance 0) can be the last by RN-505, but removing it
     would not change the distribution, so it is never picked and never goes to the overview.
 
-    Open rule question (not decided here): when a gap leaves by step 3, do its RESUME_ADJUSTMENT
+    Open rule question #73 (not decided here): when a gap leaves by step 3, do its RESUME_ADJUSTMENT
     items leave with it to the overview, or do they stay in the plan (in week 1, by RN-604)? This
     function does not decide it: RESUME_ADJUSTMENT items are validated with the others, but they
     are outside the choice and outside the result, and whoever assembles the plan decides what
