@@ -199,16 +199,18 @@ def test_rn304_one_valid_evidence_counts_no_valid_evidence_0(
         assert result.discards[DiscardReason.NO_VALID_EVIDENCE] == 0
 
 
-@pytest.mark.parametrize("indicator", [None, "IND-NONEXISTENT", "GEN_5"])
+@pytest.mark.parametrize("indicator", [None, "IND-NONEXISTENT", "GEN_5", "IND-FIC-B-2"])
 @pytest.mark.parametrize("evidence", [(), (INVENTED,)])
 def test_rn304_invalid_indicator_and_no_valid_evidence_count_both(
     indicator: str | None, evidence: tuple[Evidence, ...]
 ) -> None:
-    """#45: the count is per proposal and independent of the indicator."""
+    """#45: the count is per proposal and independent of the indicator.
+
+    IND-FIC-B-2 is nonexistent in stage 1 and belongs to another competency in the matrix.
+    """
     for result in (
         _generic(2, indicator, evidence),
         _in_matrix("COMP-FIC-A", 2, indicator, evidence),
-        _in_matrix("COMP-FIC-A", 2, "IND-FIC-B-2", evidence),  # another competency's indicator
     ):
         assert result.level == 0
         assert result.discards[DiscardReason.INVALID_INDICATOR] == 1
@@ -621,12 +623,26 @@ def test_rn304_property_no_valid_evidence_never_changes_the_accepted_level(
     competency: str,
 ) -> None:
     """#45: NO_VALID_EVIDENCE is counted once exactly when a level of 1 or above was proposed and
-    no evidence passed the check; the level is then 0, as RN-301 already gives."""
-    for result in (
-        _generic(proposed, generic_indicator, tuple(evidence)),
-        _in_matrix(competency, proposed, matrix_indicator, tuple(evidence)),
-    ):
-        expected = 1 if proposed >= 1 and not result.valid_evidence else 0
+    no evidence verifies in its source. The oracle checks each piece directly (source, origin,
+    RN-302 excerpt, RN-305 example), not through the code's own `valid_evidence`. The count never
+    moves the level: it stays within the proposal and the indicator, and is 0 without evidence."""
+    any_valid = any(_verifies_in_source(item) for item in evidence)
+    expected = 1 if proposed >= 1 and not any_valid else 0
+    generic = _generic(proposed, generic_indicator, tuple(evidence))
+    in_matrix = _in_matrix(competency, proposed, matrix_indicator, tuple(evidence))
+    for result in (generic, in_matrix):
         assert result.discards[DiscardReason.NO_VALID_EVIDENCE] == expected
-        if expected:
+        assert bool(result.valid_evidence) is any_valid
+        if not any_valid:
             assert result.level == 0
+    assert generic.level <= min(proposed, _generic_oracle(generic_indicator))
+    assert in_matrix.level <= min(proposed, _matrix_oracle(matrix_indicator, competency))
+
+
+def _verifies_in_source(item: Evidence) -> bool:
+    source = SOURCES.get(item.source_id)
+    if source is None or source.origin is not item.origin:
+        return False
+    if not verify_excerpt(source.text, item.excerpt, item.start, item.end):
+        return False
+    return item.origin is not EvidenceOrigin.CONVERSATION or example_supports_level(item.example)

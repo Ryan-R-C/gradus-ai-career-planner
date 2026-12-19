@@ -443,8 +443,11 @@ class DiscardReason(StrEnum):
     The first three discard a piece of evidence. The last two discard the proposed level itself:
     INVALID_INDICATOR when the cited indicator does not exist or belongs to another competency,
     and NO_VALID_EVIDENCE when a level of 1 or above was proposed and no cited evidence passed the
-    check (none cited, or every piece discarded; issue #45, option (B), the RN-904 headline). Each
-    is counted at most once per proposal, independently of the other.
+    check (none cited, or every piece discarded; issue #45, option (B)). Each is counted at most
+    once per proposal, independently of the other. NO_VALID_EVIDENCE counts what the LLM inside
+    Gradus proposed without evidence and the code blocked, to compare with the RN-906 baseline;
+    Gradus's own RN-904 headline (levels of 1 or above accepted without valid evidence) stays 0
+    by RN-301.
     """
 
     INVALID_EXCERPT = "INVALID_EXCERPT"

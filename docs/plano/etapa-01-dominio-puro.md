@@ -577,9 +577,9 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     o caso de uso da etapa 5 deduplica evidências idênticas (mesma `source_id`, `start` e
     `end`) antes da chamada, e só ID repetido com conteúdo diferente chega aqui, como schema
     inválido;
-  - `discards` traz as quatro razões, com zero quando não houve descarte, e nenhum texto.
-    Proposta ≥ 1 com indicador válido e nenhuma evidência válida dá nível 0 sem descarte
-    próprio; se isso deve ser contado está no #45 (não bloqueia: o nível não muda);
+  - `discards` holds every `DiscardReason` (five since 01.28), with zero when nothing was
+    discarded, and no text. A proposal ≥ 1 with no valid evidence counts `NO_VALID_EVIDENCE`
+    (see the 01.28 bullet above);
   - a evidência volta como chegou; trocar o trecho pelo pedaço literal da fonte
     (`literal_excerpt`) é de quem cria a evidência, na etapa 5.
 - **Alocação: pesos e horas (01.19).** `distribute_hours` devolve as horas por ID, só dos itens
