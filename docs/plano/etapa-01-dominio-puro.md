@@ -478,6 +478,25 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `xfail` e passa. O parâmetro novo entra na tabela da seção 13 com pedido do autor (regra de
     ouro 7).
 
+- [ ] **01.28 A level proposal with no valid evidence counts as a discard** · RN-304, RN-904 · Size S · Depends on: 01.9 · (#45 answered: option (B))
+  - Test first, in `tests/domain/test_accepted_level.py`:
+    `test_rn304_proposal_without_valid_evidence_is_counted_once` (parametrized: no evidence
+    cited; every cited piece discarded, each still counted under its own reason);
+    `test_rn304_proposal_0_without_evidence_counts_no_valid_evidence_0`;
+    `test_rn304_one_valid_evidence_counts_no_valid_evidence_0` (also with a nonexistent
+    indicator, which gives level 0 with valid evidence);
+    `test_rn304_invalid_indicator_and_no_valid_evidence_count_both`;
+    `test_rn304_property_no_valid_evidence_never_changes_the_accepted_level`.
+  - Implementation: in `evidence.py`, `DiscardReason.NO_VALID_EVIDENCE`, which discards the level
+    proposal (like `INVALID_INDICATOR`), counted once in `_accept` when `proposed_level >= 1` and
+    no cited evidence passed the check, whatever the indicator. The `DiscardReason` docstring and
+    the 01.9 note under "Decisões técnicas" name the new reason. The accepted level never changes
+    (RN-301). `DiscardReason` is not in `RULE_ENUMS`, so the glossary needs no row.
+  - Done when: `uv run pytest tests/domain/test_evidence.py tests/domain/test_accepted_level.py -q`
+    passes. The count is the RN-904 headline measured on the LLM inside Gradus, comparable with the
+    baseline (RN-906). If the RN-304 text is to name the reason, that waits for the author's
+    request (golden rule 7).
+
 ## Decisões técnicas
 
 - **Normalização estrita (RN-302, tarefa 01.5).** Duas escolhas que só apertam a conferência (a
