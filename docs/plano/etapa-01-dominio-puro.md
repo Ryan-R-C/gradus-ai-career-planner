@@ -432,16 +432,25 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     contagem contra TETO_PERGUNTAS_CHECKIN e o caso de uso do check-in ficam lá.
   - Pronto quando: `uv run pytest tests/domain/test_session.py -q` passa.
 
-- [ ] **01.24 Propriedades transversais do domínio** · RN-301, RN-502, RN-610 · Tamanho P · Depende de: 01.9, 01.13, 01.15, 01.19
-  - Teste primeiro: `test_rn502_mesmo_resultado_com_pythonhashseed_diferente` (roda o mesmo
-    cenário sintético em dois subprocessos, com `PYTHONHASHSEED` 0 e 1, e compara lacunas, ordem,
-    tipos e horas); `test_rn502_propriedade_resultado_nao_depende_da_ordem_de_entrada`;
-    `test_rn301_propriedade_cadeia_nunca_atribui_nivel_sem_evidencia_valida` (propostas
-    aleatórias, como as de um LLM que inventa, passam por `accept_level_in_matrix`,
-    `compute_gaps`, `classificar_resposta` e `aplicar_classificacao`; toda avaliação com
-    nível ≥ 1 tem evidência que confere na fonte).
-  - Implementação: só `tests/domain/test_propriedades.py`, mais as correções que os testes revelarem.
-  - Pronto quando: `uv run pytest tests/domain/test_propriedades.py -q` passa no perfil `ci`.
+- [x] **01.24 Propriedades transversais do domínio** · RN-301, RN-502, RN-610 · Tamanho P · Depende de: 01.9, 01.13, 01.15, 01.19
+  - Teste primeiro: `test_rn502_same_result_with_different_pythonhashseed` (roda o mesmo
+    cenário sintético em quatro subprocessos, com `PYTHONHASHSEED` 0, 1, 2 e 3, e compara
+    lacunas, ordem, tipos, avaliações e horas; o cenário termina com quatro empates de prioridade
+    e distância, desfeitos só pela ordem da matriz, e passa por `accept_level_in_matrix`,
+    `compute_gaps`, `classify_answer`, `apply_classification` e `distribute_hours`, com todos os
+    passos da RN-510, inclusive o passo 6 que vira PENDING depois do follow-up, conferido por
+    `test_rn502_scenario_goes_through_every_step_of_the_chain`);
+    `test_rn502_property_result_does_not_depend_on_input_order`;
+    `test_rn301_property_chain_never_assigns_a_level_without_valid_evidence` (propostas
+    aleatórias, como as de um LLM que inventa níveis, indicadores, trechos, `source_id` e
+    exemplos, passam por `accept_level_in_matrix`, `compute_gaps`, `classify_answer` e
+    `apply_classification`; toda avaliação com nível ≥ 1 tem evidência que confere na fonte do
+    seu próprio `source_id` e indicador da competência no nível ou acima, conferidos por um
+    verificador escrito a partir do texto das RN-301 a RN-305, sem as funções de produção que ele
+    verifica), com `test_rn301_chain_applies_resume_and_conversation_levels_and_checks_them` e
+    `test_rn301_checker_catches_a_level_the_chain_did_not_justify`.
+  - Implementação: só `tests/domain/test_properties.py`, mais as correções que os testes revelarem.
+  - Pronto quando: `CI=1 uv run pytest tests/domain/test_properties.py -q` passa no perfil `ci`.
 
 - [x] **01.25 Normalização ampla e pontas aparadas** · RN-302 · Tamanho P · Depende de: 01.5, 01.6 · (Q-01-2 respondida no #2: opção (2) e item (d2))
   - Teste primeiro: trocar os testes `_provisorio` da Q-01-2 por
