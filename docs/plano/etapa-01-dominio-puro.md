@@ -46,8 +46,8 @@ seguintes chamam estas funções.
 | RN-514 | Voltar a OBJETIVO zera `perguntas_feitas` | parcial (recalcular lacunas mantendo tipo e evidências: etapa da entrevista, 6) |
 | RN-603 | Horizonte em semanas | sim |
 | RN-705, RN-708 | Estados da sessão de check-in (começa em CHECKIN; mudança de objetivo volta a OBJETIVO) | parcial, depois de Q-01-11 (perguntas, teto e caso de uso na etapa 12) |
-| RN-610 | Passos 1 a 5 (pesos, horas proporcionais, saída da última lacuna abaixo do mínimo e agendamento semanal pela Q-01-9 (B) e pelo #72, com propriedades) | sim; frase "dedique X h" e arredondamento para exibição na etapa 7 |
-| RN-611 | A alocação e o agendamento devolvem as competências que saem para a visão geral, na ordem da RN-505 | parcial (bloco do plano na etapa 7) |
+| RN-610 | Passos 1 a 5 (pesos, horas proporcionais, saída da última lacuna abaixo do mínimo e agendamento semanal pela Q-01-9 (B) e pelo #72, com propriedades) | parcial: como mostrar os itens que não começam no horizonte depende de `duvida-rn`; frase "dedique X h" e arredondamento na etapa 7 |
+| RN-611 | A alocação devolve as competências que saem pelo passo 3, e o agendamento os itens que não começam no horizonte, na ordem da RN-505 | parcial (bloco do plano na etapa 7) |
 
 ## Depende de
 
@@ -390,11 +390,11 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     exatas: o item 2 termina na semana 9, o item 3 começa na 10 e recebe 10 h das suas 65/6);
     `test_rn610_4_item_alone_gets_all_the_weekly_hours`;
     `test_rn610_4_item_left_alone_gets_all_the_weekly_hours`;
-    `test_rn611_items_that_do_not_start_in_the_horizon_go_to_the_overview` (11 itens iguais,
-    20 h por semana, 4 semanas: 8 agendados e 3 na visão geral);
-    `test_rn611_overview_holds_step_3_and_step_4_exits_in_rn505_order`;
-    `test_rn611_gap_with_an_item_that_does_not_start_leaves_whole_with_the_gaps_after_it`;
-    `test_rn610_4_resume_adjustment_items_stay_in_week_1_without_hours`;
+    `test_rn611_items_that_do_not_start_in_the_horizon_are_returned_unscheduled` (11 itens
+    iguais, 20 h por semana, 4 semanas: 8 agendados e 3 em `unscheduled`);
+    `test_rn611_overview_holds_only_the_step_3_exits`;
+    `test_rn611_later_item_that_does_not_start_is_unscheduled_and_earlier_items_keep_hours`;
+    `test_rn604_resume_adjustment_items_stay_in_week_1_without_hours`;
     `test_rn610_4_result_does_not_depend_on_item_order`; `test_rn610_4_hours_stay_exact_fractions`;
     e as propriedades (Hypothesis: lacunas, importâncias, distâncias e itens por lacuna variados,
     horas por semana de 1 a MAX_WEEKLY_HOURS, horizonte de 1 a HORIZON_WEEKS, mínimo de horas,
@@ -404,12 +404,12 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     de cada semana em `weekly_breakdown`),
     `test_rn610_4_property_never_more_than_max_concurrent_items_in_a_week`,
     `test_rn610_4_property_active_items_split_the_week_in_equal_parts`,
-    `test_rn611_property_every_proof_or_study_item_is_scheduled_or_in_the_overview` (nunca os
-    dois, nunca nenhum), `test_rn610_4_property_no_item_gets_more_than_its_allocated_hours` e
+    `test_rn611_property_every_proof_or_study_item_is_scheduled_unscheduled_or_in_the_overview`
+    (em exatamente um lugar), `test_rn610_4_property_no_week_is_empty_while_an_item_waits`, `test_rn610_4_property_no_item_gets_more_than_its_allocated_hours` e
     `test_rn610_4_property_result_does_not_depend_on_item_order`.
   - Implementação: em `allocation.py`, `schedule(items, *, weekly_hours, horizon_weeks,
     importance_weight, min_item_hours, max_concurrent_items) -> ScheduleResult(entries,
-    overview, resume_adjustments)`, com `entries: tuple[ScheduledItem(item_id, weekly_hours,
+    unscheduled, overview, resume_adjustments)`, com `entries: tuple[ScheduledItem(item_id, weekly_hours,
     start_week, end_week, total_hours, allocated_hours, weekly_breakdown), ...]` ordenadas por
     `start_week` e depois pela RN-505, em frações exatas (arredondamento para exibição na
     etapa 7). Pela Q-01-9 (B), semana a semana, os primeiros itens não concluídos (até
@@ -419,11 +419,12 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     em `resume_adjustments`, sem decidir o #73.
   - Resposta do autor ao #72 (2026-12-22): quando um item atinge as suas horas no meio da semana,
     o resto da sua parte naquela semana não é usado (nem pelo outro item, nem pelo próximo).
-    Decisões sem RN explícita, registradas na docstring de `schedule`: item que começou e não
-    atinge as horas alocadas até o fim do horizonte fica agendado com o que recebeu (nunca mais
-    que o alocado, sem redistribuição depois do passo 3); item que não começa no horizonte leva
-    a sua lacuna inteira para a visão geral (como na Q-01-8 (B)), junto com as lacunas
-    seguintes pela RN-505, e as que ficam são reagendadas.
+    Uma só passada: item que começou e não atinge as horas alocadas até o fim do horizonte fica
+    agendado com o que recebeu (nunca mais que o alocado); item que não começa no horizonte vem
+    em `unscheduled` (ids, ordem da RN-505), e `overview` traz só as saídas do passo 3. Em
+    aberto, para uma `duvida-rn`: como os itens de `unscheduled` aparecem no plano (a
+    competência ficaria na trilha e na visão geral ao mesmo tempo, o conflito da Q-01-8) e se um
+    item cortado pelo fim do horizonte com menos de MIN_ITEM_HOURS é aceitável.
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa, a rastreabilidade
     mostra RN-610 com teste e implementação e as docstrings de `allocation.py` perdem a marca
     `(partial)`.
