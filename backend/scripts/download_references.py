@@ -51,7 +51,8 @@ MAX_BYTES_PER_FILE = 10 * 1024 * 1024
 """ADR 0003 proposal (decision 5): no subset file exceeds 10 MB."""
 
 CBO_BASE_URL = "https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/cbo/servicos/downloads/"
-"""CBO downloads page, read on 2026-12-02 (ADR 0003)."""
+"""gov.br CBO downloads page, read on 2026-12-02 (ADR 0003). Superseded as the source by #18
+(2026-12-20, `CBO_DOWNLOADS_PAGE`); kept for the URL path of `--cbo-source`."""
 
 CBO_DOWNLOADS_PAGE = "cbo.mte.gov.br/cbosite/pages/downloads.jsf"
 """CBO downloads page where the author gets the CSVs by hand (#18, ADR 0003 update of 2026-12-20).

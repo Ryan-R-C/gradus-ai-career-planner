@@ -241,7 +241,7 @@ def test_rn405_cbo_from_a_local_directory_records_cbo_mte_as_origin(tmp_path: Pa
     metadata = json.loads((tmp_path / "cbo" / "metadata.json").read_text(encoding="utf-8"))
     assert "cbo.mte.gov.br/cbosite/pages/downloads.jsf" in metadata["origin"]
     assert "gov.br/trabalho-e-emprego" not in metadata["origin"]
-    assert "gov.br/trabalho-e-emprego" not in metadata["source"]
+    assert "gov.br" not in metadata["source"]
     assert str(FIXTURES) not in metadata["origin"]
 
 
