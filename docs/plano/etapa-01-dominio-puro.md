@@ -378,11 +378,11 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     AJUSTE_CURRICULO (INFORMACAO, distância 0) pode ser a última pela RN-505, e tirá-la não muda
     o cálculo, então o laço não andaria. Se a lacuna que sai pela Q-01-8 (B) leva junto os seus
     ajustes (pela RN-604 eles ficam na semana 1), abrir `duvida-rn` ao começar a tarefa.
-    Questão ainda em aberto (sem `duvida-rn` aberta): `allocate_hours` não decide, deixa os
+    Questão aberta no #73: `allocate_hours` não decide, deixa os
     AJUSTE_CURRICULO fora da escolha e do resultado e registra a questão na docstring.
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa.
 
-- [ ] **01.21 Alocação: agendamento semanal** · RN-610 (passos 4 e 5), RN-603 · Tamanho M · Depende de: 01.11, 01.20 · (Q-01-9 respondida no #2: opção (B))
+- [ ] **01.21 Alocação: agendamento semanal** · RN-610 (passos 4 e 5), RN-603 · Tamanho M · Depende de: 01.11, 01.20 · (Q-01-9 respondida no #2: opção (B)) · (bloqueada por #72)
   - Teste primeiro: `test_rn610_4_itens_agendados_na_ordem_da_rn505`;
     `test_rn610_4_no_maximo_max_itens_simultaneos_por_semana`;
     `test_rn610_4_semanas_dentro_do_horizonte`;
