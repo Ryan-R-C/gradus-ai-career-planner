@@ -26,4 +26,4 @@ The review recommends closing #58 (it carries #57's 01.18) and #60 (it came out 
 
 ## Trama
 
-- Adopted on 2026-12-18 (the `trama-agent` plugin PR). After trama's PRs #29 and #30 are merged, the owner approves the spec with `/trama-agent:approve spec docs/spec/02-rules.md`.
+- Adopted on 2026-12-18 (the `trama-agent` plugin PR). Still open: the owner creates the `trama-agent-v0.1.1` tag on trama, installs the plugin and the CLI from it, and approves the spec in their own terminal with `trama approve spec docs/spec/02-rules.md`.

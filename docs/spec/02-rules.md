@@ -1,6 +1,6 @@
 # Rules (index for Trama)
 
-The Gradus rules existed before Trama and stay where they are. This file is what the owner approves at the spec gate (`/trama-agent:approve spec docs/spec/02-rules.md`).
+The Gradus rules existed before Trama and stay where they are. This file is what the owner approves at the spec gate, running `trama approve spec docs/spec/02-rules.md` in their own terminal.
 
 | Source | What it has | sha256 at approval |
 | --- | --- | --- |
