@@ -173,15 +173,20 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   - Pronto quando: `uv run python -m gradus.adapters.matrices` sai com 0 no repositório e o
     passo do CI roda no PR.
 
-- [ ] **02.7 Gerar e versionar as cópias locais** · RN-405 · Tamanho P · Depende de: 02.4 · (#18 answered: the CBO comes from the CSV the author downloads from `cbo.mte.gov.br`; Q-02-1 respondida no #3: opção (A), the ESCO comes from the package the author downloads)
+- [ ] **02.7 Gerar e versionar as cópias locais** · RN-405 · Tamanho P · Depende de: 02.4, 02.13 · (#18 answered: the CBO comes from the CSV the author downloads from `cbo.mte.gov.br`; Q-02-1 respondida no #3: opção (A), the ESCO comes from the package the author downloads)
   - Teste primeiro: `test_rn405_copias_locais_conferem_com_o_checksum_registrado` (recalcula o
     sha256 de cada arquivo de `dados/referencias/` e compara com `metadata.json`: edição à mão
     quebra o teste); `test_rn405_metadados_tem_data_de_coleta_e_versao`.
-  - Implementação: run `uv run python scripts/download_references.py --cbo-source <directory>
-    --esco-dir <package>` through Bash (the hook blocks manual writes to `dados/referencias/`) on
-    the CBO files and the ESCO package the author downloaded, and version the result. Record in
-    ADR 0003 the date and the names of the CBO files; if they are not the `cbo2002-*.csv` files
-    with the `CODIGO;TITULO` header that 02.4 reads, stop and ask. Registrar no PR o tamanho de
+  - Implementação: through Bash (the hook blocks manual writes to `dados/referencias/`), on the
+    CBO files and the ESCO package the author downloaded, run
+    `uv run python scripts/download_references.py --cbo-source <directory> --cbo-version
+    <version shown on the site> --collected-on <the author's download date> --esco-dir <package>
+    --esco-version <version> --esco-mapping <columns.json>`, and version the result. Record in
+    ADR 0003 the date, the names of the CBO files and the terms of use of `cbo.mte.gov.br`. The
+    script reads exactly `cbo2002-ocupacao.csv`, `cbo2002-sinonimo.csv` (6-digit codes) and
+    `cbo2002-familia.csv` (4-digit codes), each with the header `CODIGO;TITULO` and `;` as the
+    separator: if the files from `cbo.mte.gov.br` have another name or layout (the site calls its
+    file "Estrutura CBO (CSV)"), stop and ask. Registrar no PR o tamanho de
     cada arquivo; se algum passar do limite do ADR, parar e perguntar (Git LFS exigiria outro ADR).
   - Pronto quando: os arquivos e `metadata.json` estão em `dados/referencias/`, o teste passa e
     `git diff --stat` mostra só arquivos gerados pelo script.
@@ -236,9 +241,22 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     `uv run pytest -q` passa; o autor fez o merge.
 
 **02.12 (removed on 2026-12-20).** The manual workflow that would download the CBO left the
-plan, as its own "Before" step foresaw: the CBO at `cbo.mte.gov.br` is newer than the gov.br
-CSVs, so the author downloads it by hand and 02.7 reads the local directory (`--cbo-source
-DIRECTORY`). The check and the author's answer are in ADR 0003, "Update on 2026-12-20", and #18.
+plan, as its own "Before" step foresaw. News reports and the gov.br CSV indicate that the gov.br
+copy predates the CBO update of March 2026, and the author chose the manual step: the author
+downloads the CBO from `cbo.mte.gov.br` by hand and 02.7 reads the local directory
+(`--cbo-source DIRECTORY`). The check and the author's answer are in ADR 0003, "Update on
+2026-12-20", and #18.
+
+- [ ] **02.13 The CBO metadata names the source the files came from** · RN-405 · Size S · Depends on: 02.4 · (#18 answered: the CBO comes from `cbo.mte.gov.br`, by hand)
+  - Test first, in `tests/scripts/test_download_references.py`:
+    `test_rn405_cbo_from_a_local_directory_records_cbo_mte_as_origin` (with `--cbo-source` a
+    directory, `metadata.json` names the `cbo.mte.gov.br` downloads page, not gov.br, and no
+    machine path); the test that pins the old gov.br text changes with it.
+  - Implementation: in `backend/scripts/download_references.py`, `CBO_SOURCE` and `_cbo_origin`
+    name the official page the files come from (`cbo.mte.gov.br/cbosite/pages/downloads.jsf`
+    for a local directory; the URL itself for a URL), and ADR 0003 decision 4 stays as it is.
+  - Done when: `uv run pytest tests/scripts -q` passes and the metadata of a run on a synthetic
+    directory names `cbo.mte.gov.br`.
 
 ## Decisões técnicas
 
@@ -330,8 +348,8 @@ DIRECTORY`). The check and the author's answer are in ADR 0003, "Update on 2026-
 - **Rede do ambiente.** O proxy de saída da nuvem pode bloquear os domínios oficiais da ESCO e da
   CBO. As partes sem rede (02.1, 02.2, 02.4 com fixtures, 02.5, 02.6) seguem; 02.3 e 02.7 podem
   precisar que o autor libere os domínios registrados no ADR. Answer in #18: the CBO is
-  downloaded by hand by the author from `cbo.mte.gov.br`, newer than gov.br (02.12 left the plan
-  on 2026-12-20), and the ESCO needs no network (Q-02-1 (A)).
+  downloaded by hand by the author from `cbo.mte.gov.br`, since the gov.br copy predates the
+  March 2026 update (02.12 left the plan on 2026-12-20; 02.13 fixes the origin in the metadata), and the ESCO needs no network (Q-02-1 (A)).
 - **Fonte da CBO instável.** Uma tentativa de abrir a página da CBO no gov.br com ferramenta
   automatizada falhou em 01/12/2026. 02.3 registra só fonte oficial e, se ela não puder ser
   baixada por script, cai em Q-02-1.

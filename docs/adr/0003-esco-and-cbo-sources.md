@@ -116,11 +116,13 @@ needs network access, or another place to run the script (see "Consequences").
 - **02.7** depends on Q-02-1 and on the network. `www.gov.br` (CBO) has to be allowed in the
   environment where the script runs and, if the answer to Q-02-1 is (B) or (C), the ESCO domains
   too. An alternative is to run the script in a GitHub Actions workflow, which opens a PR with
-  the copies. The request is in issue #18.
+  the copies. The request is in issue #18. *Superseded on 2026-12-20: see "Update on
+  2026-12-20".*
 - On the first real collection, the 02.7 PR checks and records the **not confirmed** points:
   ESCO's literal columns, the essential/optional mark, the variant of Portuguese and the size of
   the files.
-- **Before the CBO part of 02.7:** the author opens `cbo.mte.gov.br/cbosite/pages/downloads.jsf`
+- **Before the CBO part of 02.7** (*partly done on 2026-12-20: see "Update on 2026-12-20"*): the
+  author opens `cbo.mte.gov.br/cbosite/pages/downloads.jsf`
   in the browser and records here the date and the names of the files there. If that version is
   newer than gov.br's, it becomes the official source: since its download has a reCAPTCHA, which
   neither a script nor an agent can solve, the CBO gets a manual step, like ESCO's option (A),
@@ -207,8 +209,11 @@ author downloads the CSVs from `cbo.mte.gov.br` and the script reads the local d
 - The gov.br `cbo2002-ocupacao.csv`, read up to the 8417xx codes, has no title with "aplicativo"
   or "jogos eletrônicos"; the drivers' family is there (for example 782315, "Motorista de táxi").
 
-So the gov.br copy predates the 2026 update, which matches the hint recorded above (2,725
-occupations at `cbo.mte.gov.br` against 2,694 on gov.br).
+This indicates that the gov.br copy predates the 2026 update, which matches the hint recorded above (2,725
+occupations at `cbo.mte.gov.br` against 2,694 on gov.br). The license above was read on the
+gov.br site; the terms of use of `cbo.mte.gov.br` were not read, and 02.7 records them. Task
+02.13 makes the metadata name `cbo.mte.gov.br` as the origin, since the script records gov.br
+today.
 
 Sources read on 2026-12-20:
 

@@ -113,11 +113,12 @@ precisa de liberação de rede ou de outro lugar para rodar o script (ver "Conse
 - **02.7** depende da Q-02-1 e de rede. É preciso liberar `www.gov.br` (CBO) no ambiente onde o
   script roda e, se a resposta da Q-02-1 for (B) ou (C), os domínios da ESCO. Uma alternativa é
   rodar o script num workflow do GitHub Actions, que abre um PR com as cópias. O pedido está na
-  issue #18.
+  issue #18. *Substituído em 20/12/2026: ver "Atualização de 20/12/2026".*
 - Na primeira coleta real, o PR de 02.7 confere e registra os pontos **não confirmados**: colunas
   literais da ESCO, marca essencial/opcional, variante do
   português e tamanho dos arquivos.
-- **Antes da parte da CBO na 02.7:** o autor abre `cbo.mte.gov.br/cbosite/pages/downloads.jsf`
+- **Antes da parte da CBO na 02.7** (*feito em parte em 20/12/2026: ver "Atualização de
+  20/12/2026"*): o autor abre `cbo.mte.gov.br/cbosite/pages/downloads.jsf`
   no navegador e registra aqui a data e os nomes dos arquivos de lá. Se a versão for mais nova
   que a do gov.br, a fonte oficial passa a ser ela: como o download tem reCAPTCHA, que nem
   script nem agente podem resolver, a CBO ganha passo manual, como a opção (A) da ESCO, e o
@@ -201,8 +202,11 @@ DIRETORIO`). A tarefa 02.12, o workflow manual do GitHub Actions, saiu do plano.
   nem "jogos eletrônicos"; a família dos motoristas está lá (por exemplo 782315, "Motorista de
   táxi").
 
-Ou seja, a cópia do gov.br é anterior à atualização de 2026, o que bate com o indício registrado
-acima (2.725 ocupações em `cbo.mte.gov.br` contra 2.694 no gov.br).
+Isso indica que a cópia do gov.br é anterior à atualização de 2026, o que bate com o indício registrado
+acima (2.725 ocupações em `cbo.mte.gov.br` contra 2.694 no gov.br). A licença acima foi lida no
+site do gov.br; os termos de uso de `cbo.mte.gov.br` não foram lidos, e a 02.7 os registra. A
+tarefa 02.13 faz os metadados apontarem `cbo.mte.gov.br` como origem, já que hoje o script
+registra o gov.br.
 
 Fontes lidas em 20/12/2026:
 

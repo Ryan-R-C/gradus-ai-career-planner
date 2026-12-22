@@ -21,5 +21,5 @@ The review recommends closing #58 (it carries #57's 01.18) and #60 (it came out 
 
 ## Blockers
 
-- 02.7 waits for the author to download the CBO from `cbo.mte.gov.br` and the ESCO package; 02.11 depends on 02.7.
+- 02.7 waits for 02.13 (CBO origin in the metadata) and for the author to download the CBO from `cbo.mte.gov.br` and the ESCO package; 02.11 depends on 02.7.
 - Translating and renaming the stage files (to `docs/plan/stage-NN-*.md`) waits for the open stage-01 PRs to merge.
