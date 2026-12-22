@@ -247,7 +247,7 @@ downloads the CBO from `cbo.mte.gov.br` by hand and 02.7 reads the local directo
 (`--cbo-source DIRECTORY`). The check and the author's answer are in ADR 0003, "Update on
 2026-12-20", and #18.
 
-- [ ] **02.13 The CBO metadata names the source the files came from** · RN-405 · Size S · Depends on: 02.4 · (#18 answered: the CBO comes from `cbo.mte.gov.br`, by hand)
+- [x] **02.13 The CBO metadata names the source the files came from** · RN-405 · Size S · Depends on: 02.4 · (#18 answered: the CBO comes from `cbo.mte.gov.br`, by hand)
   - Test first, in `tests/scripts/test_download_references.py`:
     `test_rn405_cbo_from_a_local_directory_records_cbo_mte_as_origin` (with `--cbo-source` a
     directory, `metadata.json` names the `cbo.mte.gov.br` downloads page, not gov.br, and no

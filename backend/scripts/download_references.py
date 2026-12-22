@@ -2,9 +2,10 @@
 
 Sources and formats are in ADR 0003 (docs/adr/0003-esco-and-cbo-sources.md):
 
-- CBO 2002: CSVs from the Ministério do Trabalho e Emprego (MTE) on gov.br, separated by ";", with
-  the header `CODIGO;TITULO`, in UTF-8 or Latin-1. The script downloads the files or reads them
-  from a local directory.
+- CBO 2002: CSVs from the Ministério do Trabalho e Emprego (MTE), separated by ";", with the
+  header `CODIGO;TITULO`, in UTF-8 or Latin-1. The script downloads the files from a URL or reads
+  them from a local directory; since #18 (2026-12-20), the author downloads them by hand from the
+  CBO downloads page at cbo.mte.gov.br (task 02.13).
 - ESCO: the official CSV package, downloaded by the author from the portal (option A of Q-02-1,
   issue #3). The package's literal columns have not been confirmed yet; so the reader takes a
   JSON mapping (`--esco-mapping`) and does not guess names.
@@ -52,7 +53,13 @@ MAX_BYTES_PER_FILE = 10 * 1024 * 1024
 CBO_BASE_URL = "https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/cbo/servicos/downloads/"
 """CBO downloads page, read on 2026-12-02 (ADR 0003)."""
 
-CBO_SOURCE = "CBO 2002, Ministério do Trabalho e Emprego (gov.br)"
+CBO_DOWNLOADS_PAGE = "cbo.mte.gov.br/cbosite/pages/downloads.jsf"
+"""CBO downloads page where the author gets the CSVs by hand (#18, ADR 0003 update of 2026-12-20).
+
+Written without a scheme: the page could not be opened from the cloud environment, so the
+address is recorded as the issue and the ADR give it."""
+
+CBO_SOURCE = "CBO 2002, Ministério do Trabalho e Emprego (MTE)"
 CBO_DEFAULT_VERSION = "CBO 2002"
 
 # (source file, generated file, code digits, unique code?). The address and header of the
@@ -405,11 +412,12 @@ def _normalize_date(collected_on: str) -> str:
 
 
 def _cbo_origin(cbo_source: str | Path) -> str:
-    """The URL used, or the official page with a note about local files (no machine path)."""
+    """RN-405 (task 02.13): the URL used, or, for local files, the CBO downloads page the author
+    gets them from (no machine path)."""
     text = str(cbo_source)
     if text.startswith(("http://", "https://")) and not isinstance(cbo_source, Path):
         return text
-    return f"local files downloaded from {CBO_BASE_URL}"
+    return f"local files downloaded by the author from {CBO_DOWNLOADS_PAGE}"
 
 
 def generate_references(
@@ -484,7 +492,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--cbo-source",
         default=None,
-        help=f"base URL or directory with the CBO CSVs (official URL: {CBO_BASE_URL})",
+        help=f"directory with the CBO CSVs downloaded from {CBO_DOWNLOADS_PAGE}, or a base URL",
     )
     parser.add_argument("--cbo-version", default=CBO_DEFAULT_VERSION, help="CBO version")
     parser.add_argument(
