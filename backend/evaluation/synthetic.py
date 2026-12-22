@@ -46,67 +46,28 @@ REFERENCE_DATE: Final = datetime.date(2026, 12, 1)
 
 PROOF_URL_COUNT: Final = 2
 
+
+def _words(text: str) -> tuple[str, ...]:
+    return tuple(text.split())
+
+
 _FIRST_NAMES: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
     {
-        "pt": (
-            "João",
-            "Luíza",
-            "Antônio",
-            "Márcia",
-            "Fábio",
-            "Cecília",
-            "Sérgio",
-            "Lúcia",
-            "Caio",
-            "Beatriz",
-            "Otávio",
-            "Inês",
+        "pt": _words(
+            "João Luíza Antônio Márcia Fábio Cecília Sérgio Lúcia Caio Beatriz Otávio Inês"
         ),
-        "en": (
-            "Olivia",
-            "James",
-            "Emma",
-            "Noah",
-            "Grace",
-            "Henry",
-            "Chloe",
-            "Owen",
-            "Avery",
-            "Miles",
-            "Hazel",
-            "Rowan",
-        ),
+        "en": _words("Olivia James Emma Noah Grace Henry Chloe Owen Avery Miles Hazel Rowan"),
     }
 )
 _SURNAMES: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
     {
-        "pt": (
-            "Conceição",
-            "Araújo",
-            "Gonçalves",
-            "Simões",
-            "Magalhães",
-            "Brandão",
-            "Assunção",
-            "Ribeiro",
-            "Damasceno",
-            "Falcão",
-            "Peçanha",
-            "Aragão",
+        "pt": _words(
+            "Conceição Araújo Gonçalves Simões Magalhães Brandão Assunção Ribeiro Damasceno Falcão "
+            "Peçanha Aragão"
         ),
-        "en": (
-            "Carter",
-            "Bennett",
-            "Hughes",
-            "Whitaker",
-            "Ellison",
-            "Prescott",
-            "Holloway",
-            "Langford",
-            "Sutton",
-            "Marlowe",
-            "Ashby",
-            "Thornton",
+        "en": _words(
+            "Carter Bennett Hughes Whitaker Ellison Prescott Holloway Langford Sutton Marlowe "
+            "Ashby Thornton"
         ),
     }
 )
