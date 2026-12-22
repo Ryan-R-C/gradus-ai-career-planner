@@ -104,5 +104,5 @@ matrices, also run `(cd backend && uv run python -m evaluation.run)` once `backe
 exists (task 04.16): no metric with a target of 0 (RN-904) may go above 0.
 
 **Do not run commands that `CLAUDE.md` ("Commands") marks "(does not exist yet)"**, such as the
-matrix validator (task 02.6), `alembic` (task 08.1), the API (task 08.7) or the frontend
+evaluation run (task 04.16), `alembic` (task 08.1), the API (task 08.7) or the frontend
 (task 09.10), and never fake their output: each one is created by a plan task.

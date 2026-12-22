@@ -161,7 +161,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run
 uv run python scripts/download_references.py --cbo-source URL_OR_FOLDER \
   --esco-dir PACKAGE_FOLDER --esco-version vX.Y.Z --esco-mapping columns.json
 
-uv run python -m gradus.adapters.matrices       # (does not exist yet: task 02.6) validates the matrices in data/matrices/
+uv run python -m gradus.adapters.matrices       # validates data/matrices/ against data/references/ (RN-404); exit 1 on an invalid file
 uv run python -m evaluation.run                 # (does not exist yet: task 04.16) writes the evaluation reports
 uv run python -m evaluation.run --baseline      # (does not exist yet: task 13.3)
 docker compose up -d db                         # (unused until task 08.1) local PostgreSQL; run at the root
