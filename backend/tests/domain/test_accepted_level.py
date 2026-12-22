@@ -359,8 +359,8 @@ def test_rn304_accepted_level_refuses_malformed_discards(discards: object) -> No
 
 
 # ---------------------------------------------------------------- pending decisions of issue #2
-# The accepted level inherits these gaps until tasks 01.26 and 01.27; strict xfail turns into a
-# failure as soon as the task lands, so the test must then lose the mark.
+# The accepted level inherited these gaps until tasks 01.26 and 01.27; strict xfail turns into a
+# failure as soon as the task lands, so the test must then lose the mark. 01.26 has landed.
 
 _PENDING_SOURCES = {
     **SOURCES,
@@ -386,11 +386,6 @@ def _pending_evidence(source_id: str, excerpt: str) -> Evidence:
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="task 01.26 (Q-01-12 b): marker-only excerpt is invalid",
-)
 def test_pending_01_26_marker_only_excerpt_supports_no_level() -> None:
     """RN-302 with the answer to Q-01-12 (b): an excerpt with only anonymizer markers is invalid."""
     evidence = _pending_evidence("resume-markers", "[NOME] [EMAIL] [TELEFONE]")

@@ -469,7 +469,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     aparadas, trecho sem letra nem dígito inválido), a atualizar em `docs/regras-de-negocio.md`
     e em `docs/business-rules.md` com pedido do autor.
 
-- [ ] **01.26 Marcador do anonimizador no trecho** · RN-302, RN-303, RN-204 · Tamanho P · Depende de: 01.6, 01.7 · (Q-01-12 respondida no #2: opção (b), e o corte de marcador na ponta é recusado)
+- [x] **01.26 Marcador do anonimizador no trecho** · RN-302, RN-303, RN-204 · Tamanho P · Depende de: 01.6, 01.7 · (Q-01-12 respondida no #2: opção (b), e o corte de marcador na ponta é recusado)
   - Teste primeiro: `test_rn302_trecho_so_de_marcadores_e_invalido` (`[NOME]`, `[NOME] [EMAIL]`);
     `test_rn302_trecho_com_marcador_e_texto_da_pessoa_vale` (`apresentei o projeto a [NOME] e à
     diretoria`); `test_rn302_posicao_que_corta_um_marcador_e_recusada` (`Docker [LINK_1`,

@@ -13,6 +13,9 @@ The normalization follows the answer to Q-01-2 (issue #2; task 01.25): option (2
 every variant of quotes and dashes unified (`QUOTE_AND_DASH_UNIFICATION`) and invisible
 characters removed (`INVISIBLE_CHARACTERS`), and item (d2), spaces at the ends trimmed before
 comparing.
+
+Anonymizer markers follow the answer to Q-01-12 (issue #2; task 01.26): option (b), their
+letters do not count for the letter-or-digit check, and positions that cut a marker are refused.
 """
 
 import re
@@ -278,6 +281,35 @@ def _has_letter_or_digit(text: str) -> bool:
     )
 
 
+def _has_text_of_the_person(normalized_excerpt: str) -> bool:
+    """RN-302 (Q-01-2 and Q-01-12 (b)): a letter or digit outside the anonymizer markers.
+
+    A marker (`ANONYMIZER_MARKERS`) was written by the anonymizer, not by the person, so its
+    letters do not count: an excerpt made only of markers ("[NOME] [EMAIL]") is not evidence,
+    while "apresentei o projeto a [NOME] e à diretoria" is. Works on the normalized text.
+    """
+    return _has_letter_or_digit(ANONYMIZER_MARKERS.sub(" ", normalized_excerpt))
+
+
+def _marker_spans(text: str) -> tuple[tuple[int, int], ...]:
+    """RN-302 (Q-01-12): the `[start, end)` of each anonymizer marker, in the original text.
+
+    The markers are found in the normalized text, so the original's case and invisible
+    characters inside a marker do not hide it, and each match is mapped back to the original
+    through the piece maps.
+    """
+    normalized, starts, ends = _normalize_with_maps(text)
+    return tuple(
+        (starts[match.start()], ends[match.end() - 1])
+        for match in ANONYMIZER_MARKERS.finditer(normalized)
+    )
+
+
+def _cuts_a_marker(spans: tuple[tuple[int, int], ...], *positions: int) -> bool:
+    """RN-302 (Q-01-12): some position falls strictly inside a marker."""
+    return any(start < position < end for start, end in spans for position in positions)
+
+
 def _cuts(text: str) -> frozenset[int]:
     """Positions of the original where a cut does not split a composed character.
 
@@ -298,10 +330,14 @@ def _cuts(text: str) -> frozenset[int]:
 
 
 def _valid_positions(source_text: str, start: int, end: int) -> bool:
+    """Inside the text, `start < end`, not inside a composed character and not inside an
+    anonymizer marker (Q-01-12)."""
     if not 0 <= start < end <= len(source_text):
         return False
     cuts = _cuts(source_text)
-    return start in cuts and end in cuts
+    if start not in cuts or end not in cuts:
+        return False
+    return not _cuts_a_marker(_marker_spans(source_text), start, end)
 
 
 def verify_excerpt(source_text: str, excerpt: str, start: int, end: int) -> bool:
@@ -311,10 +347,12 @@ def verify_excerpt(source_text: str, excerpt: str, start: int, end: int) -> bool
     piece `source_text[start:end]`, after trimming the spaces at the ends of both (Q-01-2, d2;
     invisible characters are already gone). Positions count characters of the source text (the
     anonymized text), must be inside it, with `start < end`, and cannot cut a composed character
-    in half. An excerpt with no letter or digit is invalid (Q-01-2). An invalid position returns
-    `False`, never raises an exception.
+    in half. An excerpt with no letter or digit is invalid (Q-01-2), and so is one whose only
+    letters or digits are in anonymizer markers (Q-01-12 (b)). Positions that fall inside an
+    anonymizer marker of the source are invalid too: an excerpt never cuts a marker, at an end
+    or anywhere else (Q-01-12). An invalid position returns `False`, never raises an exception.
     """
-    if not _has_letter_or_digit(normalize_text(excerpt)):
+    if not _has_text_of_the_person(normalize_text(excerpt)):
         return False
     if not _valid_positions(source_text, start, end):
         return False
@@ -332,20 +370,24 @@ def locate_excerpt(source_text: str, excerpt: str) -> tuple[tuple[int, int], ...
     One occurrence in the normalized text gives a single position in the original. The excerpt
     is compared without the spaces at its ends (Q-01-2, d2), and the position leaves out the
     spaces and invisible characters at the ends of the occurrence, although `verify_excerpt`
-    also accepts them. An excerpt with no letter or digit is not located (Q-01-2). Which
-    occurrence becomes the evidence is up to the caller (Q-01-1).
+    also accepts them. An excerpt with no letter or digit outside the anonymizer markers is not
+    located (Q-01-2, Q-01-12 (b)), and neither is an occurrence that cuts a marker of the source
+    (Q-01-12). Which occurrence becomes the evidence is up to the caller (Q-01-1).
     """
     target = _compared(excerpt)
-    if not _has_letter_or_digit(target):
+    if not _has_text_of_the_person(target):
         return ()
     normalized, starts, ends = _normalize_with_maps(source_text)
     boundaries = frozenset(piece_boundaries(starts))
+    markers = _marker_spans(source_text)
     occurrences: list[tuple[int, int]] = []
     start = normalized.find(target)
     while start != -1:
         end = start + len(target)
         if start in boundaries and end in boundaries:
-            occurrences.append((starts[start], ends[end - 1]))
+            position = (starts[start], ends[end - 1])
+            if not _cuts_a_marker(markers, *position):
+                occurrences.append(position)
         start = normalized.find(target, start + 1)
     return tuple(occurrences)
 
@@ -369,9 +411,10 @@ ANONYMIZER_MARKERS: Final = re.compile(
 """Markers the anonymizer puts in the text (table in section 5), already normalized.
 
 `[NOME]`, `[EMAIL]`, `[TELEFONE]`, `[ENDERECO]`, `[DOCUMENTO]`, `[NASCIMENTO]` and `[LINK_n]`,
-lowercased because RN-303's word count works on the normalized text. The link number only has
-ASCII digits, as the anonymizer generates it. The markers are the ones written in section 5 of
-the rules: they are part of the anonymized text format, not code identifiers.
+lowercased because RN-303's word count and RN-302's checks (Q-01-12) work on the normalized
+text. The link number only has ASCII digits, as the anonymizer generates it. The markers are
+the ones written in section 5 of the rules: they are part of the anonymized text format, not
+code identifiers.
 """
 
 SHORT_EXCERPT_CAP: Final = 1
@@ -388,10 +431,11 @@ def count_words(excerpt: str) -> int:
     anonymizer, not written by the person. A marker stuck between letters disappears without
     splitting the word ("dev[NOME]bot" is one word).
 
-    A piece of a marker does not count either (provisional and strict, Q-01-12): RN-302's
-    verification accepts an excerpt that cuts a source marker at the edge, like "Docker [LINK_1"
-    or "ME] Python". So the first word with "]" and no "[" and the last one with "[" and no "]"
-    are left out. In the middle of the excerpt, a marker is always whole.
+    A piece of a marker does not count either: the first word with "]" and no "[" and the last
+    one with "[" and no "]" are left out, like "[LINK_1" in "Docker [LINK_1" or "ME]" in
+    "ME] Python". Since task 01.26, RN-302's verification refuses an excerpt that cuts a marker
+    of its source (Q-01-12), so a valid piece of evidence never has such a piece; the rule stays
+    for a text counted on its own. In the middle of the excerpt, a marker is always whole.
     """
     text = ANONYMIZER_MARKERS.sub("", normalize_text(excerpt))
     words = [word for word in text.split(" ") if word]
