@@ -156,9 +156,8 @@ CI=1 uv run pytest -q                           # "ci" profile (500 examples), a
 uv run pytest tests/domain/test_accepted_level.py -k rn304 -q    # one file, filtered by rule
 uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run lint-imports
 
-# References (RN-405): needs the network for the CBO on gov.br (task 02.12 runs it in a manual
-# GitHub Actions workflow, #18) or local copies of the CSVs; the ESCO package is downloaded by
-# hand by the author and needs the column mapping (ADR 0003). Without --cbo-source or --esco-dir, the script exits with an error.
+# References (RN-405): the CBO CSVs and the ESCO package are downloaded by hand by the author
+# (#18, ADR 0003) and read from local folders; the ESCO also needs the column mapping. Without --cbo-source or --esco-dir, the script exits with an error.
 uv run python scripts/download_references.py --cbo-source URL_OR_FOLDER \
   --esco-dir PACKAGE_FOLDER --esco-version vX.Y.Z --esco-mapping columns.json
 

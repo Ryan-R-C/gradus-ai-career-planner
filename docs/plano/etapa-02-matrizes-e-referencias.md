@@ -173,14 +173,15 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   - Pronto quando: `uv run python -m gradus.adapters.matrices` sai com 0 no repositório e o
     passo do CI roda no PR.
 
-- [ ] **02.7 Gerar e versionar as cópias locais** · RN-405 · Tamanho P · Depende de: 02.4, 02.12 · (#18 answered: the CBO comes from the 02.12 workflow; Q-02-1 respondida no #3: opção (A), the ESCO comes from the package the author downloads)
+- [ ] **02.7 Gerar e versionar as cópias locais** · RN-405 · Tamanho P · Depende de: 02.4 · (#18 answered: the CBO comes from the CSV the author downloads from `cbo.mte.gov.br`; Q-02-1 respondida no #3: opção (A), the ESCO comes from the package the author downloads)
   - Teste primeiro: `test_rn405_copias_locais_conferem_com_o_checksum_registrado` (recalcula o
     sha256 de cada arquivo de `dados/referencias/` e compara com `metadata.json`: edição à mão
     quebra o teste); `test_rn405_metadados_tem_data_de_coleta_e_versao`.
-  - Implementação: the CBO arrives in the PR opened by the 02.12 workflow; for the ESCO, run
-    `uv run python scripts/download_references.py --esco-dir <package>` through Bash (the hook
-    blocks manual writes to `dados/referencias/`) on the package the author downloaded, and
-    version the result. Registrar no PR o tamanho de
+  - Implementação: run `uv run python scripts/download_references.py --cbo-source <directory>
+    --esco-dir <package>` through Bash (the hook blocks manual writes to `dados/referencias/`) on
+    the CBO files and the ESCO package the author downloaded, and version the result. Record in
+    ADR 0003 the date and the names of the CBO files; if they are not the `cbo2002-*.csv` files
+    with the `CODIGO;TITULO` header that 02.4 reads, stop and ask. Registrar no PR o tamanho de
     cada arquivo; se algum passar do limite do ADR, parar e perguntar (Git LFS exigiria outro ADR).
   - Pronto quando: os arquivos e `metadata.json` estão em `dados/referencias/`, o teste passa e
     `git diff --stat` mostra só arquivos gerados pelo script.
@@ -234,22 +235,10 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
   - Pronto quando: `uv run python -m gradus.adapters.matrices` sai com 0 e lista TEC_DEV;
     `uv run pytest -q` passa; o autor fez o merge.
 
-- [ ] **02.12 Manual workflow that generates the CBO copies and opens a PR** · RN-405 · Size S · Depends on: 02.4 · (#18 answered: a `workflow_dispatch` workflow instead of allowing `www.gov.br` in the cloud environment) · (waits for the author to check `cbo.mte.gov.br`, as ADR 0003 asks)
-  - Before: the author opens `cbo.mte.gov.br/cbosite/pages/downloads.jsf` and records the date and
-    the file names in ADR 0003. If the version there is newer than the one on gov.br, its download
-    is behind reCAPTCHA: the CBO gets a manual step like the ESCO (`--cbo-source DIRECTORY`) and
-    this task leaves the plan.
-  - Test first: `test_rn405_references_workflow_only_runs_by_hand` (reads
-    `.github/workflows/references.yml`: the only trigger is `workflow_dispatch`, and the step runs
-    `scripts/download_references.py` without `--esco-dir`).
-  - Implementation: `.github/workflows/references.yml` with `workflow_dispatch` (optional input
-    `collected_on`), `permissions` limited to `contents: write` and `pull-requests: write`, uv and
-    Python 3.12 as in `ci.yml`, the script with the official CBO URL, and a branch
-    `etapa-02/02.7-cbo-copies` with the commit and a PR opened through `gh api` (REST). The PR lists
-    the size of each generated file. Running only the CBO must not delete ESCO copies already in
-    the repository: if the script does not guarantee that, stop and ask.
-  - Done when: the test passes and the workflow shows in Actions after the merge. Before the first
-    run, the author allows GitHub Actions to create pull requests in Settings > Actions.
+**02.12 (removed on 2026-12-20).** The manual workflow that would download the CBO left the
+plan, as its own "Before" step foresaw: the CBO at `cbo.mte.gov.br` is newer than the gov.br
+CSVs, so the author downloads it by hand and 02.7 reads the local directory (`--cbo-source
+DIRECTORY`). The check and the author's answer are in ADR 0003, "Update on 2026-12-20", and #18.
 
 ## Decisões técnicas
 
@@ -341,8 +330,8 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
 - **Rede do ambiente.** O proxy de saída da nuvem pode bloquear os domínios oficiais da ESCO e da
   CBO. As partes sem rede (02.1, 02.2, 02.4 com fixtures, 02.5, 02.6) seguem; 02.3 e 02.7 podem
   precisar que o autor libere os domínios registrados no ADR. Answer in #18: the CBO is
-  downloaded by a manual GitHub Actions workflow (02.12), and the ESCO needs no network
-  (Q-02-1 (A)).
+  downloaded by hand by the author from `cbo.mte.gov.br`, newer than gov.br (02.12 left the plan
+  on 2026-12-20), and the ESCO needs no network (Q-02-1 (A)).
 - **Fonte da CBO instável.** Uma tentativa de abrir a página da CBO no gov.br com ferramenta
   automatizada falhou em 01/12/2026. 02.3 registra só fonte oficial e, se ela não puder ser
   baixada por script, cai em Q-02-1.

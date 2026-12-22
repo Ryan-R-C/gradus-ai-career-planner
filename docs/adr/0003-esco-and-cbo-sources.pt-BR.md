@@ -69,7 +69,8 @@ precisa de liberação de rede ou de outro lugar para rodar o script (ver "Conse
    um ato do autor; a API de web services não anuncia a v1.2.1, e as páginas lidas não trazem
    os termos de uso dela; e a Local API se declara provisória.
 2. **CBO.** A fonte são os CSV da CBO 2002 na página de downloads do MTE no gov.br, baixados
-   pelo próprio script (sem passo manual), assim que a rede permitir.
+   pelo próprio script (sem passo manual), assim que a rede permitir. *Substituída em
+   20/12/2026: ver "Atualização de 20/12/2026".*
 3. **Como a matriz cita as referências** (seção 4, `Matriz.referencias` e
    `Competencia.referencia_esco`):
    - ocupação ESCO: `{sistema: ESCO, codigo_ou_url: <URI do conceito da ocupação>}`. O URI é o
@@ -177,3 +178,35 @@ conferir. Fontes novas:
   <https://github.com/brazilian-utils/javascript/pull/599>,
   <https://github.com/OCA/l10n-brazil/pull/5816>,
   <https://github.com/basedosdados/pipelines/pull/2248>.
+
+## Atualização de 20/12/2026: a CBO vem de `cbo.mte.gov.br`, à mão
+
+**Resposta na #18 (autor, 20/12/2026):** a CBO ganha passo manual, como a opção (A) da ESCO. O
+autor baixa os CSV em `cbo.mte.gov.br` e o script lê o diretório local (`--cbo-source
+DIRETORIO`). A tarefa 02.12, o workflow manual do GitHub Actions, saiu do plano.
+
+**O que foi conferido em 20/12/2026, do ambiente na nuvem:**
+
+- `cbo.mte.gov.br/cbosite/pages/downloads.jsf` não abriu: a ferramenta de leitura não conseguiu
+  ler o site, e um navegador na nuvem teve falha de conexão na página e na página inicial. Por
+  isso a data, os nomes dos arquivos de lá e o reCAPTCHA **não foram confirmados**; a 02.7
+  registra isso na primeira coleta.
+- A lista de downloads do gov.br diz "Atualizado em 06/06/2025" e mostra os mesmos arquivos
+  `cbo2002-*.csv` de antes.
+- Sites de notícias (não são fonte oficial) dizem que o MTE incluiu seis ocupações na CBO em
+  março de 2026: "motorista de transporte por aplicativos", "produtor de arte (audiovisual)",
+  "artista visual de jogos eletrônicos", "designer de jogos eletrônicos", "designer de narrativa
+  de jogos eletrônicos" e "mestre das culturas populares e tradicionais".
+- O `cbo2002-ocupacao.csv` do gov.br, lido até os códigos 8417xx, não tem título com "aplicativo"
+  nem "jogos eletrônicos"; a família dos motoristas está lá (por exemplo 782315, "Motorista de
+  táxi").
+
+Ou seja, a cópia do gov.br é anterior à atualização de 2026, o que bate com o indício registrado
+acima (2.725 ocupações em `cbo.mte.gov.br` contra 2.694 no gov.br).
+
+Fontes lidas em 20/12/2026:
+
+- <https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/cbo/servicos/downloads/downloads>
+- <https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/cbo/servicos/downloads/cbo2002-ocupacao.csv>
+- <https://www.contabeis.com.br/noticias/75591/mte-atualiza-classificacao-brasileira-de-ocupacoes-e-inclui-seis-novas-atividades/> (13/03/2026)
+- <https://agenciasebrae.com.br/economia-e-politica/motorista-por-aplicativos-entra-na-classificacao-brasileira-de-ocupacoes/> (16/04/2026)
