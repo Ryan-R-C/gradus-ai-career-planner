@@ -1,6 +1,6 @@
 # Gradus status
 
-Updated on 2026-12-19. Up to 30 lines; the status of each task lives in `docs/plano/`.
+Updated on 2026-12-22. Up to 30 lines; the status of each task lives in `docs/plano/`.
 
 ## On main
 
@@ -11,10 +11,10 @@ Updated on 2026-12-19. Up to 30 lines; the status of each task lives in `docs/pl
 
 ## Next step
 
-The merge order from the 2026-12-18 review is done: #64, #62, #59, #67 (01.17), #69 (01.20) and #71 (01.24) are on `main`, and #55, #56, #57, #58, #60 and #61 are closed. Of that list, only 01.21 is left, blocked by #72. Before starting another stage 01 task, check GitHub for open PRs.
+The merge order from the 2026-12-18 review is done: #64, #62, #59, #67 (01.17), #69 (01.20) and #71 (01.24) are on `main`, and #55, #56, #57, #58, #60 and #61 are closed. Of that list, 01.21 (weekly schedule) was the last one; #72 was answered on 2026-12-22 (leftover hours of a week are not used), and its PR implements it. Before starting another stage 01 task, check GitHub for open PRs.
 
 ## Blockers
 
 - 02.12 waits for the author to check `cbo.mte.gov.br` (ADR 0003); 02.7 depends on 02.12; 02.11 depends on 02.7.
-- 01.21 (weekly schedule) waits for #72: where a week's leftover hours go when an item ends mid-week. #73 (whether a removed gap's RESUME_ADJUSTMENT items leave with it) blocks no stage 01 task; plan assembly (stage 7) needs it.
+- #73 (whether a removed gap's RESUME_ADJUSTMENT items leave with it) blocks no stage 01 task; plan assembly (stage 7) needs it.
 - Translating and renaming the stage files (to `docs/plan/stage-NN-*.md`) waits for the open stage-01 PRs to merge.

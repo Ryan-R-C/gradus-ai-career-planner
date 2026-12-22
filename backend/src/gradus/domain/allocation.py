@@ -1,10 +1,11 @@
-"""Hour allocation (RN-610 (partial), RN-611), in exact arithmetic (`Fraction`).
+"""Hour allocation (RN-610, RN-611), in exact arithmetic (`Fraction`).
 
 Task 01.19 brings steps 1, 2 and 5: weights and proportional hours (`distribute_hours`). Task
 01.20 brings step 3, the exit of the last gap while some item is below the minimum, and the
-overview of RN-611 (`allocate_hours`). Step 4 (weekly schedule) comes in task 01.21. The
-parameters (`IMPORTANCE_WEIGHT`, `MIN_ITEM_HOURS`) and the goal's values (`weekly_hours`,
-`horizon_weeks`) reach the domain as arguments. Standard library only.
+overview of RN-611 (`allocate_hours`). Task 01.21 brings step 4, the weekly schedule, with step 5
+and the overview again (`schedule`). The parameters (`IMPORTANCE_WEIGHT`, `MIN_ITEM_HOURS`,
+`MAX_CONCURRENT_ITEMS`) and the goal's values (`weekly_hours`, `horizon_weeks`) reach the domain
+as arguments. Rounding for display belongs to stage 7. Standard library only.
 """
 
 from collections.abc import Iterable, Mapping, Set
@@ -42,9 +43,9 @@ class AllocatableItem:
 
     `distance`, `importance` and `gap_order` (`Gap.order`, under RN-505) come from the gap;
     `position_in_group` orders the items of the same gap. The positions order steps 3 and 4
-    (tasks 01.20 and 01.21). An INFORMATION gap keeps distance 0 (answer (A) to Q-01-5) and
-    yields only RESUME_ADJUSTMENT items, which receive no hours: distance 0 is accepted for them
-    and refused for PROOF and STUDY, whose weight must be positive.
+    (`allocate_hours` and `schedule`). An INFORMATION gap keeps distance 0 (answer (A) to
+    Q-01-5) and yields only RESUME_ADJUSTMENT items, which receive no hours: distance 0 is
+    accepted for them and refused for PROOF and STUDY, whose weight must be positive.
     """
 
     id: str
@@ -119,8 +120,8 @@ def distribute_hours(
     horizon_weeks: int,
     importance_weight: Mapping[Importance, int],
 ) -> Mapping[str, Fraction]:
-    """RN-610 (partial: steps 1, 2 and 5; step 3 in `allocate_hours`, step 4 in task 01.21):
-    hours per item, proportional to its weight.
+    """RN-610, steps 1, 2 and 5 (step 3 in `allocate_hours`, step 4 in `schedule`): hours per
+    item, proportional to its weight.
 
     Step 1: only PROOF and STUDY items receive hours; a gap weighs `IMPORTANCE_WEIGHT` ×
     distance, split equally among its PROOF and STUDY items. A RESUME_ADJUSTMENT neither
@@ -173,8 +174,8 @@ def allocate_hours(
     importance_weight: Mapping[Importance, int],
     min_item_hours: int,
 ) -> AllocationResult:
-    """RN-610 (partial: steps 1, 2, 3 and 5; step 4 in task 01.21) and RN-611: hours per item
-    after the exit of the gaps that do not fit, and the overview.
+    """RN-610, steps 1, 2, 3 and 5 (step 4 in `schedule`), and RN-611: hours per item after the
+    exit of the gaps that do not fit, and the overview.
 
     Step 3: while some item has fewer than `MIN_ITEM_HOURS` hours, the last gap by RN-505 (the
     highest `gap_order`) leaves whole, with all its items (Q-01-8 (B)), and the hours are
@@ -221,3 +222,176 @@ def allocate_hours(
         leaving.append(last.competency_id)
         staying = [item for item in staying if item.gap_order != last.gap_order]
     return AllocationResult(hours_by_item=hours, overview=tuple(reversed(leaving)))
+
+
+@dataclass(frozen=True, kw_only=True)
+class ScheduledItem:
+    """RN-610, step 4: one PROOF or STUDY item in the weekly schedule.
+
+    The plan shows "spend `weekly_hours` h per week, in weeks `start_week` to `end_week`"
+    (glossary: `PlanItem.weekly_hours`, `start_week`, `end_week`). By Q-01-9 (B), `weekly_hours`
+    is the average between the first and the last week: `total_hours` ÷ (`end_week` −
+    `start_week` + 1). `weekly_breakdown` holds the hours of each week from `start_week` to
+    `end_week`, all positive. `allocated_hours` are the item's hours after steps 1 to 3
+    (`allocate_hours`); `total_hours` are the hours it actually receives in the horizon, never
+    more than `allocated_hours` and less only when the horizon ends before the item finishes.
+    Every value is an exact `Fraction`: rounding for display belongs to stage 7.
+    """
+
+    item_id: str
+    weekly_hours: Fraction
+    start_week: int
+    end_week: int
+    total_hours: Fraction
+    allocated_hours: Fraction
+    weekly_breakdown: tuple[Fraction, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class ScheduleResult:
+    """RN-610 (step 4), RN-611 and RN-604: the weekly schedule, the overview and the adjustments.
+
+    `entries` holds the scheduled PROOF and STUDY items, by `start_week`, then RN-505
+    (`gap_order`, `position_in_group`). `overview` holds the IDs of the competencies whose gaps
+    left the horizon, by step 3 or because some of their items do not start in it, in RN-505
+    order (Q-01-10 (A)), without hours. `resume_adjustments` holds the IDs of every
+    RESUME_ADJUSTMENT item received, in RN-505 order: by RN-604 they stay in week 1 without
+    hours, so they are not entries and do not count in `MAX_CONCURRENT_ITEMS`.
+    """
+
+    entries: tuple[ScheduledItem, ...]
+    overview: tuple[str, ...]
+    resume_adjustments: tuple[str, ...]
+
+
+def _rn505_key(item: AllocatableItem) -> tuple[int, int]:
+    return (item.gap_order, item.position_in_group)
+
+
+def _weekly_hours_by_item(
+    items: list[AllocatableItem],
+    hours: Mapping[str, Fraction],
+    *,
+    weekly_hours: int,
+    horizon_weeks: int,
+    max_concurrent_items: int,
+) -> dict[str, dict[int, Fraction]]:
+    """RN-610, step 4, by Q-01-9 (B) and the answer to #72: the hours of each item in each week.
+
+    `items` come in RN-505 order. In each week, the first unfinished items (up to
+    `max_concurrent_items`) split `weekly_hours` in equal parts, and an item alone gets all of
+    it. An item that needs less than its share to reach its hours takes only what it needs; the
+    rest of its share is not used, neither by the other items of the week nor by the next item
+    (#72). Only items that start appear in the result.
+    """
+    remaining = {item.id: hours[item.id] for item in items}
+    by_item: dict[str, dict[int, Fraction]] = {}
+    for week in range(1, horizon_weeks + 1):
+        active = [item for item in items if remaining[item.id] > 0][:max_concurrent_items]
+        if not active:
+            break
+        share = Fraction(weekly_hours, len(active))
+        for item in active:
+            used = min(share, remaining[item.id])
+            remaining[item.id] -= used
+            by_item.setdefault(item.id, {})[week] = used
+    return by_item
+
+
+def schedule(
+    items: Iterable[AllocatableItem],
+    *,
+    weekly_hours: int,
+    horizon_weeks: int,
+    importance_weight: Mapping[Importance, int],
+    min_item_hours: int,
+    max_concurrent_items: int,
+) -> ScheduleResult:
+    """RN-610 (steps 4 and 5), RN-611 and RN-603: the weekly schedule of the allocated items.
+
+    Steps 1 to 3 come from `allocate_hours`. Step 4, by Q-01-9 (B): week by week, from week 1 to
+    `horizon_weeks` (RN-603), the first unfinished PROOF and STUDY items in RN-505 order, up to
+    `MAX_CONCURRENT_ITEMS`, split `weekly_hours` in equal parts; an item alone gets all of it. An
+    item runs until it reaches its allocated hours. Answer to #72 (2026-12-22): when an item
+    reaches them in the middle of a week, it uses only what it still needed, and the rest of its
+    share that week is not used. Since the active items are always the first unfinished ones,
+    the items start in RN-505 order, and an item, once started, is active in every week until it
+    finishes: its weeks are contiguous.
+
+    Decisions without an explicit rule, taken here and recorded in the plan:
+
+    - an item that has started but does not reach its allocated hours by the end of the horizon
+      stays scheduled with the hours it received (`total_hours` < `allocated_hours`); hours are
+      never redistributed after step 3, so no item ever gets more than its allocated hours;
+    - an item that does not start inside the horizon takes its whole gap to the overview, as in
+      step 3 (Q-01-8 (B): a gap leaves whole and the overview lists competencies), together with
+      every gap after it by RN-505, so a lower-priority gap never takes the place of a higher one.
+      The items that do not start always come last in RN-505 order; the gaps that stay are
+      scheduled again without the ones that left, which only lets them finish earlier, never
+      later, so all of them still start;
+    - RESUME_ADJUSTMENT items stay in week 1 without hours (RN-604): they are not entries and do
+      not count in `MAX_CONCURRENT_ITEMS`; `resume_adjustments` lists all of them, whatever
+      their gap's fate. Open rule question #73 (whether the adjustments of a gap that leaves go
+      with it) is not decided here, as in `allocate_hours`: whoever assembles the plan decides.
+
+    Step 5: in each week the load is at most `weekly_hours`, so the scheduled hours never exceed
+    `weekly_hours` × `horizon_weeks`. RN-611: the overview holds the competencies that left by
+    step 3 and by step 4, by priority (RN-505 order), without hours. The schedule compares
+    `gap_order` and `position_in_group` only, so it does not depend on the order of `items`
+    (RN-502). Exact `Fraction` arithmetic; rounding for display belongs to stage 7.
+    """
+    all_items = _items_tuple(items)
+    _require_int("max_concurrent_items", max_concurrent_items, 1)
+    allocation = allocate_hours(
+        all_items,
+        weekly_hours=weekly_hours,
+        horizon_weeks=horizon_weeks,
+        importance_weight=importance_weight,
+        min_item_hours=min_item_hours,
+    )
+    ordered = sorted(all_items, key=_rn505_key)
+    staying = [item for item in ordered if item.id in allocation.hours_by_item]
+    leaving: list[str] = []
+    while True:
+        by_item = _weekly_hours_by_item(
+            staying,
+            allocation.hours_by_item,
+            weekly_hours=weekly_hours,
+            horizon_weeks=horizon_weeks,
+            max_concurrent_items=max_concurrent_items,
+        )
+        not_started = [item for item in staying if item.id not in by_item]
+        if not not_started:
+            break
+        first_out = not_started[0].gap_order  # `staying` is in RN-505 order
+        for item in staying:
+            if item.gap_order >= first_out and item.competency_id not in leaving:
+                leaving.append(item.competency_id)
+        staying = [item for item in staying if item.gap_order < first_out]
+
+    entries = []
+    for item in staying:
+        weeks = by_item[item.id]
+        start_week, end_week = min(weeks), max(weeks)
+        breakdown = tuple(weeks[week] for week in range(start_week, end_week + 1))
+        total = sum(breakdown, Fraction(0))
+        entries.append(
+            ScheduledItem(
+                item_id=item.id,
+                weekly_hours=total / (end_week - start_week + 1),
+                start_week=start_week,
+                end_week=end_week,
+                total_hours=total,
+                allocated_hours=allocation.hours_by_item[item.id],
+                weekly_breakdown=breakdown,
+            )
+        )
+    order = {item.id: _rn505_key(item) for item in staying}
+    entries.sort(key=lambda entry: (entry.start_week, *order[entry.item_id]))
+    return ScheduleResult(
+        entries=tuple(entries),
+        overview=(*leaving, *allocation.overview),
+        resume_adjustments=tuple(
+            item.id for item in ordered if item.kind is PlanItemType.RESUME_ADJUSTMENT
+        ),
+    )

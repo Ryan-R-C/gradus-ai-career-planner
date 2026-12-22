@@ -1,9 +1,9 @@
-"""Hour allocation (RN-610, steps 1, 2, 3 and 5; RN-611; tasks 01.19 and 01.20).
+"""Hour allocation (RN-610; RN-611; tasks 01.19, 01.20 and 01.21).
 
-Weights and proportional hours (steps 1, 2 and 5, task 01.19) and the exit of the last gap while
-some item is below the minimum, with the overview (step 3 and RN-611, task 01.20). Step 4 (weekly
-schedule) comes in task 01.21. The parameters come from section 13 (`config.py`) and reach the
-domain as arguments; the competency IDs are fictitious (RN-901).
+Weights and proportional hours (steps 1, 2 and 5, task 01.19), the exit of the last gap while
+some item is below the minimum, with the overview (step 3 and RN-611, task 01.20), and the weekly
+schedule (step 4, with step 5 and RN-611 again, task 01.21). The parameters come from section 13
+(`config.py`) and reach the domain as arguments; the competency IDs are fictitious (RN-901).
 """
 
 import dataclasses
@@ -18,8 +18,11 @@ from gradus.config import Parameters
 from gradus.domain.allocation import (
     AllocatableItem,
     AllocationResult,
+    ScheduledItem,
+    ScheduleResult,
     allocate_hours,
     distribute_hours,
+    schedule,
 )
 from gradus.domain.models import MAX_LEVEL, Importance, PlanItemType
 
@@ -645,3 +648,448 @@ def test_allocate_hours_refuses_invalid_parameters(changes: dict[str, Any], name
 def test_allocate_hours_refuses_invalid_items(items: object, match: str) -> None:
     with pytest.raises(ValueError, match=match):
         _allocate(items)
+
+
+# ---------------------------------------------------------------- step 4 (weekly schedule)
+
+MAX_CONCURRENT_ITEMS = PARAMETERS.max_concurrent_items  # 2 in section 13
+
+
+def _schedule(
+    items: Any,
+    *,
+    weekly_hours: int = 5,
+    horizon_weeks: int = 13,
+    weights: Any = WEIGHTS,
+    min_item_hours: Any = MIN_ITEM_HOURS,
+    max_concurrent_items: Any = MAX_CONCURRENT_ITEMS,
+) -> ScheduleResult:
+    return schedule(
+        items,
+        weekly_hours=weekly_hours,
+        horizon_weeks=horizon_weeks,
+        importance_weight=weights,
+        min_item_hours=min_item_hours,
+        max_concurrent_items=max_concurrent_items,
+    )
+
+
+def _by_id(result: ScheduleResult) -> dict[str, ScheduledItem]:
+    return {entry.item_id: entry for entry in result.entries}
+
+
+def _week_hours(entry: ScheduledItem, week: int) -> Fraction:
+    """The hours `entry` receives in `week` (0 outside its weeks)."""
+    if entry.start_week <= week <= entry.end_week:
+        return entry.weekly_breakdown[week - entry.start_week]
+    return Fraction(0)
+
+
+def _active(result: ScheduleResult, week: int) -> list[ScheduledItem]:
+    return [entry for entry in result.entries if entry.start_week <= week <= entry.end_week]
+
+
+def _q_01_9_items() -> list[AllocatableItem]:
+    """The worked case of Q-01-9: weights 3, 2 and 1, so 5 h × 13 weeks = 65 h become 65/2,
+    65/3 and 65/6 hours."""
+    return [
+        *_gap(1, importance=Importance.ESSENTIAL),
+        *_gap(2, importance=Importance.IMPORTANT),
+        *_gap(3, importance=Importance.DESIRABLE),
+    ]
+
+
+def test_rn610_4_leftover_hours_of_a_finishing_item_are_not_used() -> None:
+    """Q-01-9 (B) and the answer to #72: items 1 and 2 split the 5 h (2.5 h each); item 2 needs
+    only 5/3 h in week 9, and the 5/6 h left of its share is lost, neither given to item 1 nor
+    to item 3. Item 3 starts in week 10 and, by week 13, gets 10 of its 65/6 h."""
+    result = _schedule(_q_01_9_items())
+    entries = _by_id(result)
+    first, second, third = entries["item-1-1"], entries["item-2-1"], entries["item-3-1"]
+
+    assert (first.start_week, first.end_week) == (1, 13)
+    assert first.weekly_breakdown == (Fraction(5, 2),) * 13
+    assert first.total_hours == first.allocated_hours == Fraction(65, 2)
+    assert first.weekly_hours == Fraction(5, 2)
+
+    assert (second.start_week, second.end_week) == (1, 9)
+    assert second.weekly_breakdown == (Fraction(5, 2),) * 8 + (Fraction(5, 3),)
+    assert second.total_hours == second.allocated_hours == Fraction(65, 3)
+    assert second.weekly_hours == Fraction(65, 27)  # the average between weeks 1 and 9
+
+    assert (third.start_week, third.end_week) == (10, 13)
+    assert third.weekly_breakdown == (Fraction(5, 2),) * 4
+    assert third.total_hours == 10
+    assert third.allocated_hours == Fraction(65, 6)
+    assert third.weekly_hours == Fraction(5, 2)
+
+    assert _week_hours(first, 9) + _week_hours(second, 9) == Fraction(25, 6)  # 5/6 h unused
+    assert sum(entry.total_hours for entry in result.entries) == Fraction(385, 6)  # < 65
+    assert result.overview == ()
+
+
+def test_rn610_4_items_are_scheduled_in_rn505_order() -> None:
+    """The IDs sort the other way round, so ordering by ID would put `c-*` first; the schedule
+    follows `gap_order` and then `position_in_group`, and the entries come by start week."""
+    items = [
+        _item("z-first", competency_id="COMP-FIC-1", distance=1, gap_order=1),
+        _item(
+            "y-second",
+            STUDY,
+            competency_id="COMP-FIC-1",
+            distance=1,
+            gap_order=1,
+            position_in_group=2,
+        ),
+        _item("c-third", competency_id="COMP-FIC-2", distance=1, gap_order=2),
+        _item("b-fourth", competency_id="COMP-FIC-3", distance=1, gap_order=3),
+    ]
+    result = _schedule(items, weekly_hours=4, horizon_weeks=13, max_concurrent_items=1)
+    assert [entry.item_id for entry in result.entries] == [
+        "z-first",
+        "y-second",
+        "c-third",
+        "b-fourth",
+    ]
+    starts = [entry.start_week for entry in result.entries]
+    assert starts == sorted(starts)
+    assert len(set(starts)) == 4
+    for earlier, later in zip(result.entries, result.entries[1:], strict=False):
+        assert earlier.end_week < later.start_week  # one at a time, in RN-505 order
+
+
+def test_rn610_4_at_most_max_concurrent_items_in_every_week() -> None:
+    """Five equal gaps, two at a time: the limit holds in EVERY week, not only at the week an
+    item starts (an item does not hold its place until the end of the horizon)."""
+    items = [item for number in range(1, 6) for item in _gap(number)]
+    result = _schedule(items, weekly_hours=5, horizon_weeks=13, max_concurrent_items=2)
+    assert len(result.entries) == 5
+    for week in range(1, 14):
+        assert len(_active(result, week)) <= 2
+    assert any(entry.end_week < 13 for entry in result.entries)
+
+
+def test_rn610_4_weeks_inside_the_horizon() -> None:
+    items = [item for number in range(1, 4) for item in _gap(number)]
+    for horizon_weeks in (1, 4, 13):
+        result = _schedule(items, weekly_hours=10, horizon_weeks=horizon_weeks)
+        for entry in result.entries:
+            assert 1 <= entry.start_week <= entry.end_week <= horizon_weeks
+            assert len(entry.weekly_breakdown) == entry.end_week - entry.start_week + 1
+
+
+def test_rn610_4_item_alone_gets_all_the_weekly_hours() -> None:
+    result = _schedule(_gap(1), weekly_hours=5, horizon_weeks=13)
+    (entry,) = result.entries
+    assert (entry.start_week, entry.end_week) == (1, 13)
+    assert entry.weekly_breakdown == (Fraction(5),) * 13
+    assert entry.weekly_hours == 5
+    assert entry.total_hours == 65
+
+
+def test_rn610_4_item_left_alone_gets_all_the_weekly_hours() -> None:
+    """In the weeks after the others finish, the one item left takes the whole week."""
+    items = [*_gap(1, importance=Importance.ESSENTIAL), *_gap(2, importance=Importance.DESIRABLE)]
+    # 4 h × 4 weeks = 16 h: 12 h and 4 h. Weeks 1 and 2: 2 h each; week 3: item 1 alone, 4 h.
+    entries = _by_id(_schedule(items, weekly_hours=4, horizon_weeks=4))
+    assert entries["item-1-1"].weekly_breakdown == (2, 2, 4, 4)
+    assert entries["item-2-1"].weekly_breakdown == (2, 2)
+    assert entries["item-1-1"].weekly_hours == 3  # the average: 12 h over weeks 1 to 4
+
+
+def test_rn611_items_that_do_not_start_in_the_horizon_go_to_the_overview() -> None:
+    """11 equal gaps, 20 h × 4 weeks = 80 h, 80/11 h each, two at a time: each pair finishes in
+    one week (10 h shares, the rest lost by #72), so 8 items start and the last 3 gaps go to the
+    overview, in RN-505 order. Nothing vanishes."""
+    items = [item for number in range(1, 12) for item in _gap(number)]
+    result = _schedule(items, weekly_hours=20, horizon_weeks=4, max_concurrent_items=2)
+    assert [entry.item_id for entry in result.entries] == [f"item-{n}-1" for n in range(1, 9)]
+    for number, entry in enumerate(result.entries, start=1):
+        week = (number + 1) // 2
+        assert (entry.start_week, entry.end_week) == (week, week)
+        assert entry.total_hours == entry.allocated_hours == Fraction(80, 11)
+    assert result.overview == ("COMP-FIC-9", "COMP-FIC-10", "COMP-FIC-11")
+
+
+def test_rn611_overview_holds_step_3_and_step_4_exits_in_rn505_order() -> None:
+    """Gap 12 is below the minimum and leaves by step 3; gaps 9 to 11 do not start (step 4).
+    The overview lists all of them by RN-505."""
+    items = [item for number in range(1, 12) for item in _gap(number)]
+    items += _gap(12, importance=Importance.DESIRABLE)  # 80 × 1/34 h < 4 h
+    result = _schedule(items, weekly_hours=20, horizon_weeks=4)
+    assert len(result.entries) == 8
+    assert result.overview == ("COMP-FIC-9", "COMP-FIC-10", "COMP-FIC-11", "COMP-FIC-12")
+
+
+def test_rn611_gap_with_an_item_that_does_not_start_leaves_whole_with_the_gaps_after_it() -> None:
+    """One at a time, 10 h × 3 weeks = 30 h: gap 1 gets 45/4 h, gap 2's two items 45/8 h each
+    and gap 3 15/2 h. Gap 2's first item starts in week 3, its second never does: gap 2 leaves
+    whole (Q-01-8 (B)), and gap 3 too, although it would fit in week 3 once gap 2 left, because
+    a lower-priority gap never takes the place of a higher one (RN-505)."""
+    items = [
+        *_gap(1),
+        *_gap(2, kinds=(PROOF, STUDY)),
+        *_gap(3, importance=Importance.IMPORTANT),
+    ]
+    result = _schedule(items, weekly_hours=10, horizon_weeks=3, max_concurrent_items=1)
+    (entry,) = result.entries
+    assert entry.item_id == "item-1-1"
+    assert entry.weekly_breakdown == (10, Fraction(5, 4))
+    assert result.overview == ("COMP-FIC-2", "COMP-FIC-3")
+
+
+def test_rn610_4_resume_adjustment_items_stay_in_week_1_without_hours() -> None:
+    """RN-604: adjustments get no hours and stay in week 1; they are not entries, do not count
+    in MAX_CONCURRENT_ITEMS and come in `resume_adjustments`, in RN-505 order, whatever their
+    gap's fate (open rule question #73 is not decided here)."""
+    items = [
+        _item(
+            "a-adjustment", ADJUSTMENT, competency_id="COMP-FIC-1", distance=1, position_in_group=2
+        ),
+        _item("a-proof", competency_id="COMP-FIC-1", distance=1),
+        _item("b-adjustment", ADJUSTMENT, competency_id="COMP-FIC-2", distance=0, gap_order=2),
+        _item("c-proof", competency_id="COMP-FIC-3", distance=1, gap_order=3),
+        _item(
+            "d-proof",
+            competency_id="COMP-FIC-4",
+            distance=1,
+            gap_order=4,
+            importance=Importance.DESIRABLE,
+        ),
+        _item(
+            "d-adjustment",
+            ADJUSTMENT,
+            competency_id="COMP-FIC-4",
+            distance=1,
+            gap_order=4,
+            importance=Importance.DESIRABLE,
+            position_in_group=2,
+        ),
+    ]
+    # 1 h × 13 weeks: gap 4 gets 13/7 h < 4 h and leaves by step 3.
+    result = _schedule(items, weekly_hours=1, horizon_weeks=13, max_concurrent_items=2)
+    assert [entry.item_id for entry in result.entries] == ["a-proof", "c-proof"]
+    assert all(_week_hours(entry, 1) == Fraction(1, 2) for entry in result.entries)
+    assert result.resume_adjustments == ("a-adjustment", "b-adjustment", "d-adjustment")
+    assert result.overview == ("COMP-FIC-4",)
+
+
+def test_rn610_4_result_does_not_depend_on_item_order() -> None:
+    items = [*_q_01_9_items(), *_gap(4, kinds=(STUDY, PROOF, ADJUSTMENT))]
+    expected = _schedule(items, weekly_hours=3)
+    assert _schedule(list(reversed(items)), weekly_hours=3) == expected
+    assert _schedule(items[2:] + items[:2], weekly_hours=3) == expected
+
+
+def test_rn610_4_hours_stay_exact_fractions() -> None:
+    """Rounding for display belongs to stage 7; the domain keeps exact `Fraction` values."""
+    for entry in _schedule(_q_01_9_items()).entries:
+        values = (entry.weekly_hours, entry.total_hours, entry.allocated_hours)
+        assert all(type(value) is Fraction for value in (*values, *entry.weekly_breakdown))
+
+
+def test_rn610_4_without_items_nothing_is_scheduled() -> None:
+    assert _schedule(()) == ScheduleResult(entries=(), overview=(), resume_adjustments=())
+
+
+def test_schedule_result_is_immutable() -> None:
+    result = _schedule(_q_01_9_items())
+    assert isinstance(result.entries, tuple)
+    assert isinstance(result.entries[0].weekly_breakdown, tuple)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        result.overview = ()  # type: ignore[misc]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        result.entries[0].end_week = 1  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    ("changes", "name"),
+    [
+        ({"max_concurrent_items": 0}, "max_concurrent_items"),
+        ({"max_concurrent_items": True}, "max_concurrent_items"),
+        ({"max_concurrent_items": 2.0}, "max_concurrent_items"),
+        ({"min_item_hours": 0}, "min_item_hours"),
+        ({"weekly_hours": 0}, "weekly_hours"),
+        ({"horizon_weeks": 0}, "horizon_weeks"),
+        ({"weights": {**WEIGHTS, Importance.DESIRABLE: 0}}, "importance_weight"),
+    ],
+)
+def test_schedule_refuses_invalid_parameters(changes: dict[str, Any], name: str) -> None:
+    with pytest.raises(ValueError, match=name):
+        _schedule((_item("a"),), **changes)
+
+
+def test_schedule_refuses_invalid_items() -> None:
+    with pytest.raises(ValueError, match="items"):
+        _schedule(frozenset({_item("a")}))
+
+
+_SCHEDULE_ARGUMENTS = {
+    **_ALLOCATION_ARGUMENTS,
+    "max_concurrent_items": st.integers(1, 3),
+}
+
+
+@given(**_SCHEDULE_ARGUMENTS)
+def test_rn610_5_property_scheduled_hours_never_exceed_the_total(
+    items: list[AllocatableItem],
+    weekly_hours: int,
+    horizon_weeks: int,
+    min_item_hours: int,
+    max_concurrent_items: int,
+) -> None:
+    result = _schedule(
+        items,
+        weekly_hours=weekly_hours,
+        horizon_weeks=horizon_weeks,
+        min_item_hours=min_item_hours,
+        max_concurrent_items=max_concurrent_items,
+    )
+    total = sum(entry.total_hours for entry in result.entries)
+    assert total <= weekly_hours * horizon_weeks
+    for entry in result.entries:
+        weeks = entry.end_week - entry.start_week + 1
+        assert entry.weekly_hours * weeks == entry.total_hours  # X × (B − A + 1)
+        assert sum(entry.weekly_breakdown, Fraction(0)) == entry.total_hours
+        assert len(entry.weekly_breakdown) == weeks
+        assert all(value > 0 for value in entry.weekly_breakdown)
+        assert 1 <= entry.start_week <= entry.end_week <= horizon_weeks
+
+
+@given(**_SCHEDULE_ARGUMENTS)
+def test_rn610_4_property_weekly_load_never_exceeds_weekly_hours(
+    items: list[AllocatableItem],
+    weekly_hours: int,
+    horizon_weeks: int,
+    min_item_hours: int,
+    max_concurrent_items: int,
+) -> None:
+    result = _schedule(
+        items,
+        weekly_hours=weekly_hours,
+        horizon_weeks=horizon_weeks,
+        min_item_hours=min_item_hours,
+        max_concurrent_items=max_concurrent_items,
+    )
+    for week in range(1, horizon_weeks + 1):
+        load = sum((_week_hours(entry, week) for entry in result.entries), Fraction(0))
+        assert load <= weekly_hours
+
+
+@given(**_SCHEDULE_ARGUMENTS)
+def test_rn610_4_property_never_more_than_max_concurrent_items_in_a_week(
+    items: list[AllocatableItem],
+    weekly_hours: int,
+    horizon_weeks: int,
+    min_item_hours: int,
+    max_concurrent_items: int,
+) -> None:
+    result = _schedule(
+        items,
+        weekly_hours=weekly_hours,
+        horizon_weeks=horizon_weeks,
+        min_item_hours=min_item_hours,
+        max_concurrent_items=max_concurrent_items,
+    )
+    for week in range(1, horizon_weeks + 1):
+        assert len(_active(result, week)) <= max_concurrent_items
+
+
+@given(**_SCHEDULE_ARGUMENTS)
+def test_rn610_4_property_active_items_split_the_week_in_equal_parts(
+    items: list[AllocatableItem],
+    weekly_hours: int,
+    horizon_weeks: int,
+    min_item_hours: int,
+    max_concurrent_items: int,
+) -> None:
+    """Q-01-9 (B): in each week the active items get `weekly_hours` ÷ their count; only an item
+    in its last week may get less (it finishes, and the rest of its share is lost by #72). The
+    items start in RN-505 order and the entries come by start week, then RN-505."""
+    result = _schedule(
+        items,
+        weekly_hours=weekly_hours,
+        horizon_weeks=horizon_weeks,
+        min_item_hours=min_item_hours,
+        max_concurrent_items=max_concurrent_items,
+    )
+    for week in range(1, horizon_weeks + 1):
+        active = _active(result, week)
+        for entry in active:
+            share = Fraction(weekly_hours, len(active))
+            if week < entry.end_week:
+                assert _week_hours(entry, week) == share
+            else:
+                assert _week_hours(entry, week) <= share
+    order = {item.id: (item.gap_order, item.position_in_group) for item in items}
+    keys = [(entry.start_week, *order[entry.item_id]) for entry in result.entries]
+    assert keys == sorted(keys)
+    rn505 = sorted(result.entries, key=lambda entry: order[entry.item_id])
+    assert [entry.start_week for entry in rn505] == sorted(entry.start_week for entry in rn505)
+
+
+@given(**_SCHEDULE_ARGUMENTS)
+def test_rn611_property_every_proof_or_study_item_is_scheduled_or_in_the_overview(
+    items: list[AllocatableItem],
+    weekly_hours: int,
+    horizon_weeks: int,
+    min_item_hours: int,
+    max_concurrent_items: int,
+) -> None:
+    """Never both, never neither; the overview keeps RN-505 order and comes after every gap that
+    is scheduled; adjustments are never entries and all come in `resume_adjustments`."""
+    result = _schedule(
+        items,
+        weekly_hours=weekly_hours,
+        horizon_weeks=horizon_weeks,
+        min_item_hours=min_item_hours,
+        max_concurrent_items=max_concurrent_items,
+    )
+    scheduled = {entry.item_id for entry in result.entries}
+    assert len(scheduled) == len(result.entries)
+    receiving = _receiving(items)
+    for item in receiving:
+        assert (item.id in scheduled) != (item.competency_id in result.overview)
+    assert scheduled <= {item.id for item in receiving}
+    gap_order = {item.competency_id: item.gap_order for item in receiving}
+    orders = [gap_order[competency_id] for competency_id in result.overview]
+    assert orders == sorted(set(orders))
+    staying = {gap_order[item.competency_id] for item in receiving if item.id in scheduled}
+    assert all(stay < leave for stay in staying for leave in orders)
+    adjustments = sorted(
+        (item for item in items if item.kind is ADJUSTMENT),
+        key=lambda item: (item.gap_order, item.position_in_group),
+    )
+    assert result.resume_adjustments == tuple(item.id for item in adjustments)
+
+
+@given(**_SCHEDULE_ARGUMENTS)
+def test_rn610_4_property_no_item_gets_more_than_its_allocated_hours(
+    items: list[AllocatableItem],
+    weekly_hours: int,
+    horizon_weeks: int,
+    min_item_hours: int,
+    max_concurrent_items: int,
+) -> None:
+    arguments = {
+        "weekly_hours": weekly_hours,
+        "horizon_weeks": horizon_weeks,
+        "min_item_hours": min_item_hours,
+    }
+    allocated = _allocate(items, **arguments).hours_by_item
+    result = _schedule(items, max_concurrent_items=max_concurrent_items, **arguments)
+    for entry in result.entries:
+        assert entry.allocated_hours == allocated[entry.item_id]
+        assert 0 < entry.total_hours <= entry.allocated_hours
+        if entry.end_week < horizon_weeks:
+            assert entry.total_hours == entry.allocated_hours  # it stopped because it finished
+
+
+@given(items=_items(), data=st.data(), max_concurrent_items=st.integers(1, 3))
+def test_rn610_4_property_result_does_not_depend_on_item_order(
+    items: list[AllocatableItem], data: st.DataObject, max_concurrent_items: int
+) -> None:
+    reordered = data.draw(st.permutations(items))
+    assert _schedule(reordered, max_concurrent_items=max_concurrent_items) == _schedule(
+        items, max_concurrent_items=max_concurrent_items
+    )
