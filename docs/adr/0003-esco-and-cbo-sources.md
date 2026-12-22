@@ -70,7 +70,8 @@ needs network access, or another place to run the script (see "Consequences").
    web services API does not announce v1.2.1, and the pages that were read do not show its terms
    of use; and the Local API declares itself provisional.
 2. **CBO.** The source is the CBO 2002 CSVs on the MTE downloads page on gov.br, downloaded by
-   the script itself (with no manual step), as soon as the network allows.
+   the script itself (with no manual step), as soon as the network allows. *Superseded on
+   2026-12-20: see "Update on 2026-12-20".*
 3. **How the matrix cites the references** (section 4, `Matrix.references` and
    `Competency.esco_reference`):
    - ESCO occupation: `{system: ESCO, code_or_url: <URI of the occupation concept>}`. The URI is
@@ -115,11 +116,13 @@ needs network access, or another place to run the script (see "Consequences").
 - **02.7** depends on Q-02-1 and on the network. `www.gov.br` (CBO) has to be allowed in the
   environment where the script runs and, if the answer to Q-02-1 is (B) or (C), the ESCO domains
   too. An alternative is to run the script in a GitHub Actions workflow, which opens a PR with
-  the copies. The request is in issue #18.
+  the copies. The request is in issue #18. *Superseded on 2026-12-20: see "Update on
+  2026-12-20".*
 - On the first real collection, the 02.7 PR checks and records the **not confirmed** points:
   ESCO's literal columns, the essential/optional mark, the variant of Portuguese and the size of
   the files.
-- **Before the CBO part of 02.7:** the author opens `cbo.mte.gov.br/cbosite/pages/downloads.jsf`
+- **Before the CBO part of 02.7** (*partly done on 2026-12-20: see "Update on 2026-12-20"*): the
+  author opens `cbo.mte.gov.br/cbosite/pages/downloads.jsf`
   in the browser and records here the date and the names of the files there. If that version is
   newer than gov.br's, it becomes the official source: since its download has a reCAPTCHA, which
   neither a script nor an agent can solve, the CBO gets a manual step, like ESCO's option (A),
@@ -184,3 +187,37 @@ checked. New sources:
   <https://github.com/brazilian-utils/javascript/pull/599>,
   <https://github.com/OCA/l10n-brazil/pull/5816>,
   <https://github.com/basedosdados/pipelines/pull/2248>.
+
+## Update on 2026-12-20: the CBO comes from `cbo.mte.gov.br`, by hand
+
+**Answer in #18 (author, 2026-12-20):** the CBO gets a manual step, like ESCO's option (A). The
+author downloads the CSVs from `cbo.mte.gov.br` and the script reads the local directory
+(`--cbo-source DIRECTORY`). Task 02.12, the manual GitHub Actions workflow, left the plan.
+
+**What was checked, on 2026-12-20, from the cloud environment:**
+
+- `cbo.mte.gov.br/cbosite/pages/downloads.jsf` could not be opened: the fetch tool could not
+  read the site, and a cloud browser got a connection failure on the page and on the site's home.
+  So the date, the names of the files there and the reCAPTCHA were **not confirmed**; 02.7
+  records them on the first collection.
+- The gov.br downloads list says "Atualizado em 06/06/2025" and lists the same `cbo2002-*.csv`
+  files as before.
+- News sites (not official sources) report that the MTE added six occupations to the CBO in
+  March 2026: "motorista de transporte por aplicativos", "produtor de arte (audiovisual)",
+  "artista visual de jogos eletrônicos", "designer de jogos eletrônicos", "designer de narrativa
+  de jogos eletrônicos" and "mestre das culturas populares e tradicionais".
+- The gov.br `cbo2002-ocupacao.csv`, read up to the 8417xx codes, has no title with "aplicativo"
+  or "jogos eletrônicos"; the drivers' family is there (for example 782315, "Motorista de táxi").
+
+This indicates that the gov.br copy predates the 2026 update, which matches the hint recorded above (2,725
+occupations at `cbo.mte.gov.br` against 2,694 on gov.br). The license above was read on the
+gov.br site; the terms of use of `cbo.mte.gov.br` were not read, and 02.7 records them. Task
+02.13 makes the metadata name `cbo.mte.gov.br` as the origin, since the script records gov.br
+today.
+
+Sources read on 2026-12-20:
+
+- <https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/cbo/servicos/downloads/downloads>
+- <https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/cbo/servicos/downloads/cbo2002-ocupacao.csv>
+- <https://www.contabeis.com.br/noticias/75591/mte-atualiza-classificacao-brasileira-de-ocupacoes-e-inclui-seis-novas-atividades/> (2026-03-13)
+- <https://agenciasebrae.com.br/economia-e-politica/motorista-por-aplicativos-entra-na-classificacao-brasileira-de-ocupacoes/> (2026-04-16)
