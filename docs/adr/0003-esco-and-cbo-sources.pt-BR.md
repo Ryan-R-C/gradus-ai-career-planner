@@ -206,7 +206,7 @@ Isso indica que a cópia do gov.br é anterior à atualização de 2026, o que b
 acima (2.725 ocupações em `cbo.mte.gov.br` contra 2.694 no gov.br). A licença acima foi lida no
 site do gov.br; os termos de uso de `cbo.mte.gov.br` não foram lidos, e a 02.7 os registra. A
 tarefa 02.13 faz os metadados apontarem `cbo.mte.gov.br` como origem, já que hoje o script
-registra o gov.br.
+registra o gov.br (feito na 02.13).
 
 Fontes lidas em 20/12/2026:
 

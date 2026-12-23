@@ -213,7 +213,7 @@ This indicates that the gov.br copy predates the 2026 update, which matches the 
 occupations at `cbo.mte.gov.br` against 2,694 on gov.br). The license above was read on the
 gov.br site; the terms of use of `cbo.mte.gov.br` were not read, and 02.7 records them. Task
 02.13 makes the metadata name `cbo.mte.gov.br` as the origin, since the script records gov.br
-today.
+today (done in 02.13).
 
 Sources read on 2026-12-20:
 
