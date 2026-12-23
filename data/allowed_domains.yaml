@@ -1,0 +1,16 @@
+# Domains accepted in web search (RN-607, step 2). Maintained by hand, in its own PR, with
+# human review (CODEOWNERS of /data/). Nothing here is written from memory: each entry records
+# who maintains the site and why it is trustworthy (justification) and the date a person
+# checked it (checked_on). Empty until task 07.19; while empty, every topic shows
+# "no verified resource" (RN-607, step 7).
+#
+# Each entry:
+#   - domain: docs.example.org      # bare host in lowercase: no scheme, path or port
+#     areas: [TECHNOLOGY]           # TECHNOLOGY, NURSING, OTHER
+#     languages: [PT, EN]           # languages of the site's pages
+#     justification: "..."
+#     checked_on: 2026-12-01
+#
+# Validate with: cd backend && uv run python -m gradus.adapters.lists
+version: "1.0"
+domains: []

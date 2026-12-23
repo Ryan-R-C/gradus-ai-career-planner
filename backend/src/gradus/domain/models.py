@@ -32,6 +32,16 @@ class Area(StrEnum):
     OTHER = "OTHER"
 
 
+class ContentLanguage(StrEnum):
+    """Section 4 (`Profile.resume_language`): the language of a text, Portuguese or English.
+
+    Also the language of a domain's pages in `data/allowed_domains.yaml` (RN-607, step 2).
+    """
+
+    PT = "PT"
+    EN = "EN"
+
+
 class Importance(StrEnum):
     """Section 4 (`Competency.importance`); sets the priority under RN-504."""
 
