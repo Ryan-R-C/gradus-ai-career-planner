@@ -41,6 +41,8 @@ jobs:
       - name: Matrices (RN-404)
         if: hashFiles('backend/src/gradus/adapters/matrices/__main__.py') != ''
         run: uv run python -m gradus.adapters.matrices
+      - name: Lists (RN-607)
+        run: uv run python -m gradus.adapters.lists
 
   traceability:
     name: Traceability

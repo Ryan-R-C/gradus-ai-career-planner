@@ -23,6 +23,7 @@ from tests.specification import (
 
 RULE_ENUMS: tuple[type[StrEnum], ...] = (
     models.Area,
+    models.ContentLanguage,
     models.Importance,
     models.Priority,
     models.GapType,

@@ -325,7 +325,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
 
 ### Busca na web
 
-- [ ] **07.18 Lista de domínios permitidos: estrutura, validação e correspondência** · RN-607 (passos 2 e 3), RN-908 · Tamanho M · Depende de: —
+- [x] **07.18 Lista de domínios permitidos: estrutura, validação e correspondência** · RN-607 (passos 2 e 3), RN-908 · Tamanho M · Depende de: —
   - Teste primeiro: `test_rn607_2_lista_valida_carrega_com_versao`;
     `test_rn607_2_todo_dominio_tem_area_e_idiomas`;
     `test_rn607_2_entrada_com_esquema_caminho_ou_porta_e_recusada`;
