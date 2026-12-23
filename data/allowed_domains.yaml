@@ -1,8 +1,8 @@
 # Domains accepted in web search (RN-607, step 2). Maintained by hand, in its own PR, with
 # human review (CODEOWNERS of /data/). Nothing here is written from memory: each entry records
 # who maintains the site and why it is trustworthy (justification) and the date a person
-# checked it (checked_on). Empty until task 07.19; while empty, every topic shows
-# "no verified resource" (RN-607, step 7).
+# checked it (checked_on). An area without entries shows "no verified resource" for every
+# topic (RN-607, step 7). NURSING is proposed in task 10.2.
 #
 # Each entry:
 #   - domain: docs.example.org      # bare host in lowercase: no scheme, path or port
@@ -12,5 +12,60 @@
 #     checked_on: 2026-12-01
 #
 # Validate with: cd backend && uv run python -m gradus.adapters.lists
-version: "1.0"
-domains: []
+version: "1.1"
+domains:
+  - domain: developer.mozilla.org
+    areas: [TECHNOLOGY]
+    languages: [PT, EN]
+    justification: >-
+      MDN Web Docs, web technology documentation (footer: "Portions of this content are
+      ©1998–2026 by individual mozilla.org contributors"; "Content available under a Creative
+      Commons license"). Checked the JavaScript guide in pt-BR and en-US, shown without login
+      or paywall; the pt-BR page says "Esta página foi traduzida do inglês pela comunidade".
+    checked_on: 2026-12-23
+  - domain: docs.python.org
+    areas: [TECHNOLOGY]
+    languages: [PT, EN]
+    justification: >-
+      Python documentation published by the Python Software Foundation (footer: "© Copyright
+      2001 Python Software Foundation"; "The Python Software Foundation is a non-profit
+      corporation"), under the PSF License Version 2. Checked the tutorial in pt-br and in
+      English, shown without login or paywall.
+    checked_on: 2026-12-23
+  - domain: learn.microsoft.com
+    areas: [TECHNOLOGY]
+    languages: [PT, EN]
+    justification: >-
+      Microsoft Learn (page title "Introdução ao Git - Training | Microsoft Learn"; no
+      copyright line in the fetched text). Checked the training hub in
+      pt-br and en-us and the pt-br module "Introdução ao Git": the module text is readable
+      without login; only the knowledge check asks for sign-in.
+    checked_on: 2026-12-23
+  - domain: git-scm.com
+    areas: [TECHNOLOGY]
+    languages: [EN]
+    justification: >-
+      Site of the Git project (footer: "Git is a member of Software Freedom Conservancy"), with
+      the Pro Git book ("written by Scott Chacon and Ben Straub and published by Apress"), under
+      CC BY-NC-SA 3.0, shown without login or paywall. Checked the book page in English. Listed
+      for EN only: the pt-br book page showed Portuguese only in the chapter list, and the
+      chapter body could not be checked.
+    checked_on: 2026-12-23
+  - domain: docs.github.com
+    areas: [TECHNOLOGY]
+    languages: [PT, EN]
+    justification: >-
+      GitHub Docs, documentation of GitHub's products; the README of its source repository,
+      github/docs, licenses the content under CC BY 4.0 (the repository page's footer reads
+      "© 2026 GitHub, Inc."). Checked the "Get started" pages in pt and en and a pt article
+      body, shown without login or paywall.
+    checked_on: 2026-12-23
+  - domain: kubernetes.io
+    areas: [TECHNOLOGY]
+    languages: [PT, EN]
+    justification: >-
+      Kubernetes documentation (footer: "© 2026 The Kubernetes Authors"; "© 2026 The Linux
+      Foundation"), under CC BY 4.0, shown without login or paywall. Checked the docs home in
+      pt-br and en; many pt-br sub-pages are marked "(EN)", which the page language check of
+      RN-607 step 3 (task 07.24) is meant to filter.
+    checked_on: 2026-12-23

@@ -93,10 +93,19 @@ def test_rn908_list_version_available_for_the_evaluation(tmp_path: Path) -> None
 
 
 def test_rn607_2_repository_file_is_valid() -> None:
-    """The versioned `data/allowed_domains.yaml` validates (empty until task 07.19)."""
+    """The versioned `data/allowed_domains.yaml` validates."""
     result = read_allowed_domains(DEFAULT_FILE)
 
     assert result.errors == ()
+
+
+def test_rn607_2_area_technology_has_domains_in_pt_and_en() -> None:
+    """Task 07.19: a TECHNOLOGY plan in either language can find a verified resource."""
+    allowed = YamlAllowedDomains().load()
+    technology = [entry for entry in allowed.domains if Area.TECHNOLOGY in entry.areas]
+
+    for language in ContentLanguage:
+        assert any(language in entry.languages for entry in technology), language
 
 
 # ---------------------------------------------------------------- invalid file
