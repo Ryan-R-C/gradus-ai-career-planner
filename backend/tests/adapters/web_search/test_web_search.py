@@ -83,5 +83,5 @@ def test_rn607_fake_adapter_satisfies_the_port() -> None:
 
 @pytest.mark.parametrize(("language", "max_results"), [("es", 3), ("pt", 0), ("en", -1)])
 def test_rn607_fake_adapter_refuses_invalid_arguments(language: str, max_results: int) -> None:
-    with pytest.raises(ValueError, match="language|max_results"):
+    with pytest.raises(ValueError, match=r"language|max_results"):
         FakeWebSearch().search("topic", language, max_results)  # type: ignore[arg-type]
