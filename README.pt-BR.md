@@ -40,3 +40,8 @@ README, ADRs, glossário e regras existem nas duas línguas.
 docker compose up -d db
 cd backend && uv sync && uv run pytest
 ```
+
+## Licença
+
+[MIT](LICENSE). Os dados em `data/` mantêm a licença da fonte; veja
+[`docs/adr/0003-esco-and-cbo-sources.pt-BR.md`](docs/adr/0003-esco-and-cbo-sources.pt-BR.md).
