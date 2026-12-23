@@ -60,7 +60,7 @@ que responde pelo `competencia_id`, sem LLM, testado contra um sistema falso. Tu
 Cada tarefa vira um branch `etapa-03/<slug>` e um PR. Ordem de execução de cima para baixo.
 03.7 e 03.8 não dependem dos casos e podem andar em paralelo com 03.3 a 03.5.
 
-- [ ] **03.1 Gerador de dados pessoais sintéticos** · RN-901 · Tamanho M · Depende de: —
+- [x] **03.1 Gerador de dados pessoais sintéticos** · RN-901 · Tamanho M · Depende de: —
   - Teste primeiro: `test_rn901_gerador_mesma_semente_mesmos_dados` (determinismo por semente);
     `test_rn901_cpf_gerado_tem_digitos_verificadores_validos` (para exercitar o reconhecedor da
     etapa 4); `test_rn901_email_e_site_usam_dominio_reservado_para_exemplo`;
