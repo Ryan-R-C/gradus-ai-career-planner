@@ -1,5 +1,7 @@
 # Gradus
 
+![Gradus flow in four stages: resume and profile, target, gaps and interview, then a 90-day plan with resume adjustments, proofs to build and a study track](docs/assets/cover.png)
+
 [Português](README.pt-BR.md)
 
 AI career planning in which **no competency is assigned without evidence**.

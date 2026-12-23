@@ -1,5 +1,7 @@
 # Gradus
 
+![Fluxo do Gradus em quatro etapas: currículo e perfil, objetivo, lacunas e entrevista, e o plano de 90 dias com ajustes no currículo, provas a construir e trilha de estudo](docs/assets/cover.png)
+
 [English](README.md)
 
 Plano de carreira com IA em que **nenhuma competência é atribuída sem evidência**.
