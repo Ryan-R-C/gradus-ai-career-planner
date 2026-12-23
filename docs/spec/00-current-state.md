@@ -19,7 +19,7 @@ pytest with Hypothesis, ruff, mypy (strict in the domain) and import-linter in `
 - `docs/business-rules.md`: business rules (RN-xxx), the source; `docs/regras-de-negocio.md` is its Portuguese translation
 - `CLAUDE.md`, "Golden rules" section: the non-negotiables, which cite the RN of each one
 - `docs/adr/0001-stack-and-architecture.md`: stack and architecture decision
-- Plan: `docs/plano/` (tasks by stage; index in `docs/plano/README.md`).
+- Plan: `docs/plan/` (tasks by stage; index in `docs/plan/README.md`).
 
 ## Project skills and hooks
 

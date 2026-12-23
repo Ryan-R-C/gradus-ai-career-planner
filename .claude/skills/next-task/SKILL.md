@@ -1,6 +1,6 @@
 ---
 name: next-task
-description: Takes the next free task of the plan in docs/plano/, implements it with TDD on its own branch, goes through the checks and the reviewers and opens the PR. Use to move Gradus development forward autonomously, one task at a time.
+description: Takes the next free task of the plan in docs/plan/, implements it with TDD on its own branch, goes through the checks and the reviewers and opens the PR. Use to move Gradus development forward autonomously, one task at a time.
 argument-hint: "[task id, e.g.: 01.3; empty = the next free one]"
 ---
 
@@ -25,8 +25,8 @@ argument-hint: "[task id, e.g.: 01.3; empty = the next free one]"
 
 ## 1. Choose
 
-If `$ARGUMENTS` has an id, use that task. Otherwise, in `docs/plano/README.md` and the
-`etapa-*.md` files (stage files written from now on may be named `stage-*.md`), take the
+If `$ARGUMENTS` has an id, use that task. Otherwise, in `docs/plan/README.md` and the
+`stage-*.md` files, take the
 **first `- [ ]` task** that:
 
 - belongs to the stage in progress (or to the next one, if the current one is done);
@@ -36,9 +36,6 @@ If `$ARGUMENTS` has an id, use that task. Otherwise, in `docs/plano/README.md` a
   above; older branches are named `etapa-NN/...`, newer ones `stage-NN/...`).
 
 If none is free, stop and say which `duvida-rn` issues are holding the work.
-
-The stage files are still in Portuguese and use the old names of skills, subagents, paths and
-rule names: `CLAUDE.md`, "The plan", maps them to the current ones.
 
 ## 2. Prepare
 
@@ -50,8 +47,7 @@ Read the task, the RN it cites (full text in `docs/business-rules.md`) and the c
 
 ## 3. TDD
 
-1. Write the tests the task names (`test_rnXXX_...`, the rest of the name in English, even when
-   the Portuguese plan describes it in Portuguese), covering the happy path, the RN's edges and,
+1. Write the tests the task names (`test_rnXXX_...`, the rest of the name in English), covering the happy path, the RN's edges and,
    when the rule is numeric or about allocation, a Hypothesis property.
 2. Run them and watch them fail for the right reason.
 3. Implement the minimum to pass, with the RN in the docstring. Use the names of

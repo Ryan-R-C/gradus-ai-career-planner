@@ -1,340 +1,355 @@
-# Etapa 10 — As outras cinco matrizes curadas e os casos de teste de cada uma
+# Stage 10 — The other five curated matrices and the test cases for each
 
-> Origem: CLAUDE.md, "Ordem de implementação", item 10.
-> Status: PENDENTE
+> Origin: CLAUDE.md, "Implementation order", item 10.
+> Status: PENDING
 
-## Objetivo
+## Goal
 
-Ao fim da etapa, `dados/matrizes/` tem as cinco matrizes curadas que faltam na RN-102 (TEC_TECH_LEAD,
-TEC_DADOS, ENF_TECNICO, ENF_ENFERMEIRO, ENF_COORDENADOR), cada item com fonte registrada e revisado
-pelo autor, e o conjunto de teste tem `MIN_CURRICULOS_POR_CARGO` casos sintéticos por cargo, com a
-avaliação rodando e passando nas metas zero para os seis cargos.
+At the end of the stage, `data/matrices/` has the five curated matrices still missing from RN-102
+(TEC_TECH_LEAD, TEC_DADOS, ENF_TECNICO, ENF_ENFERMEIRO, ENF_COORDENADOR), each item with a recorded
+source and reviewed by the author, and the test set has `MIN_RESUMES_PER_ROLE` synthetic cases per
+role, with the evaluation running and passing the zero targets for the six roles.
 
-**Esta etapa depende do autor.** O agente pesquisa, registra as fontes e escreve uma *proposta* de
-cada matriz e de cada rótulo-ouro. Nada entra na `main` sem revisão e merge do autor (RN-403;
-CODEOWNERS de `dados/` e `backend/evaluation/data/`). Competências, indicadores, nomes de degraus,
-requisitos formais, códigos CBO/ESCO e URLs nunca são escritos de memória.
+**This stage depends on the author.** The agent researches, records the sources and writes a
+*proposal* of each matrix and of each gold label. Nothing goes into `main` without the author's
+review and merge (RN-403; CODEOWNERS of `data/` and `backend/evaluation/data/`). Competencies,
+indicators, rung names, formal requirements, CBO/ESCO codes and URLs are never written from memory.
 
-## Regras cobertas
+## Rules covered
 
-| RN | O que esta etapa entrega | Completa? |
+| RN | What this stage delivers | Complete? |
 | --- | --- | --- |
-| RN-102 | Matrizes dos cinco cargos que faltam, com nome e área da tabela; nomes dos degraus de enfermagem com fonte em vagas ou planos de carreira reais | sim (TEC_DEV na etapa 2) |
-| RN-104 | Teste de integração das transições entre os seis cargos curados | parcial (derivação na etapa 1; alvo rascunho na etapa 11) |
-| RN-105 | Textos em pt e en nas cinco matrizes; casos metade pt, metade en | parcial (resto nas etapas 2, 9 e 11) |
-| RN-204 | Número de registro profissional da enfermagem trocado por `[DOCUMENTO]` | parcial (anonimizador na etapa 4) |
-| RN-209 | Casos de enfermagem que separam saúde como área de trabalho de dado de saúde da própria pessoa | parcial (etapas 4 e 6) |
-| RN-402 | Busca por termo nas cópias locais (base da sugestão de ocupações) | parcial (fluxo completo na etapa 11) |
-| RN-403 | Conteúdo completo das cinco matrizes | sim (schema na etapa 2) |
-| RN-404 | Cinco matrizes validadas; códigos ESCO e CBO conferidos nas cópias locais | parcial (validador na etapa 2; rascunho na etapa 11) |
-| RN-405 | Consulta só de leitura às cópias locais | parcial (script de coleta na etapa 2) |
-| RN-408 | Requisitos formais das cinco matrizes, cada um com `fonte_oficial` | parcial (rascunho na etapa 11; plano na etapa 7) |
-| RN-410 | Versão inicial de cada matriz registrada | parcial (etapas 2, 11 e 12) |
-| RN-514 | Política de IDs de competência entre matrizes (Q-10-7) | parcial (comportamento nas etapas 6 e 11) |
-| RN-605 | `tipos_prova` de cada matriz nova | parcial (etapas 7 e 11) |
-| RN-607 | Domínios permitidos da área ENFERMAGEM | parcial (lista e busca na etapa 7) |
-| RN-608 | Casos com requisito formal faltando nos cargos que têm requisitos | parcial (bloco do plano na etapa 7) |
-| RN-901 | Casos novos sintéticos, com dados pessoais gerados por script | parcial (etapa 3) |
-| RN-902 | `MIN_CURRICULOS_POR_CARGO` casos para cada um dos cinco cargos; casos obrigatórios | parcial (mudança de área e rascunho na etapa 11) |
-| RN-903 | Personas com roteiro para os casos novos | parcial (executor na etapa 3) |
-| RN-904 | Métricas da rodada separadas por cargo | parcial (etapas 6, 11 e 13) |
-| RN-905 | Portão de CI rodando com os seis cargos | parcial (etapa 6; custo na Q-10-9) |
-| RN-908 | Versão de cada uma das seis matrizes no relatório | parcial (etapas 6 e 13) |
+| RN-102 | Matrices of the five missing roles, with the name and area from the table; nursing rung names sourced from real job postings or career plans | yes (TEC_DEV in stage 2) |
+| RN-104 | Integration test of the transitions between the six curated roles | partial (derivation in stage 1; draft target in stage 11) |
+| RN-105 | Texts in pt and en in the five matrices; cases half pt, half en | partial (the rest in stages 2, 9 and 11) |
+| RN-204 | Nursing professional registration number replaced by `[DOCUMENTO]` | partial (anonymizer in stage 4) |
+| RN-209 | Nursing cases that separate health as a field of work from the person's own health data | partial (stages 4 and 6) |
+| RN-402 | Search by term in the local copies (basis of the occupation suggestion) | partial (full flow in stage 11) |
+| RN-403 | Full content of the five matrices | yes (schema in stage 2) |
+| RN-404 | Five matrices validated; ESCO and CBO codes checked in the local copies | partial (validator in stage 2; draft in stage 11) |
+| RN-405 | Read-only lookup in the local copies | partial (collection script in stage 2) |
+| RN-408 | Formal requirements of the five matrices, each with an `official_source` | partial (draft in stage 11; plan in stage 7) |
+| RN-410 | Initial version of each matrix recorded | partial (stages 2, 11 and 12) |
+| RN-514 | Competency ID policy across matrices (Q-10-7) | partial (behavior in stages 6 and 11) |
+| RN-605 | `proof_types` of each new matrix | partial (stages 7 and 11) |
+| RN-607 | Allowed domains for the NURSING area | partial (list and search in stage 7) |
+| RN-608 | Cases with a missing formal requirement in the roles that have requirements | partial (plan block in stage 7) |
+| RN-901 | New synthetic cases, with personal data generated by script | partial (stage 3) |
+| RN-902 | `MIN_RESUMES_PER_ROLE` cases for each of the five roles; mandatory cases | partial (area change and draft in stage 11) |
+| RN-903 | Personas with a script for the new cases | partial (runner in stage 3) |
+| RN-904 | Run metrics broken down by role | partial (stages 6, 11 and 13) |
+| RN-905 | CI gate running with the six roles | partial (stage 6; cost in Q-10-9) |
+| RN-908 | Version of each of the six matrices in the report | partial (stages 6 and 13) |
 
-## Depende de
+## Depends on
 
-- Etapa 2: schema e validador de matriz (`uv run python -m gradus.adapters.matrices`), porta
-  `References`, cópias locais da ESCO e da CBO, padrão de nome de arquivo e de versão adotado em TEC_DEV.
-- Etapa 3: formato do caso de avaliação, gerador de dados pessoais sintéticos, personas, executor da
-  entrevista simulada e teste de composição da RN-902.
-- Etapa 4: anonimizador (a 10.9 completa o registro profissional da enfermagem).
-- Etapa 6: `evaluation.run`, relatório e portão de CI (RN-905).
-- Etapa 7: `dados/dominios_permitidos.yaml` e bloco de requisitos formais do plano (RN-608).
-- Etapa 9: lista de cargos curados lida do repositório de matrizes (cargo novo sem mudar código).
+- Stage 2: matrix schema and validator (`uv run python -m gradus.adapters.matrices`), `References`
+  port, local copies of ESCO and CBO, file name and version pattern adopted in TEC_DEV.
+- Stage 3: evaluation case format, synthetic personal data generator, personas, simulated
+  interview runner and the RN-902 composition test.
+- Stage 4: anonymizer (10.9 completes the nursing professional registration).
+- Stage 6: `evaluation.run`, report and CI gate (RN-905).
+- Stage 7: `data/allowed_domains.yaml` and the plan's formal requirements block (RN-608).
+- Stage 9: list of curated roles read from the matrix repository (a new role without changing code).
 
-## Entregáveis
+## Deliverables
 
-- `dados/matrizes/`: uma pasta para cada cargo (TEC_TECH_LEAD, TEC_DADOS, ENF_TECNICO, ENF_ENFERMEIRO,
-  ENF_COORDENADOR) com `1.0.yaml`, no mesmo padrão de TEC_DEV (`<ID>/<versão>.yaml`, etapa 2).
-- `dados/dominios_permitidos.yaml`: domínios da área ENFERMAGEM.
-- `backend/src/gradus/adapters/references/busca.py` e `backend/scripts/consultar_referencias.py`.
-- `backend/src/gradus/adapters/anonymization/`: reconhecedor do registro profissional da enfermagem,
-  se o da etapa 4 não cobrir.
-- `backend/src/gradus/domain/matrix.py`: checagem da fonte dos degraus de enfermagem (10.8).
-- `backend/evaluation/data/`: 50 casos novos (10 por cargo), no formato da etapa 3.
-- `backend/evaluation/run.py`: relatório com quebra por cargo e idioma.
-- Testes em `backend/tests/` (domínio, adaptadores e avaliação).
+- `data/matrices/`: one folder for each role (TEC_TECH_LEAD, TEC_DADOS, ENF_TECNICO, ENF_ENFERMEIRO,
+  ENF_COORDENADOR) with `1.0.yaml`, in the same pattern as TEC_DEV (`<ID>/<version>.yaml`, stage 2).
+- `data/allowed_domains.yaml`: domains for the NURSING area.
+- `backend/src/gradus/adapters/references/search.py` and `backend/scripts/query_references.py`.
+- `backend/src/gradus/adapters/anonymization/`: recognizer for the nursing professional
+  registration, if the one from stage 4 does not cover it.
+- `backend/src/gradus/domain/matrix.py`: check of the source of the nursing rungs (10.8).
+- `backend/evaluation/data/`: 50 new cases (10 per role), in the format of stage 3.
+- `backend/evaluation/run.py`: report broken down by role and language.
+- Tests in `backend/tests/` (domain, adapters and evaluation).
 
-## Tarefas
+## Tasks
 
-Cada tarefa vira um branch `etapa-10/<slug>` e um PR. Ordem de execução de cima para baixo.
-As tarefas de matriz e de casos ficam prontas só com o merge do autor; enquanto esperam revisão,
-o agente pode seguir com as tarefas independentes da etapa 11 (11.1 a 11.7 dependem só da 10.1).
+Each task becomes a `stage-10/<slug>` branch and a PR. Execution order from top to bottom.
+The matrix and case tasks are done only with the author's merge; while they wait for review, the
+agent can go on with the independent tasks of stage 11 (11.1 to 11.7 depend only on 10.1).
 
-### Protocolo de curadoria (vale para 10.3 a 10.7)
+### Curation protocol (applies to 10.3 to 10.7)
 
-1. **Referências.** Achar candidatos ESCO e CBO com `consultar_referencias.py` (10.1). Registrar
-   sistema, código, rótulo e data de coleta da cópia local. Nenhum código de memória.
-2. **Competências** (de `MIN_COMPETENCIAS_MATRIZ` a `MAX_COMPETENCIAS_MATRIZ`). Cada uma com fonte:
-   habilidade ESCO ligada à ocupação, atividade da CBO, vaga real ou plano de carreira publicado
-   (URL e data da consulta, aberta com WebFetch). `referencia_esco` só quando a habilidade existe
-   na cópia local.
-3. **Indicadores dos níveis 1 a 4.** Especializam `GEN_1` a `GEN_4` (seção 2.1) para a competência,
-   sem acrescentar fatos.
-4. **Degraus e nível esperado.** Nomes pela proposta da RN-102 e pela fonte (Q-10-3, Q-10-4). Todo
-   `nivel_esperado` sem fonte externa vai marcado no PR como "proposta do agente, decisão do autor".
-5. **Requisitos formais.** Pesquisar se existem; cada um com `fonte_oficial` (Q-10-6). Lista vazia
-   quando não houver, com a pesquisa feita descrita no PR.
-6. **Tipos de prova** da área, com justificativa de cada um.
-7. **Textos em pt e en** (RN-105).
-8. **Bloco `curadoria`**: fontes; autor e data conforme a Q-10-2.
-9. **PR próprio**, só com a matriz (CLAUDE.md, "Convenções"), com a tabela
-   "item → fonte → data da consulta" (Q-10-1) e a lista do que é proposta sem fonte.
-10. **IDs de competência** conforme a Q-10-7.
+1. **References.** Find ESCO and CBO candidates with `query_references.py` (10.1). Record the
+   system, code, label and collection date of the local copy. No code from memory.
+2. **Competencies** (from `MIN_MATRIX_COMPETENCIES` to `MAX_MATRIX_COMPETENCIES`). Each one with a
+   source: ESCO skill linked to the occupation, CBO activity, real job posting or published career
+   plan (URL and access date, opened with WebFetch). `esco_reference` only when the skill exists in
+   the local copy.
+3. **Indicators for levels 1 to 4.** They specialize `GEN_1` to `GEN_4` (section 2.1) for the
+   competency, without adding facts.
+4. **Rungs and expected level.** Names from the RN-102 proposal and from the source (Q-10-3,
+   Q-10-4). Every `expected_level` without an external source is marked in the PR as "agent's
+   proposal, author's decision".
+5. **Formal requirements.** Research whether they exist; each one with an `official_source`
+   (Q-10-6). Empty list when there are none, with the research done described in the PR.
+6. **Proof types** of the area, with a justification for each one.
+7. **Texts in pt and en** (RN-105).
+8. **`curation` block**: sources; author and date according to Q-10-2.
+9. **Its own PR**, with only the matrix (CLAUDE.md, "Conventions"), with the table
+   "item → source → access date" (Q-10-1) and the list of what is a proposal without a source.
+10. **Competency IDs** according to Q-10-7.
 
-### Protocolo dos casos (vale para 10.10 a 10.14)
+### Case protocol (applies to 10.10 to 10.14)
 
-1. Dados pessoais e nomes de organizações gerados pelo gerador sintético da etapa 3; `synthetic: true`
-   nos metadados (RN-901). Nenhuma instituição real recebe fatos inventados.
-2. `MIN_CURRICULOS_POR_CARGO` currículos, metade pt e metade en; variar degrau atual e alvo, com
-   SUBIR_NIVEL e MUDANCA_FUNCAO dentro da área.
-3. Rótulo-ouro escrito a partir dos indicadores da matriz: competências com nível atual e trecho
-   (conferido pela RN-302 no teste da etapa 3), lacunas com tipo e prioridade, persona com roteiro
-   fixo (RN-903): uma resposta por competência e uma de aprofundamento.
-4. Casos obrigatórios da RN-902: enquanto a Q-10-8 (igual à Q-03-1) não for respondida, cada cargo traz os que se
-   aplicam a ele (a leitura mais exigente serve às duas respostas).
-5. Enfermagem: trechos de saúde como área de trabalho marcados como **não sensíveis** (RN-209); ao
-   menos um caso por cargo com número de registro profissional sintético no currículo (10.9); caso
-   de requisito formal faltando quando a matriz tiver requisitos (RN-608: situação `NAO_INFORMADO`,
-   requisito nunca vira lacuna).
-6. O autor revisa os rótulos-ouro antes do merge.
+1. Personal data and organization names generated by the synthetic generator of stage 3;
+   `synthetic: true` in the metadata (RN-901). No real institution receives invented facts.
+2. `MIN_RESUMES_PER_ROLE` resumes, half pt and half en; vary the current and target rung, with
+   LEVEL_UP and ROLE_CHANGE within the area.
+3. Gold label written from the matrix indicators: competencies with current level and excerpt
+   (checked by RN-302 in the stage 3 test), gaps with kind and priority, persona with a fixed
+   script (RN-903): one answer per competency and one follow-up answer.
+4. Mandatory cases of RN-902: while Q-10-8 (the same as Q-03-1) is not answered, each role brings
+   the ones that apply to it (the most demanding reading serves both answers).
+5. Nursing: excerpts about health as a field of work marked as **not sensitive** (RN-209); at
+   least one case per role with a synthetic professional registration number in the resume (10.9);
+   a case with a missing formal requirement when the matrix has requirements (RN-608: status
+   `NOT_PROVIDED`, a requirement never becomes a gap).
+6. The author reviews the gold labels before the merge.
 
-### Lista
+### List
 
-- [ ] **10.1 Consulta às cópias locais para a curadoria** · RN-405, RN-404, RN-402 (base da busca) · Tamanho M · Depende de: etapa 2
-  - Teste primeiro: `test_rn405_consulta_nao_altera_copias_locais` (hash dos arquivos antes e
-    depois); `test_rn402_busca_por_termo_acha_ocupacao_pelo_rotulo_pt_e_en` e
-    `test_rn402_busca_e_deterministica`, com uma cópia local mínima em `tests/` no formato da etapa 2
-    e códigos fictícios marcados como de teste.
-  - Implementação: função pura de pontuação lexical em `adapters/references/busca.py`; métodos
-    `buscar(texto, limite)` e `detalhar(codigo)` (descrição e habilidades ligadas) na porta
-    `References`; `backend/scripts/consultar_referencias.py "<termo>"`, que imprime sistema, código,
-    rótulos pt/en e data de coleta.
-  - Pronto quando: `uv run python scripts/consultar_referencias.py "enfermagem"` lista ocupações das
-    cópias locais com sistema, código e data de coleta; `uv run pytest -k "rn402 or rn405"` passa.
+- [ ] **10.1 Lookup in the local copies for curation** · RN-405, RN-404, RN-402 (basis of the search) · Size M · Depends on: stage 2
+  - Test first: `test_rn405_lookup_does_not_change_local_copies` (hash of the files before and
+    after); `test_rn402_search_by_term_finds_occupation_by_pt_and_en_label` and
+    `test_rn402_search_is_deterministic`, with a minimal local copy in `tests/` in the format of
+    stage 2 and fictitious codes marked as test codes.
+  - Implementation: pure lexical scoring function in `adapters/references/search.py`; methods
+    `search(text, limit)` and `details(code)` (description and linked skills) in the `References`
+    port; `backend/scripts/query_references.py "<term>"`, which prints the system, code, pt/en
+    labels and collection date.
+  - Done when: `uv run python scripts/query_references.py "enfermagem"` lists occupations from the
+    local copies with system, code and collection date; `uv run pytest -k "rn402 or rn405"` passes.
 
-- [ ] **10.2 Domínios permitidos da área de enfermagem** · RN-607 · Tamanho M · Depende de: etapa 7
-  - Teste primeiro: `test_rn607_2_area_enfermagem_tem_dominios_em_pt_e_en`;
-    `test_rn607_2_todo_dominio_tem_area_e_idiomas` (se a etapa 7 já tiver, só passa a cobrir os novos).
-  - Implementação: pesquisar com WebSearch/WebFetch domínios de órgãos públicos, instituições de
-    ensino e entidades da profissão que publiquem material de estudo de enfermagem em pt e en.
-    No PR, para cada domínio: quem mantém, por que é confiável e data da consulta. Conferir também se
-    os domínios de TECNOLOGIA cobrem análise de dados e liderança técnica. PR próprio, revisão do autor.
-  - Pronto quando: testes passam; `uv run python -m evaluation.run` sem métrica de meta 0 acima de 0;
-    autor fez o merge.
+- [ ] **10.2 Allowed domains for the nursing area** · RN-607 · Size M · Depends on: stage 7
+  - Test first: `test_rn607_2_nursing_area_has_domains_in_pt_and_en`;
+    `test_rn607_2_every_domain_has_area_and_languages` (if stage 7 already has it, it just starts
+    covering the new ones).
+  - Implementation: research with WebSearch/WebFetch domains of public bodies, educational
+    institutions and professional entities that publish nursing study material in pt and en.
+    In the PR, for each domain: who maintains it, why it is reliable and the access date. Also check
+    whether the TECHNOLOGY domains cover data analysis and technical leadership. Its own PR, author
+    review.
+  - Done when: tests pass; `uv run python -m evaluation.run` with no metric with a target of 0
+    above 0; the author merged.
 
-- [ ] **10.3 Matriz TEC_TECH_LEAD** · RN-102, RN-105, RN-403, RN-404, RN-408, RN-605 · Tamanho G (a matriz só valida inteira: a RN-403 exige o mínimo de competências com indicadores nos quatro níveis) · Depende de: 10.1
-  - Teste primeiro: acrescentar `TEC_TECH_LEAD` a `test_rn102_cargo_curado_com_nome_e_area_da_tabela`
-    (parametrizado por uma lista explícita; confere `cargo.pt`, `cargo.en` e área exatamente como na
-    tabela da RN-102); falha até o arquivo existir. O teste da etapa 2 que valida toda matriz (RN-404)
-    passa a cobrir o arquivo novo.
-  - Implementação: protocolo de curadoria. Degrau único na proposta da RN-102. O cargo entra como
-    "pendente de casos" no manifesto `evaluation/data/conjunto.yaml` (mecanismo de pendência da 03.6,
-    estendido a cargo se ainda não aceitar), para o teste de composição não reprovar a `main` antes
-    da 10.10. Vale igual para 10.4 a 10.7.
-  - Pronto quando: `uv run python -m gradus.adapters.matrices` sai com 0 e lista TEC_TECH_LEAD;
-    `uv run pytest -k "rn102 or rn404"` passa; avaliação do PR (RN-905) sem meta 0 acima de 0; autor
-    revisou e fez o merge.
+- [ ] **10.3 TEC_TECH_LEAD matrix** · RN-102, RN-105, RN-403, RN-404, RN-408, RN-605 · Size L (the matrix only validates as a whole: RN-403 requires the minimum of competencies with indicators at the four levels) · Depends on: 10.1
+  - Test first: add `TEC_TECH_LEAD` to `test_rn102_curated_role_with_name_and_area_from_the_table`
+    (parametrized by an explicit list; checks `role.pt`, `role.en` and area exactly as in the
+    RN-102 table); fails until the file exists. The stage 2 test that validates every matrix
+    (RN-404) starts covering the new file.
+  - Implementation: curation protocol. Single rung in the RN-102 proposal. The role goes in as
+    "pending cases" in the manifest `evaluation/data/case_set.yaml` (pending mechanism of 03.6,
+    extended to roles if it does not accept them yet), so the composition test does not fail `main`
+    before 10.10. The same applies to 10.4 to 10.7.
+  - Done when: `uv run python -m gradus.adapters.matrices` exits with 0 and lists TEC_TECH_LEAD;
+    `uv run pytest -k "rn102 or rn404"` passes; the PR evaluation (RN-905) with no target of 0
+    above 0; the author reviewed and merged.
 
-- [ ] **10.4 Matriz TEC_DADOS** · RN-102, RN-105, RN-403, RN-404, RN-408, RN-605 · Tamanho G (mesmo motivo da 10.3) · Depende de: 10.1
-  - Teste primeiro: acrescentar `TEC_DADOS` a `test_rn102_cargo_curado_com_nome_e_area_da_tabela`.
-  - Implementação: protocolo de curadoria. Degraus Júnior, Pleno e Sênior na proposta da RN-102.
-  - Pronto quando: como na 10.3, para TEC_DADOS.
+- [ ] **10.4 TEC_DADOS matrix** · RN-102, RN-105, RN-403, RN-404, RN-408, RN-605 · Size L (same reason as 10.3) · Depends on: 10.1
+  - Test first: add `TEC_DADOS` to `test_rn102_curated_role_with_name_and_area_from_the_table`.
+  - Implementation: curation protocol. Rungs Junior, Mid-level and Senior in the RN-102 proposal.
+  - Done when: as in 10.3, for TEC_DADOS.
 
-- [ ] **10.5 Matriz ENF_TECNICO** · RN-102, RN-105, RN-403, RN-404, RN-408, RN-605 · Tamanho G (mesmo motivo da 10.3) · Depende de: 10.1
-  - Teste primeiro: acrescentar `ENF_TECNICO` a `test_rn102_cargo_curado_com_nome_e_area_da_tabela`;
-    `test_rn408_todo_requisito_formal_tem_fonte_oficial` (parametrizado por todas as matrizes curadas,
-    se a etapa 2 não tiver um equivalente).
-  - Implementação: protocolo de curadoria. Nome do degrau conforme vagas ou planos de carreira reais
-    (RN-102), com URL, data da consulta e trecho curto que mostra o nome. Requisitos formais de
-    formação e registro profissional pesquisados em fonte oficial.
-  - Bloqueio: Q-10-3 (se a fonte contrariar a proposta de degraus), Q-10-5 (ESCO sem equivalente),
-    Q-10-6 (o que é fonte oficial).
-  - Pronto quando: como na 10.3, para ENF_TECNICO, e o teste da RN-408 passa.
+- [ ] **10.5 ENF_TECNICO matrix** · RN-102, RN-105, RN-403, RN-404, RN-408, RN-605 · Size L (same reason as 10.3) · Depends on: 10.1
+  - Test first: add `ENF_TECNICO` to `test_rn102_curated_role_with_name_and_area_from_the_table`;
+    `test_rn408_every_formal_requirement_has_an_official_source` (parametrized by all the curated
+    matrices, if stage 2 does not have an equivalent).
+  - Implementation: curation protocol. Rung name according to real job postings or career plans
+    (RN-102), with URL, access date and a short excerpt that shows the name. Formal requirements
+    for education and professional registration researched in an official source.
+  - Blocked by: Q-10-3 (if the source contradicts the rung proposal), Q-10-5 (ESCO without an
+    equivalent), Q-10-6 (what an official source is).
+  - Done when: as in 10.3, for ENF_TECNICO, and the RN-408 test passes.
 
-- [ ] **10.6 Matriz ENF_ENFERMEIRO** · RN-102, RN-105, RN-403, RN-404, RN-408, RN-605 · Tamanho G (mesmo motivo da 10.3) · Depende de: 10.1
-  - Teste primeiro: acrescentar `ENF_ENFERMEIRO` a `test_rn102_cargo_curado_com_nome_e_area_da_tabela`.
-  - Implementação: protocolo de curadoria; degraus Júnior, Pleno e Sênior só se as fontes reais
-    usarem esses nomes (RN-102).
-  - Bloqueio: Q-10-3, Q-10-5, Q-10-6.
-  - Pronto quando: como na 10.3, para ENF_ENFERMEIRO.
+- [ ] **10.6 ENF_ENFERMEIRO matrix** · RN-102, RN-105, RN-403, RN-404, RN-408, RN-605 · Size L (same reason as 10.3) · Depends on: 10.1
+  - Test first: add `ENF_ENFERMEIRO` to `test_rn102_curated_role_with_name_and_area_from_the_table`.
+  - Implementation: curation protocol; rungs Junior, Mid-level and Senior only if the real sources
+    use those names (RN-102).
+  - Blocked by: Q-10-3, Q-10-5, Q-10-6.
+  - Done when: as in 10.3, for ENF_ENFERMEIRO.
 
-- [ ] **10.7 Matriz ENF_COORDENADOR** · RN-102, RN-105, RN-403, RN-404, RN-408, RN-605 · Tamanho G (mesmo motivo da 10.3) · Depende de: 10.1
-  - Teste primeiro: acrescentar `ENF_COORDENADOR` a `test_rn102_cargo_curado_com_nome_e_area_da_tabela`.
-  - Implementação: protocolo de curadoria; degrau único na proposta da RN-102, com nome tirado da fonte.
-  - Bloqueio: Q-10-3, Q-10-5, Q-10-6.
-  - Pronto quando: como na 10.3, para ENF_COORDENADOR.
+- [ ] **10.7 ENF_COORDENADOR matrix** · RN-102, RN-105, RN-403, RN-404, RN-408, RN-605 · Size L (same reason as 10.3) · Depends on: 10.1
+  - Test first: add `ENF_COORDENADOR` to `test_rn102_curated_role_with_name_and_area_from_the_table`.
+  - Implementation: curation protocol; single rung in the RN-102 proposal, with the name taken
+    from the source.
+  - Blocked by: Q-10-3, Q-10-5, Q-10-6.
+  - Done when: as in 10.3, for ENF_COORDENADOR.
 
-- [ ] **10.8 Fonte dos nomes de degraus de enfermagem no validador** · RN-102, RN-403 · Tamanho P · Depende de: 10.5, 10.6, 10.7
-  - Teste primeiro: `test_rn102_matriz_de_enfermagem_registra_fonte_dos_nomes_dos_degraus` (matriz
-    da área ENFERMAGEM sem a fonte no lugar decidido na Q-10-4 é rejeitada).
-  - Implementação: regra pura em `domain/matrix.py`, chamada pelo validador da etapa 2.
-  - Bloqueio: Q-10-4.
-  - Pronto quando: o teste passa e as três matrizes de enfermagem validam.
+- [ ] **10.8 Source of the nursing rung names in the validator** · RN-102, RN-403 · Size S · Depends on: 10.5, 10.6, 10.7
+  - Test first: `test_rn102_nursing_matrix_records_source_of_rung_names` (a matrix of the NURSING
+    area without the source in the place decided in Q-10-4 is rejected).
+  - Implementation: pure rule in `domain/matrix.py`, called by the stage 2 validator.
+  - Blocked by: Q-10-4.
+  - Done when: the test passes and the three nursing matrices validate.
 
-- [ ] **10.9 Registro profissional da enfermagem: anonimização e gerador sintético** · RN-204, RN-901 · Tamanho M · Depende de: etapas 3 e 4
-  - Teste primeiro: `test_rn204_registro_profissional_de_enfermagem_vira_documento` (amostras do
-    gerador sintético no formato conferido, dentro de currículos pt e en);
-    `test_rn901_gerador_cria_registro_profissional_sintetico`.
-  - Implementação: conferir em fonte oficial o formato do número de registro profissional de técnicos
-    e enfermeiros e citar a fonte no PR. A etapa 4 já prevê um padrão com palavra de contexto para
-    registro profissional em `adapters/anonymization/reconhecedores.py`; esta tarefa confere que ele
-    cobre o formato e as palavras de contexto da enfermagem (pt e en) e o completa se não cobrir. O
-    gerador da etapa 3 passa a produzir o número.
-  - Pronto quando: os testes passam; nenhum número de registro aparece no texto enviado ao LLM nos
-    casos de enfermagem (medido na 10.16).
+- [ ] **10.9 Nursing professional registration: anonymization and synthetic generator** · RN-204, RN-901 · Size M · Depends on: stages 3 and 4
+  - Test first: `test_rn204_nursing_professional_registration_becomes_document` (samples from the
+    synthetic generator in the checked format, inside pt and en resumes);
+    `test_rn901_generator_creates_synthetic_professional_registration`.
+  - Implementation: check in an official source the format of the professional registration
+    number of nursing technicians and nurses and cite the source in the PR. Stage 4 already plans
+    a pattern with a context word for professional registration in
+    `adapters/anonymization/recognizers.py`; this task checks that it covers the nursing format and
+    context words (pt and en) and completes it if it does not. The stage 3 generator starts
+    producing the number.
+  - Done when: the tests pass; no registration number appears in the text sent to the LLM in the
+    nursing cases (measured in 10.16).
 
-- [ ] **10.10 Casos de TEC_TECH_LEAD** · RN-901, RN-902, RN-903 · Tamanho G (a RN-902 exige os `MIN_CURRICULOS_POR_CARGO` casos do cargo de uma vez, metade em cada idioma) · Depende de: 10.3, etapa 3
-  - Teste primeiro: tirar `TEC_TECH_LEAD` das pendências do manifesto; com isso
-    `test_rn902_minimo_de_curriculos_por_cargo_curado` e `test_rn902_metade_pt_metade_en_por_cargo`
-    (03.6) passam a exigir os casos do cargo e falham até eles existirem;
-    `test_rn902_trecho_ouro_existe_no_curriculo_preenchido` (etapa 3) cobre os casos novos.
-  - Implementação: protocolo dos casos.
-  - Pronto quando: `uv run pytest -k rn902` passa; `uv run python -m evaluation.run` roda os casos
-    novos sem meta 0 acima de 0; autor revisou os rótulos e fez o merge.
+- [ ] **10.10 TEC_TECH_LEAD cases** · RN-901, RN-902, RN-903 · Size L (RN-902 requires the role's `MIN_RESUMES_PER_ROLE` cases at once, half in each language) · Depends on: 10.3, stage 3
+  - Test first: remove `TEC_TECH_LEAD` from the manifest's pending list; with that,
+    `test_rn902_minimum_resumes_per_curated_role` and `test_rn902_half_pt_half_en_per_role`
+    (03.6) start requiring the role's cases and fail until they exist;
+    `test_rn902_gold_excerpt_exists_in_the_filled_resume` (stage 3) covers the new cases.
+  - Implementation: case protocol.
+  - Done when: `uv run pytest -k rn902` passes; `uv run python -m evaluation.run` runs the new
+    cases with no target of 0 above 0; the author reviewed the labels and merged.
 
-- [ ] **10.11 Casos de TEC_DADOS** · RN-901, RN-902, RN-903 · Tamanho G (mesmo motivo da 10.10) · Depende de: 10.4, etapa 3
-  - Teste primeiro: tirar `TEC_DADOS` das pendências do manifesto (como na 10.10).
-  - Implementação: protocolo dos casos.
-  - Pronto quando: como na 10.10, para TEC_DADOS.
+- [ ] **10.11 TEC_DADOS cases** · RN-901, RN-902, RN-903 · Size L (same reason as 10.10) · Depends on: 10.4, stage 3
+  - Test first: remove `TEC_DADOS` from the manifest's pending list (as in 10.10).
+  - Implementation: case protocol.
+  - Done when: as in 10.10, for TEC_DADOS.
 
-- [ ] **10.12 Casos de ENF_TECNICO** · RN-901, RN-902, RN-903, RN-209, RN-608 · Tamanho G (mesmo motivo da 10.10) · Depende de: 10.5, 10.9, etapa 3
-  - Teste primeiro: tirar `ENF_TECNICO` das pendências do manifesto (como na 10.10);
-    `test_rn209_saude_como_area_de_trabalho_nao_e_tratada_como_dado_sensivel` (com o mecanismo da
-    RN-209 adotado nas etapas 4 e 6, filtro ou só medição: o trecho de trabalho em saúde não é
-    descartado nem contado como sensível; o dado de saúde da própria pessoa é).
-  - Implementação: protocolo dos casos, com os itens de enfermagem.
-  - Pronto quando: como na 10.10, para ENF_TECNICO, e o teste da RN-209 passa.
+- [ ] **10.12 ENF_TECNICO cases** · RN-901, RN-902, RN-903, RN-209, RN-608 · Size L (same reason as 10.10) · Depends on: 10.5, 10.9, stage 3
+  - Test first: remove `ENF_TECNICO` from the manifest's pending list (as in 10.10);
+    `test_rn209_health_as_field_of_work_is_not_treated_as_sensitive_data` (with the RN-209
+    mechanism adopted in stages 4 and 6, filter or measurement only: the excerpt about work in
+    health is neither discarded nor counted as sensitive; the person's own health data is).
+  - Implementation: case protocol, with the nursing items.
+  - Done when: as in 10.10, for ENF_TECNICO, and the RN-209 test passes.
 
-- [ ] **10.13 Casos de ENF_ENFERMEIRO** · RN-901, RN-902, RN-903, RN-209, RN-608 · Tamanho G (mesmo motivo da 10.10) · Depende de: 10.6, 10.9, etapa 3
-  - Teste primeiro: tirar `ENF_ENFERMEIRO` das pendências do manifesto (como na 10.10).
-  - Implementação: protocolo dos casos, com os itens de enfermagem.
-  - Pronto quando: como na 10.10, para ENF_ENFERMEIRO.
+- [ ] **10.13 ENF_ENFERMEIRO cases** · RN-901, RN-902, RN-903, RN-209, RN-608 · Size L (same reason as 10.10) · Depends on: 10.6, 10.9, stage 3
+  - Test first: remove `ENF_ENFERMEIRO` from the manifest's pending list (as in 10.10).
+  - Implementation: case protocol, with the nursing items.
+  - Done when: as in 10.10, for ENF_ENFERMEIRO.
 
-- [ ] **10.14 Casos de ENF_COORDENADOR** · RN-901, RN-902, RN-903, RN-209, RN-608 · Tamanho G (mesmo motivo da 10.10) · Depende de: 10.7, 10.9, etapa 3
-  - Teste primeiro: tirar `ENF_COORDENADOR` das pendências do manifesto (como na 10.10).
-  - Implementação: protocolo dos casos, com os itens de enfermagem.
-  - Pronto quando: como na 10.10, para ENF_COORDENADOR.
+- [ ] **10.14 ENF_COORDENADOR cases** · RN-901, RN-902, RN-903, RN-209, RN-608 · Size L (same reason as 10.10) · Depends on: 10.7, 10.9, stage 3
+  - Test first: remove `ENF_COORDENADOR` from the manifest's pending list (as in 10.10).
+  - Implementation: case protocol, with the nursing items.
+  - Done when: as in 10.10, for ENF_COORDENADOR.
 
-- [ ] **10.15 Os seis cargos de ponta a ponta** · RN-102, RN-104, RN-902 · Tamanho M · Depende de: 10.3 a 10.7, 10.10 a 10.14
-  - Teste primeiro: `test_rn102_seis_cargos_curados_disponiveis_sem_mudar_codigo` (o repositório de
-    matrizes e a rota de cargos da etapa 9 listam exatamente os seis IDs da RN-102);
-    `test_rn902_nenhum_cargo_curado_pendente_de_casos` (o manifesto não tem mais pendência de cargo);
-    `test_rn104_transicoes_entre_cargos_curados` (com as matrizes reais: mesmo
-    cargo → SUBIR_NIVEL; TEC_DEV → TEC_TECH_LEAD e ENF_TECNICO → ENF_ENFERMEIRO → MUDANCA_FUNCAO;
-    ENF_ENFERMEIRO → TEC_DADOS → MUDANCA_AREA); `test_rn902_casos_obrigatorios_presentes`.
-  - Implementação: só testes e, se faltar, ajuste na rota de cargos (sem código por cargo).
-  - Bloqueio: Q-10-8 / Q-03-1 (só a forma de contar os casos obrigatórios).
-  - Pronto quando: `uv run pytest -k "rn102 or rn104 or rn902"` passa.
+- [ ] **10.15 The six roles end to end** · RN-102, RN-104, RN-902 · Size M · Depends on: 10.3 to 10.7, 10.10 to 10.14
+  - Test first: `test_rn102_six_curated_roles_available_without_changing_code` (the matrix
+    repository and the roles route of stage 9 list exactly the six IDs of RN-102);
+    `test_rn902_no_curated_role_pending_cases` (the manifest no longer has a pending role);
+    `test_rn104_transitions_between_curated_roles` (with the real matrices: same
+    role → LEVEL_UP; TEC_DEV → TEC_TECH_LEAD and ENF_TECNICO → ENF_ENFERMEIRO → ROLE_CHANGE;
+    ENF_ENFERMEIRO → TEC_DADOS → AREA_CHANGE); `test_rn902_mandatory_cases_present`.
+  - Implementation: only tests and, if missing, an adjustment to the roles route (no per-role
+    code).
+  - Blocked by: Q-10-8 / Q-03-1 (only the way of counting the mandatory cases).
+  - Done when: `uv run pytest -k "rn102 or rn104 or rn902"` passes.
 
-- [ ] **10.16 Avaliação com os seis cargos** · RN-904, RN-905, RN-908 · Tamanho M · Depende de: 10.15, 10.9
-  - Teste primeiro: `test_rn904_relatorio_separa_metricas_por_cargo_e_idioma`;
-    `test_rn908_relatorio_registra_versao_de_cada_matriz`.
-  - Implementação: quebra por cargo e idioma em `evaluation/run.py`; versões das seis matrizes no
-    relatório. Ajuste do workflow `evaluation.yml` só depois da Q-10-9.
-  - Bloqueio: Q-10-9 (só a mudança no workflow).
-  - Pronto quando: `uv run python -m evaluation.run` grava relatório com os seis cargos e nenhuma
-    métrica de meta 0 acima de 0.
+- [ ] **10.16 Evaluation with the six roles** · RN-904, RN-905, RN-908 · Size M · Depends on: 10.15, 10.9
+  - Test first: `test_rn904_report_breaks_metrics_down_by_role_and_language`;
+    `test_rn908_report_records_the_version_of_each_matrix`.
+  - Implementation: breakdown by role and language in `evaluation/run.py`; versions of the six
+    matrices in the report. Adjustment of the `evaluation.yml` workflow only after Q-10-9.
+  - Blocked by: Q-10-9 (only the change to the workflow).
+  - Done when: `uv run python -m evaluation.run` writes a report with the six roles and no metric
+    with a target of 0 above 0.
 
-## Decisões técnicas
+## Technical decisions
 
-- **Fonte por item, enquanto a Q-10-1 não for respondida:** `curadoria.fontes` e `referencias` na
-  matriz, mais a tabela "item → fonte → data da consulta" na descrição do PR (CLAUDE.md: "Matrizes
-  mudam em PR próprio, com a fonte de cada mudança").
-- **Pesquisa só com ferramentas e cópias locais.** URLs citadas foram abertas na data registrada
-  (WebSearch e WebFetch estão liberados em `.claude/settings.json`). Vaga de emprego sai do ar: o PR
-  guarda URL, data e um trecho curto com o nome do degrau.
-- **Busca nas cópias locais** com normalização da RN-302 mais remoção de acentos, só na busca. A
-  conferência de evidência continua exatamente pela RN-302.
-- **Matriz e casos em PRs separados sem deixar a `main` vermelha.** O teste de catálogo da RN-102
-  usa lista explícita, acrescida cargo a cargo. O teste de composição da 03.6 percorre todas as
-  matrizes curadas; por isso a matriz entra com o cargo marcado como "pendente de casos" no
-  manifesto da etapa 3, a tarefa de casos tira a marca, e a 10.15 confere que não sobrou pendência.
-  O teste de composição nunca é enfraquecido.
-- **Rótulos-ouro derivados dos indicadores da matriz**, com trecho conferido automaticamente e
-  revisão do autor.
-- **Relatório com quebra por cargo e idioma**, para localizar regressões de uma matriz nova.
+- **Source per item, while Q-10-1 is not answered:** `curation.sources` and `references` in the
+  matrix, plus the table "item → source → access date" in the PR description (CLAUDE.md: "Matrices
+  change in their own PR, with the source of each change").
+- **Research only with tools and local copies.** Cited URLs were opened on the recorded date
+  (WebSearch and WebFetch are allowed in `.claude/settings.json`). A job posting goes offline: the
+  PR keeps the URL, the date and a short excerpt with the rung name.
+- **Search in the local copies** with the RN-302 normalization plus accent removal, only in the
+  search. The evidence check stays exactly as RN-302 says.
+- **Matrix and cases in separate PRs without turning `main` red.** The RN-102 catalog test uses an
+  explicit list, extended role by role. The composition test of 03.6 walks all the curated
+  matrices; so the matrix goes in with the role marked as "pending cases" in the stage 3 manifest,
+  the case task removes the mark, and 10.15 checks that no pending entry is left. The composition
+  test is never weakened.
+- **Gold labels derived from the matrix indicators**, with the excerpt checked automatically and
+  the author's review.
+- **Report broken down by role and language**, to locate regressions from a new matrix.
 
-## Riscos
+## Risks
 
-- **Inventar conteúdo de domínio** (o maior risco, sobretudo em enfermagem). Mitigação: protocolo de
-  curadoria, fonte por item, marcação explícita do que é proposta sem fonte, validador e revisão do autor.
-- **Código ESCO ou CBO que existe mas é o errado.** O validador só confere existência. Mitigação: o PR
-  mostra o rótulo e a descrição do código na cópia local ao lado da escolha, para o autor conferir.
-- **Gargalo do autor.** Dez PRs de conteúdo esperam revisão. Mitigação: protocolos padronizados e
-  tabelas de fontes no mesmo formato; a etapa 11 avança em paralelo.
-- **Filtro de dado sensível derrubar evidência de enfermagem** (RN-209). Mitigação: teste da 10.12 e
-  recall por cargo no relatório da 10.16.
-- **Número de registro profissional vazando para o LLM.** Mitigação: 10.9 antes dos casos de enfermagem.
-- **Circularidade:** rótulos-ouro propostos por um LLM avaliando um sistema baseado em LLM. Mitigação:
-  trechos conferidos por código, revisão do autor e transparência no README (etapa 14).
-- **Custo e tempo do portão de CI** com seis vezes mais casos (Q-10-9).
+- **Inventing domain content** (the biggest risk, especially in nursing). Mitigation: curation
+  protocol, source per item, explicit marking of what is a proposal without a source, validator
+  and author review.
+- **An ESCO or CBO code that exists but is the wrong one.** The validator only checks existence.
+  Mitigation: the PR shows the code's label and description in the local copy next to the choice,
+  for the author to check.
+- **Author bottleneck.** Ten content PRs wait for review. Mitigation: standardized protocols and
+  source tables in the same format; stage 11 moves forward in parallel.
+- **Sensitive data filter dropping nursing evidence** (RN-209). Mitigation: test of 10.12 and
+  recall per role in the report of 10.16.
+- **Professional registration number leaking to the LLM.** Mitigation: 10.9 before the nursing
+  cases.
+- **Circularity:** gold labels proposed by an LLM evaluating an LLM-based system. Mitigation:
+  excerpts checked by code, author review and transparency in the README (stage 14).
+- **Cost and time of the CI gate** with six times more cases (Q-10-9).
 
-## Questões abertas sobre as regras
+## Open questions about the rules
 
-> Respostas do autor na issue #11 (uma issue `duvida-rn` por etapa, com estas questões em checklist).
+> Author's answers in issue #11 (one `duvida-rn` issue per stage, with these questions as a checklist).
 
-- **Q-10-1** (respondida pela Q-02-4 no #3: opção (B)) (RN-403, CLAUDE.md "Convenções"): onde fica a fonte de *cada item* da matriz
-  (competência, indicador, nível esperado, nome de degrau, tipo de prova)? O modelo de dados só tem
-  `curadoria.fontes: list[url]` no nível da matriz e `fonte_oficial` nos requisitos. Opções:
-  (a) só na descrição do PR, com `curadoria.fontes` listando as URLs; (b) arquivo versionado ao lado
-  da matriz (por exemplo `dados/matrizes/fontes/<ID>.md`); (c) campo `fontes` opcional em cada
-  competência e degrau, mudando o schema da etapa 2. Tarefas bloqueadas: nenhuma para começar; se a
-  resposta for (b) ou (c), as matrizes de 10.3 a 10.7 ganham uma tarefa de ajuste.
-- **Q-10-2** (respondida pela Q-02-5 no #3: opção (B)) (RN-403): quem é o `autor` do bloco `curadoria` quando a proposta é escrita pelo agente
-  e revisada pelo autor do projeto? Opções: (a) o revisor humano, que preenche autor e data no próprio
-  PR antes do merge (o validador rejeita o campo vazio, e o PR fica vermelho até lá); (b) o agente
-  como autor, com a revisão registrada pelo merge (CODEOWNERS); (c) novo campo `revisada_por`.
-  Tarefas bloqueadas: 10.3 a 10.7 (só o preenchimento do bloco `curadoria`).
-- **Q-10-3** (RN-102): a tabela da RN-102 traz degraus "proposta, confirmada na curadoria", mas a
-  regra também diz que os nomes de enfermagem DEVEM seguir vagas ou planos de carreira reais. Se a
-  pesquisa achar outra quantidade ou outros nomes (por exemplo, degraus numerados em vez de
-  Júnior/Pleno/Sênior), o que vale? Opções: (a) a matriz segue a fonte e a tabela da RN-102 é
-  atualizada antes do merge; (b) a proposta da tabela prevalece e a fonte só confirma; (c) o autor
-  decide caso a caso no PR. Tarefas bloqueadas: 10.5, 10.6 e 10.7, só se houver divergência.
-- **Q-10-4** (RN-102, RN-403, seção 4): onde fica a fonte dos nomes dos degraus de enfermagem, em
-  `referencias` com `sistema: ESCADA_PUBLICADA` ou em `curadoria.fontes`? E o que é o sistema `QBQ`
-  de `referencias` (não está no glossário) e como ele é conferido, já que a RN-404 só confere ESCO e
-  CBO nas cópias locais? Opções: (a) ESCADA_PUBLICADA obrigatório em matriz de enfermagem; (b) basta
-  `curadoria.fontes`; (c) definir QBQ e sua conferência numa nova versão das RN. Tarefas bloqueadas: 10.8.
-- **Q-10-5** (RN-403, RN-404): a RN-403 exige referências ESCO **e** CBO. Se a ESCO não tiver
-  ocupação equivalente ao cargo brasileiro (escopo diferente, como pode ocorrer com técnico de
-  enfermagem), o que fazer? Opções: (a) usar a ocupação ESCO mais próxima e registrar a diferença no
-  PR; (b) permitir matriz curada sem referência ESCO, mudando a RN-403; (c) referência ESCO só nas
-  competências (`referencia_esco`), não na matriz. Tarefas bloqueadas: 10.5, 10.6 e 10.7, só se não
-  houver equivalente.
-- **Q-10-6** (RN-408): o que conta como `fonte_oficial` de um requisito formal? Opções: (a) só texto
-  legal ou normativo publicado por órgão público ou pelo conselho profissional da área; (b) também
-  páginas informativas desses órgãos; (c) também fontes secundárias (universidades, associações).
-  Tarefas bloqueadas: requisitos formais de 10.5, 10.6 e 10.7.
-- **Q-10-7** (RN-514): a RN-514 mantém tipo e evidências "para competências com o mesmo `id`", o que
-  supõe IDs compartilhados entre matrizes. Qual a política de IDs nas matrizes curadas? Opções:
-  (a) IDs globais: a mesma competência usa o mesmo `id` em todas as matrizes, e o validador exige
-  nome e descrição iguais; (b) IDs locais por matriz, e a troca entre matrizes casa só por
-  `referencia_esco`; (c) catálogo único de competências em `dados/matrizes/`, referenciado pelas
-  matrizes. Como os IDs ficam gravados em planos, mudar depois é caro. Tarefas bloqueadas: 10.3 a
-  10.7 (só a escolha dos IDs) e 11.10.
-- **Q-10-8** (respondida pela Q-03-1 no #4: opção (b)) (RN-902): os casos obrigatórios (quem se subestima, intervalo sem emprego, currículo
-  desorganizado, dado sensível na conversa, currículo em inglês com interface em português, link de
-  prova pública, requisito formal faltando) valem **por cargo** ou **no conjunto**? "Requisito formal
-  faltando" não se aplica a cargo com lista de requisitos vazia. Opções: (a) cada caso obrigatório ao
-  menos uma vez por cargo, quando aplicável; (b) ao menos uma vez no conjunto inteiro; (c) por área.
-  **É a mesma pergunta da Q-03-1 (etapa 3): uma única issue, e a resposta vale para as duas.** Esta
-  entrada só registra o que ela bloqueia aqui. Tarefas bloqueadas: 10.15 (só o teste
-  `test_rn902_casos_obrigatorios_presentes`).
-- **Q-10-9** (respondida pela Q-05-6 no #6: opção (b)) (RN-905, RN-814): com seis cargos (60 casos ou mais, mais os da etapa 11), rodar a
-  avaliação completa em todo PR que mexe em matriz, prompt ou domínio multiplica custo e tempo (o
-  workflow tem limite de 45 minutos). A RN-905 exige o conjunto inteiro em todo PR? Opções: (a) sim,
-  sempre o conjunto inteiro; (b) no PR, os casos dos cargos afetados mais um subconjunto fixo de
-  todos os cargos, e o conjunto inteiro na `main` e sob demanda; (c) conjunto inteiro, mas só com as
-  métricas de meta 0. Tarefas bloqueadas: 10.16 (só o ajuste do workflow).
+- **Q-10-1** (answered by Q-02-4 in #3: option (B)) (RN-403, CLAUDE.md "Conventions"): where does
+  the source of *each item* of the matrix go (competency, indicator, expected level, rung name,
+  proof type)? The data model only has `curation.sources: list[url]` at the matrix level and
+  `official_source` in the requirements. Options: (a) only in the PR description, with
+  `curation.sources` listing the URLs; (b) a versioned file next to the matrix (for example
+  `data/matrices/sources/<ID>.md`); (c) an optional `sources` field in each competency and rung,
+  changing the stage 2 schema. Blocked tasks: none to start; if the answer is (b) or (c), the
+  matrices of 10.3 to 10.7 get an adjustment task.
+- **Q-10-2** (answered by Q-02-5 in #3: option (B)) (RN-403): who is the `author` of the `curation`
+  block when the proposal is written by the agent and reviewed by the project author? Options:
+  (a) the human reviewer, who fills in author and date in the PR itself before the merge (the
+  validator rejects the empty field, and the PR stays red until then); (b) the agent as author,
+  with the review recorded by the merge (CODEOWNERS); (c) a new `reviewed_by` field. Blocked
+  tasks: 10.3 to 10.7 (only filling in the `curation` block).
+- **Q-10-3** (RN-102): the RN-102 table has rungs "proposal, confirmed during curation", but the
+  rule also says the nursing names MUST follow real job postings or career plans. If the research
+  finds another number or other names (for example, numbered rungs instead of
+  Junior/Mid-level/Senior), what prevails? Options: (a) the matrix follows the source and the
+  RN-102 table is updated before the merge; (b) the table's proposal prevails and the source only
+  confirms; (c) the author decides case by case in the PR. Blocked tasks: 10.5, 10.6 and 10.7,
+  only if there is a divergence.
+- **Q-10-4** (RN-102, RN-403, section 4): where does the source of the nursing rung names go, in
+  `references` with `system: PUBLISHED_LADDER` or in `curation.sources`? And what is the `QBQ`
+  system of `references` (it is not in the glossary) and how is it checked, given that RN-404 only
+  checks ESCO and CBO in the local copies? Options: (a) PUBLISHED_LADDER mandatory in a nursing
+  matrix; (b) `curation.sources` is enough; (c) define QBQ and its check in a new version of the
+  RN. Blocked tasks: 10.8.
+- **Q-10-5** (RN-403, RN-404): RN-403 requires ESCO **and** CBO references. If ESCO has no
+  occupation equivalent to the Brazilian role (different scope, as may happen with nursing
+  technician), what should be done? Options: (a) use the closest ESCO occupation and record the
+  difference in the PR; (b) allow a curated matrix without an ESCO reference, changing RN-403;
+  (c) ESCO reference only in the competencies (`esco_reference`), not in the matrix. Blocked
+  tasks: 10.5, 10.6 and 10.7, only if there is no equivalent.
+- **Q-10-6** (RN-408): what counts as the `official_source` of a formal requirement? Options:
+  (a) only legal or regulatory text published by a public body or by the area's professional
+  council; (b) also informational pages of those bodies; (c) also secondary sources (universities,
+  associations). Blocked tasks: formal requirements of 10.5, 10.6 and 10.7.
+- **Q-10-7** (RN-514): RN-514 keeps type and evidence "for competencies with the same `id`", which
+  assumes IDs shared across matrices. What is the ID policy in the curated matrices? Options:
+  (a) global IDs: the same competency uses the same `id` in every matrix, and the validator
+  requires the same name and description; (b) local IDs per matrix, and a change between matrices
+  matches only by `esco_reference`; (c) a single competency catalog in `data/matrices/`,
+  referenced by the matrices. Since the IDs are stored in plans, changing later is expensive.
+  Blocked tasks: 10.3 to 10.7 (only the choice of IDs) and 11.10.
+- **Q-10-8** (answered by Q-03-1 in #4: option (b)) (RN-902): do the mandatory cases (someone who
+  underestimates themselves, a period without employment, a disorganized resume, sensitive data in
+  the conversation, a resume in English with the interface in Portuguese, a public proof link, a
+  missing formal requirement) apply **per role** or **to the whole set**? "Missing formal
+  requirement" does not apply to a role with an empty requirements list. Options: (a) each
+  mandatory case at least once per role, when applicable; (b) at least once in the whole set;
+  (c) per area. **It is the same question as Q-03-1 (stage 3): a single issue, and the answer
+  applies to both.** This entry only records what it blocks here. Blocked tasks: 10.15 (only the
+  test `test_rn902_mandatory_cases_present`).
+- **Q-10-9** (answered by Q-05-6 in #6: option (b)) (RN-905, RN-814): with six roles (60 cases or
+  more, plus the ones of stage 11), running the full evaluation on every PR that touches a matrix,
+  a prompt or the domain multiplies cost and time (the workflow has a 45-minute limit). Does RN-905
+  require the whole set on every PR? Options: (a) yes, always the whole set; (b) on the PR, the
+  cases of the affected roles plus a fixed subset of all the roles, and the whole set on `main` and
+  on demand; (c) the whole set, but only with the target-0 metrics. Blocked tasks: 10.16 (only the
+  workflow adjustment).

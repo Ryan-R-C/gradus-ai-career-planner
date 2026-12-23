@@ -1,235 +1,242 @@
-# Etapa 13 — Linha de base e LLM juiz validado
+# Stage 13 — Baseline and validated LLM judge
 
-> Origem: CLAUDE.md, "Ordem de implementação", item 13.
-> Status: PENDENTE
+> Origin: CLAUDE.md, "Implementation order", item 13.
+> Status: PENDING
 
-## Objetivo
+## Goal
 
-Toda rodada completa compara o Gradus com um LLM sozinho nos mesmos casos, conferindo pela RN-302 as
-evidências da linha de base, e o relatório passa a trazer a nota de um LLM juiz para os planos dos
-dois sistemas, mas só depois de o autor ter dado nota a `AMOSTRA_VALIDACAO_JUIZ` planos e a
-concordância ter chegado a `CONCORDANCIA_MIN_JUIZ`.
+Every full run compares Gradus with an LLM on its own on the same cases, checking the baseline's
+evidence by RN-302, and the report starts to carry the score of an LLM judge for the plans of both
+systems, but only after the author has scored `JUDGE_VALIDATION_SAMPLE` plans and the agreement has
+reached `MIN_JUDGE_AGREEMENT`.
 
-**Esta etapa depende do autor.** A rubrica do juiz (13.4) precisa da aprovação dele, e a rotulação da
-amostra (13.8) é trabalho humano que nenhum agente faz. Sem a 13.8, a linha de base funciona, mas o
-juiz fica "não validado" e fora de todo relatório (RN-907); a etapa só é concluída depois da 13.8.
+**This stage depends on the author.** The judge's rubric (13.4) needs the author's approval, and
+labeling the sample (13.8) is human work that no agent does. Without 13.8, the baseline works, but
+the judge stays "not validated" and out of every report (RN-907); the stage is only done after
+13.8.
 
-## Regras cobertas
+## Rules covered
 
-| RN | O que esta etapa entrega | Completa? |
+| RN | What this stage delivers | Complete? |
 | --- | --- | --- |
-| RN-906 | Linha de base com currículo anonimizado e objetivo num único prompt, pedido de citar evidências, conferência pela RN-302, mesmos casos | sim |
-| RN-907 | Juiz com notas de 1 a 5 nos cinco critérios, rotulação do autor, concordância, juiz não validado fora do relatório, sem efeito colateral, julgando também a linha de base | sim (depende da 13.8, do autor) |
-| RN-904 | Nota do juiz quando validado; métricas da linha de base ao lado das do Gradus | parcial (etapas 4, 6, 10 e 11) |
-| RN-905 | Workflow da rodada completa | parcial (portão de PR na etapa 6) |
-| RN-908 | Versões dos prompts e modelos da linha de base e do juiz no relatório | parcial (etapa 6) |
-| RN-302 | Mesma conferência de trecho aplicada à linha de base | parcial (etapa 1) |
-| RN-204 | Linha de base e juiz recebem só texto anonimizado e entram na métrica de dado pessoal | parcial (etapas 4 e 5) |
-| RN-901 | Amostra de validação e rotulação só com casos sintéticos | parcial (etapa 3) |
+| RN-906 | Baseline with the anonymized resume and the goal in a single prompt, request to cite evidence, check by RN-302, same cases | yes |
+| RN-907 | Judge with scores from 1 to 5 on the five criteria, labeling by the author, agreement, non-validated judge out of the report, no side effects, also judging the baseline | yes (depends on 13.8, by the author) |
+| RN-904 | Judge's score when validated; baseline metrics beside Gradus's | partial (stages 4, 6, 10 and 11) |
+| RN-905 | Full run workflow | partial (PR gate in stage 6) |
+| RN-908 | Versions of the baseline and judge prompts and models in the report | partial (stage 6) |
+| RN-302 | The same excerpt check applied to the baseline | partial (stage 1) |
+| RN-204 | Baseline and judge receive only anonymized text and enter the personal data metric | partial (stages 4 and 5) |
+| RN-901 | Validation sample and labeling only with synthetic cases | partial (stage 3) |
 
-## Depende de
+## Depends on
 
-- Etapa 4: métrica "dados pessoais que chegaram ao LLM" (04.15), medida em toda chamada.
-- Etapa 5: adaptador de LLM (único ponto de acesso), schemas, nova tentativa e versão de prompt.
-- Etapa 6: `evaluation.run`, formato do relatório, registro de versões (RN-908) e portão de CI.
-- Etapa 7: planos completos, que o juiz avalia.
-- Etapas 10 e 11: conjunto completo de casos, de onde sai a amostra de validação (13.6).
+- Stage 4: "personal data that reached the LLM" metric (04.15), measured on every call.
+- Stage 5: LLM adapter (single access point), schemas, new attempt and prompt version.
+- Stage 6: `evaluation.run`, report format, version recording (RN-908) and CI gate.
+- Stage 7: complete plans, which the judge evaluates.
+- Stages 10 and 11: complete set of cases, from which the validation sample comes (13.6).
 
-## Entregáveis
+## Deliverables
 
 - `backend/evaluation/baseline.py` (RN-906).
-- `backend/evaluation/prompts/`: `linha_de_base` e `juiz`, versionados.
-- `backend/evaluation/judge/`: `rubrica.yaml`, `julgar.py`, `amostra.py`, `rotular.py`,
-  `concordancia.py`, `validar.py`; dados `amostra.jsonl`, `rotulos_autor.jsonl` e `validacao.json`.
-- `backend/evaluation/run.py`: opção `--baseline` e seção do juiz.
-- `backend/src/gradus/config.py`: `AMOSTRA_VALIDACAO_JUIZ` e `CONCORDANCIA_MIN_JUIZ`.
-- `.env.example`: variáveis de modelo da linha de base e do juiz, conforme a Q-13-1.
-- `.github/workflows/`: rodada completa sob demanda, conforme a Q-13-4.
-- Testes em `backend/tests/evaluation/` e `backend/tests/architecture/`.
+- `backend/evaluation/prompts/`: `baseline` and `judge`, versioned.
+- `backend/evaluation/judge/`: `rubric.yaml`, `run_judge.py`, `sample.py`, `label.py`,
+  `agreement.py`, `validate.py`; data `sample.jsonl`, `author_labels.jsonl` and `validation.json`.
+- `backend/evaluation/run.py`: `--baseline` option and judge section.
+- `backend/src/gradus/config.py`: `JUDGE_VALIDATION_SAMPLE` and `MIN_JUDGE_AGREEMENT`.
+- `.env.example`: baseline and judge model variables, according to Q-13-1.
+- `.github/workflows/`: on-demand full run, according to Q-13-4.
+- Tests in `backend/tests/evaluation/` and `backend/tests/architecture/`.
 
-## Tarefas
+## Tasks
 
-Cada tarefa vira um branch `etapa-13/<slug>` e um PR. Ordem de execução de cima para baixo.
+Each task becomes a `stage-13/<slug>` branch and a PR. Execution order from top to bottom.
 
-- [ ] **13.1 Linha de base: prompt e chamada** · RN-906, RN-204, RN-904 · Tamanho M · Depende de: etapas 5 e 6
-  - Teste primeiro: `test_rn906_linha_de_base_recebe_so_curriculo_anonimizado_e_objetivo_num_unico_prompt`
-    (LLM falso registra as chamadas: uma por caso, sem conversa da entrevista);
-    `test_rn906_prompt_pede_para_citar_evidencias`;
-    `test_rn904_chamadas_da_linha_de_base_entram_na_metrica_de_dado_pessoal`.
-  - Implementação: `evaluation/baseline.py`; prompt `evaluation/prompts/linha_de_base_v1` com
-    saída pedida em JSON (competências, nível, trechos citados e plano), validada por schema Pydantic;
-    a chamada passa pelo cliente de `gradus.adapters.llm`, com temperatura 0.
-  - Bloqueio: Q-13-1 (modelo) e Q-13-2 (o que entra no prompt e o formato da saída).
-  - Pronto quando: os testes passam com LLM falso.
+- [ ] **13.1 Baseline: prompt and call** · RN-906, RN-204, RN-904 · Size M · Depends on: stages 5 and 6
+  - Test first: `test_rn906_baseline_receives_only_anonymized_resume_and_goal_in_a_single_prompt`
+    (fake LLM records the calls: one per case, without the interview conversation);
+    `test_rn906_prompt_asks_to_cite_evidence`;
+    `test_rn904_baseline_calls_enter_personal_data_metric`.
+  - Implementation: `evaluation/baseline.py`; prompt `evaluation/prompts/baseline_v1` with output
+    requested in JSON (competencies, level, cited excerpts and plan), validated by a Pydantic schema;
+    the call goes through the `gradus.adapters.llm` client, with temperature 0.
+  - Blocked by: Q-13-1 (model) and Q-13-2 (what goes into the prompt and the output format).
+  - Done when: the tests pass with a fake LLM.
 
-- [ ] **13.2 Conferência da linha de base pela RN-302** · RN-906, RN-302 · Tamanho M · Depende de: 13.1
-  - Teste primeiro: `test_rn906_competencia_com_trecho_inexistente_conta_como_sem_evidencia`;
-    `test_rn906_competencia_sem_trecho_conta_como_sem_evidencia`;
-    `test_rn906_usa_a_mesma_normalizacao_da_rn302` (chama `gradus.domain.evidencia`, sem cópia da
-    regra); `test_rn906_posicoes_do_trecho_conferidas_como_no_gradus`.
-  - Implementação: `linha_de_base.conferir(saida, texto_anonimizado)`, que devolve as contagens da
-    manchete para a linha de base, sem texto.
-  - Bloqueio: Q-13-3 (exigir ou não as posições do trecho).
-  - Pronto quando: os testes passam.
+- [ ] **13.2 Baseline check by RN-302** · RN-906, RN-302 · Size M · Depends on: 13.1
+  - Test first: `test_rn906_competency_with_nonexistent_excerpt_counts_as_without_evidence`;
+    `test_rn906_competency_without_excerpt_counts_as_without_evidence`;
+    `test_rn906_uses_the_same_normalization_as_rn302` (calls `gradus.domain.evidence`, without
+    copying the rule); `test_rn906_excerpt_positions_checked_as_in_gradus`.
+  - Implementation: `baseline.check(output, anonymized_text)`, which returns the headline counts
+    for the baseline, without text.
+  - Blocked by: Q-13-3 (whether to require the excerpt positions).
+  - Done when: the tests pass.
 
-- [ ] **13.3 Rodada com linha de base e comparação** · RN-906, RN-904, RN-908 · Tamanho M · Depende de: 13.2
-  - Teste primeiro: `test_rn906_linha_de_base_roda_nos_mesmos_casos_da_rodada`;
-    `test_rn904_relatorio_mostra_gradus_e_linha_de_base_lado_a_lado`;
-    `test_rn908_relatorio_registra_versao_do_prompt_e_modelo_da_linha_de_base`.
-  - Implementação: `evaluation/run.py --baseline`; custo e latência p50 e p95 também para a
-    linha de base.
-  - Bloqueio: Q-13-2 (quais métricas são comparáveis e em que unidade).
-  - Pronto quando: `uv run python -m evaluation.run --baseline` grava o relatório com as duas
-    colunas, a mesma lista de casos e as versões.
+- [ ] **13.3 Run with baseline and comparison** · RN-906, RN-904, RN-908 · Size M · Depends on: 13.2
+  - Test first: `test_rn906_baseline_runs_on_the_same_cases_as_the_run`;
+    `test_rn904_report_shows_gradus_and_baseline_side_by_side`;
+    `test_rn908_report_records_baseline_prompt_version_and_model`.
+  - Implementation: `evaluation/run.py --baseline`; cost and p50 and p95 latency also for the
+    baseline.
+  - Blocked by: Q-13-2 (which metrics are comparable and in what unit).
+  - Done when: `uv run python -m evaluation.run --baseline` writes the report with the two
+    columns, the same list of cases and the versions.
 
-- [ ] **13.4 Rubrica do juiz** · RN-907 · Tamanho P · Depende de: —
-  - Teste primeiro: `test_rn907_rubrica_tem_os_cinco_criterios_e_notas_de_1_a_5`.
-  - Implementação: `evaluation/judge/rubrica.yaml` com os cinco critérios da RN-907 (rastreabilidade,
-    especificidade, adequação ao objetivo, coerência com as horas, tom), em pt, e as âncoras de cada
-    nota conforme a Q-13-7. A mesma rubrica vai para o prompt do juiz e para a tela de rotulação.
-  - Bloqueio: Q-13-7 (âncoras das notas).
-  - Pronto quando: o teste passa e o autor aprovou a rubrica no merge.
+- [ ] **13.4 Judge's rubric** · RN-907 · Size S · Depends on: —
+  - Test first: `test_rn907_rubric_has_the_five_criteria_and_scores_from_1_to_5`.
+  - Implementation: `evaluation/judge/rubric.yaml` with the five RN-907 criteria (traceability,
+    specificity, fit to the goal, consistency with the hours, tone), in pt, and the anchors of each
+    score according to Q-13-7. The same rubric goes into the judge's prompt and into the labeling
+    screen.
+  - Blocked by: Q-13-7 (score anchors).
+  - Done when: the test passes and the author approved the rubric in the merge.
 
-- [ ] **13.5 Juiz: prompt, schema e execução sem efeito colateral** · RN-907, RN-204, RN-904 · Tamanho M · Depende de: 13.3, 13.4
-  - Teste primeiro: `test_rn907_nota_fora_de_1_a_5_e_rejeitada`;
-    `test_rn907_saida_invalida_duas_vezes_fica_sem_nota` (e conta como falha no relatório);
-    `test_rn907_juiz_nao_altera_plano_nem_estado` (objetos congelados e comparação antes e depois);
-    `test_rn907_juiz_julga_tambem_os_planos_da_linha_de_base`;
-    `test_rn907_juiz_nao_recebe_identificacao_do_sistema`;
-    `test_rn907_pacote_gradus_nao_importa_o_juiz` (teste de arquitetura).
-  - Implementação: `evaluation/judge/julgar.py`; prompt `evaluation/prompts/juiz_v1`; entrada = plano
-    renderizado em Markdown neutro, objetivo, lacunas e evidências, no mesmo formato para os dois
-    sistemas; chamada pelo cliente de `gradus.adapters.llm`, com temperatura 0.
-  - Bloqueio: Q-13-1 (modelo do juiz).
-  - Pronto quando: os testes passam com LLM falso.
+- [ ] **13.5 Judge: prompt, schema and execution without side effects** · RN-907, RN-204, RN-904 · Size M · Depends on: 13.3, 13.4
+  - Test first: `test_rn907_score_outside_1_to_5_is_rejected`;
+    `test_rn907_invalid_output_twice_stays_without_score` (and counts as a failure in the report);
+    `test_rn907_judge_does_not_change_plan_or_state` (frozen objects and comparison before and
+    after); `test_rn907_judge_also_judges_baseline_plans`;
+    `test_rn907_judge_does_not_receive_system_identification`;
+    `test_rn907_gradus_package_does_not_import_judge` (architecture test).
+  - Implementation: `evaluation/judge/run_judge.py`; prompt `evaluation/prompts/judge_v1`; input =
+    plan rendered in neutral Markdown, goal, gaps and evidence, in the same format for both systems;
+    call through the `gradus.adapters.llm` client, with temperature 0.
+  - Blocked by: Q-13-1 (judge model).
+  - Done when: the tests pass with a fake LLM.
 
-- [ ] **13.6 Amostra de validação** · RN-907, RN-901 · Tamanho P · Depende de: 13.5, 10.16, 11.15
-  - Teste primeiro: `test_rn907_amostra_tem_amostra_validacao_juiz_planos`;
-    `test_rn907_amostra_e_deterministica` (mesma rodada, mesma amostra);
-    `test_rn901_amostra_so_tem_casos_sinteticos`.
-  - Implementação: `evaluation/judge/amostra.py` grava `evaluation/judge/amostra.jsonl` (planos
-    renderizados, ID do caso, hash do plano e versões); seleção pela ordem de um hash estável do ID
-    do caso, sem aleatoriedade.
-  - Bloqueio: Q-13-6 (composição da amostra).
-  - Pronto quando: os testes passam e a amostra existe para a rodada completa mais recente.
+- [ ] **13.6 Validation sample** · RN-907, RN-901 · Size S · Depends on: 13.5, 10.16, 11.15
+  - Test first: `test_rn907_sample_has_judge_validation_sample_plans`;
+    `test_rn907_sample_is_deterministic` (same run, same sample);
+    `test_rn901_sample_has_only_synthetic_cases`.
+  - Implementation: `evaluation/judge/sample.py` writes `evaluation/judge/sample.jsonl` (rendered
+    plans, case ID, plan hash and versions); selection by the order of a stable hash of the case
+    ID, without randomness.
+  - Blocked by: Q-13-6 (sample composition).
+  - Done when: the tests pass and the sample exists for the most recent full run.
 
-- [ ] **13.7 Ferramenta de rotulação do autor** · RN-907 · Tamanho M · Depende de: 13.4, 13.6
-  - Teste primeiro: `test_rn907_rotulacao_aceita_so_notas_inteiras_de_1_a_5`;
-    `test_rn907_rotulacao_nao_mostra_nota_do_juiz`;
-    `test_rn907_rotulacao_retoma_de_onde_parou`;
-    `test_rn907_rotulo_guarda_hash_do_plano_rotulado`.
-  - Implementação: `uv run python -m evaluation.judge.rotular` no terminal: mostra um plano por vez e a
-    rubrica, pede as cinco notas e grava em `evaluation/judge/rotulos_autor.jsonl`.
-  - Pronto quando: os testes passam com entrada simulada; o comando roda sobre a amostra da 13.6.
+- [ ] **13.7 Author's labeling tool** · RN-907 · Size M · Depends on: 13.4, 13.6
+  - Test first: `test_rn907_labeling_only_accepts_integer_scores_from_1_to_5`;
+    `test_rn907_labeling_does_not_show_judge_score`;
+    `test_rn907_labeling_resumes_where_it_stopped`;
+    `test_rn907_label_stores_hash_of_labeled_plan`.
+  - Implementation: `uv run python -m evaluation.judge.label` in the terminal: shows one plan at a
+    time and the rubric, asks for the five scores and writes them to
+    `evaluation/judge/author_labels.jsonl`.
+  - Done when: the tests pass with simulated input; the command runs over the 13.6 sample.
 
-- [ ] **13.8 Rotulação da amostra (tarefa do autor; `/proxima-tarefa` não pega esta tarefa)** · RN-907 · Tamanho M · Depende de: 13.7
-  - Teste primeiro: não se aplica (trabalho humano). A conferência é a 13.9.
-  - Implementação: o autor roda `uv run python -m evaluation.judge.rotular` e dá as cinco notas a cada
-    um dos `AMOSTRA_VALIDACAO_JUIZ` planos, sem ver as notas do juiz.
-  - Pronto quando: `evaluation/judge/rotulos_autor.jsonl` tem as cinco notas de todos os planos da
-    amostra e está commitado pelo autor.
+- [ ] **13.8 Labeling the sample (the author's task; `/next-task` does not take this task)** · RN-907 · Size M · Depends on: 13.7
+  - Test first: does not apply (human work). The check is 13.9.
+  - Implementation: the author runs `uv run python -m evaluation.judge.label` and gives the five
+    scores to each of the `JUDGE_VALIDATION_SAMPLE` plans, without seeing the judge's scores.
+  - Done when: `evaluation/judge/author_labels.jsonl` has the five scores of every plan in the
+    sample and is committed by the author.
 
-- [ ] **13.9 Concordância e registro da validação** · RN-907 · Tamanho P · Depende de: 13.5, 13.7
-  - Teste primeiro: `test_rn907_concordancia_conta_diferenca_de_ate_1_ponto` (4 e 5 concordam; 2 e 4
-    não); `test_rn907_concordancia_entre_0_e_1` e `test_rn907_notas_iguais_tem_concordancia_1`
-    (Hypothesis); `test_rn907_menos_que_amostra_validacao_juiz_planos_nao_valida`;
-    `test_rn907_concordancia_abaixo_do_minimo_nao_valida`.
-  - Implementação: `evaluation/judge/concordancia.py` (pura) e `uv run python -m evaluation.judge.validar`,
-    que roda o juiz na amostra e grava `evaluation/judge/validacao.json` (versão do prompt e modelo do
-    juiz, data, n, concordância e resultado); parâmetros em `config.py`.
-  - Bloqueio: Q-13-5 (concordância geral ou por critério).
-  - Pronto quando: os testes passam com rótulos sintéticos; depois da 13.8, o comando grava
-    `validacao.json` com os rótulos do autor.
+- [ ] **13.9 Agreement and validation record** · RN-907 · Size S · Depends on: 13.5, 13.7
+  - Test first: `test_rn907_agreement_counts_difference_of_up_to_1_point` (4 and 5 agree; 2 and 4
+    do not); `test_rn907_agreement_between_0_and_1` and `test_rn907_equal_scores_have_agreement_1`
+    (Hypothesis); `test_rn907_fewer_than_judge_validation_sample_plans_does_not_validate`;
+    `test_rn907_agreement_below_minimum_does_not_validate`.
+  - Implementation: `evaluation/judge/agreement.py` (pure) and `uv run python -m evaluation.judge.validate`,
+    which runs the judge on the sample and writes `evaluation/judge/validation.json` (judge prompt
+    version and model, date, n, agreement and result); parameters in `config.py`.
+  - Blocked by: Q-13-5 (overall or per-criterion agreement).
+  - Done when: the tests pass with synthetic labels; after 13.8, the command writes
+    `validation.json` with the author's labels.
 
-- [ ] **13.10 Juiz no relatório só quando validado** · RN-907, RN-904, RN-908 · Tamanho P · Depende de: 13.9
-  - Teste primeiro: `test_rn907_juiz_nao_validado_nao_entra_no_relatorio`;
-    `test_rn907_validacao_de_outra_versao_do_juiz_nao_vale`;
-    `test_rn908_relatorio_registra_versao_do_juiz`.
-  - Implementação: `evaluation/run.py` inclui as notas (média por critério, Gradus e linha de base)
-    só se `validacao.json` aprovar a versão atual do prompt e do modelo do juiz; senão escreve "juiz
-    não validado", sem nota.
-  - Pronto quando: os testes passam.
+- [ ] **13.10 Judge in the report only when validated** · RN-907, RN-904, RN-908 · Size S · Depends on: 13.9
+  - Test first: `test_rn907_non_validated_judge_does_not_enter_report`;
+    `test_rn907_validation_of_another_judge_version_does_not_count`;
+    `test_rn908_report_records_judge_version`.
+  - Implementation: `evaluation/run.py` includes the scores (average per criterion, Gradus and
+    baseline) only if `validation.json` approves the current version of the judge's prompt and
+    model; otherwise it writes "judge not validated", with no score.
+  - Done when: the tests pass.
 
-- [ ] **13.11 Workflow da rodada completa** · RN-905, RN-906 · Tamanho P · Depende de: 13.3, 13.10
-  - Teste primeiro: `test_rn906_rodar_sem_opcao_nao_chama_linha_de_base` (o portão de PR continua igual).
-  - Implementação: workflow sob demanda (e, se a Q-13-4 pedir, agendado) que roda
-    `evaluation.run --baseline` com o juiz e publica o relatório no resumo da execução.
-  - Bloqueio: Q-13-4 (o que é "rodada completa" e se ela roda em PR).
-  - Pronto quando: o teste passa; o workflow aparece no repositório e roda manualmente.
+- [ ] **13.11 Full run workflow** · RN-905, RN-906 · Size S · Depends on: 13.3, 13.10
+  - Test first: `test_rn906_running_without_option_does_not_call_baseline` (the PR gate stays the
+    same).
+  - Implementation: on-demand workflow (and, if Q-13-4 asks for it, scheduled) that runs
+    `evaluation.run --baseline` with the judge and publishes the report in the run summary.
+  - Blocked by: Q-13-4 (what a "full run" is and whether it runs on PRs).
+  - Done when: the test passes; the workflow appears in the repository and runs manually.
 
-## Decisões técnicas
+## Technical decisions
 
-- **Prompts da avaliação em `backend/evaluation/prompts/`**, fora do pacote `gradus`, mas toda chamada
-  passa pelo cliente de `gradus.adapters.llm`: é o único ponto de acesso a LLM e é onde a métrica
-  de dado pessoal mede o texto enviado.
-- **O juiz só existe na avaliação.** Nunca roda sobre planos de contas reais; teste de arquitetura
-  impede `gradus` de importar `avaliacao`.
-- **Juiz cego ao sistema:** os dois planos vão no mesmo formato, sem nome do sistema. O conteúdo
-  próprio do plano (como o aviso fixo da RN-807) não é removido.
-- **Validação presa à versão do juiz.** `validacao.json` vale só para o par (versão do prompt, modelo)
-  que foi validado; qualquer troca exige nova validação. É a leitura conservadora da RN-907.
-- **Temperatura 0** na linha de base e no juiz, para reduzir variação entre rodadas.
-- **Rótulos do autor versionados** em `evaluation/judge/`. São notas sobre planos de casos sintéticos,
-  sem dado pessoal.
-- **Amostra sem aleatoriedade**, pela ordem de um hash estável do ID do caso, enquanto a Q-13-6 não
-  definir a composição.
+- **Evaluation prompts in `backend/evaluation/prompts/`**, outside the `gradus` package, but every
+  call goes through the `gradus.adapters.llm` client: it is the only access point to an LLM and it
+  is where the personal data metric measures the text sent.
+- **The judge exists only in the evaluation.** It never runs on plans of real accounts; an
+  architecture test prevents `gradus` from importing `evaluation`.
+- **Judge blind to the system:** both plans go in the same format, without the system's name. The
+  plan's own content (such as the fixed RN-807 notice) is not removed.
+- **Validation tied to the judge's version.** `validation.json` is valid only for the (prompt
+  version, model) pair that was validated; any change requires a new validation. This is the
+  conservative reading of RN-907.
+- **Temperature 0** in the baseline and in the judge, to reduce variation between runs.
+- **Author's labels versioned** in `evaluation/judge/`. They are scores on plans of synthetic cases,
+  with no personal data.
+- **Sample without randomness**, by the order of a stable hash of the case ID, while Q-13-6 does not
+  define the composition.
 
-## Riscos
+## Risks
 
-- **Linha de base fraca por construção**, que infla a manchete. Mitigação: Q-13-2 e Q-13-3, prompt da
-  linha de base publicado no README (etapa 14).
-- **Juiz com viés** a favor do estilo do próprio modelo. Mitigação: Q-13-1, juiz cego e validação
-  contra o autor.
-- **Autor sem tempo para rotular.** Mitigação: ferramenta que retoma de onde parou; a etapa entrega a
-  linha de base sem o juiz.
-- **Custo** da rodada completa (Gradus, linha de base e juiz). Mitigação: Q-13-4; rodada completa sob
-  demanda.
-- **Envio de texto ao provedor pelo juiz.** Mitigação: só casos sintéticos, e as chamadas do juiz
-  entram na métrica de dado pessoal.
+- **Baseline weak by construction**, which inflates the headline. Mitigation: Q-13-2 and Q-13-3,
+  baseline prompt published in the README (stage 14).
+- **Judge biased** toward its own model's style. Mitigation: Q-13-1, blind judge and validation
+  against the author.
+- **Author without time to label.** Mitigation: a tool that resumes where it stopped; the stage
+  delivers the baseline without the judge.
+- **Cost** of the full run (Gradus, baseline and judge). Mitigation: Q-13-4; full run on demand.
+- **The judge sending text to the provider.** Mitigation: only synthetic cases, and the judge's
+  calls enter the personal data metric.
 
-## Questões abertas sobre as regras
+## Open questions about the rules
 
-> Respostas do autor na issue #14 (uma issue `duvida-rn` por etapa, com estas questões em checklist).
+> Author's answers in issue #14 (one `duvida-rn` issue per stage, with these questions as a
+> checklist).
 
-- **Q-13-1** (RN-906, RN-907, RN-908): que modelo é o "LLM sozinho" da linha de base e que modelo é o
-  juiz? Opções para a linha de base: (a) o mesmo provedor e modelo do Gradus (`LLM_MODELO`), o que
-  isola o efeito do método; (b) modelo próprio em variável de ambiente, com o do Gradus como padrão;
-  (c) o modelo mais capaz disponível. Opções para o juiz: (i) o mesmo do Gradus; (ii) modelo de outro
-  provedor, para reduzir a preferência pelo próprio estilo; (iii) modelo próprio em variável de
-  ambiente. Tarefas bloqueadas: 13.1 e 13.5 (só a configuração do modelo).
-- **Q-13-2** (RN-906, RN-904, CLAUDE.md "O projeto"): o que entra no prompt da linha de base e o que
-  se compara? (1) Ela recebe a escala de nível da seção 2.1? E a matriz do cargo-alvo, ou só o nome
-  do cargo e do degrau? (2) Ela devolve competências com nível e trechos num formato pedido (JSON) e
-  um plano com horas, para o juiz? (3) Para a linha de base, "competência atribuída" é toda
-  competência com nível 1 ou mais que ela listar? (4) A manchete compara contagem absoluta ou
-  proporção de competências sem evidência válida (a linha de base pode listar muito mais
-  competências)? (5) Precisão e recall de lacunas valem para a linha de base, se ela não usa a
-  matriz? Opções: (a) prompt com escala e nome do cargo, sem matriz; comparação da manchete em
-  contagem e em proporção; lacunas só para o Gradus; (b) prompt com a matriz; todas as métricas nos
-  dois; (c) só a manchete, o custo, a latência e o juiz nos dois. Tarefas bloqueadas: 13.1, 13.3 e o
-  bloco de números da etapa 14.
-- **Q-13-3** (RN-906, RN-302): a RN-302 exige que as posições `inicio` e `fim` confiram. Um LLM
-  sozinho não costuma devolver posições confiáveis. Na conferência da linha de base: (a) o código
-  localiza o trecho no texto anonimizado e calcula as posições, do mesmo jeito que faz para o Gradus,
-  se for o caso; (b) exige posições vindas do LLM, o que reprova a linha de base por formato e não
-  por invenção; (c) informa as duas contagens. Tarefas bloqueadas: 13.2.
-- **Q-13-4** (RN-906, RN-905): "Toda rodada completa compara..." O que é rodada completa? O portão de
-  PR da RN-905 é rodada completa (e então roda linha de base e juiz em todo PR, dobrando o custo)?
-  Opções: (a) rodada completa é a com `--baseline`, sob demanda e antes de publicar números; o
-  portão de PR fica sem linha de base; (b) toda rodada, inclusive a de PR; (c) rodada agendada na
-  `main` mais sob demanda. Tarefas bloqueadas: 13.11.
-- **Q-13-5** (RN-907): "as notas do juiz diferem das suas em no máximo 1 ponto em pelo menos
-  `CONCORDANCIA_MIN_JUIZ` das notas". São 30 planos × 5 critérios = 150 notas. A concordância é
-  (a) geral, sobre as 150 notas; (b) por critério, e o juiz só vale se todos os critérios passarem;
-  (c) por critério, e só os critérios que passarem entram no relatório? Um juiz pode passar no geral
-  e falhar num critério. Tarefas bloqueadas: 13.9.
-- **Q-13-6** (RN-907): como se compõe a amostra de `AMOSTRA_VALIDACAO_JUIZ` planos e quando a
-  validação precisa ser refeita? Como o juiz também julga a linha de base, a amostra só com planos do
-  Gradus não valida o juiz nos planos da linha de base. Opções: (a) só planos do Gradus; (b) metade
-  Gradus, metade linha de base; (c) estratificada também por cargo e idioma. Para refazer:
-  (i) só quando muda o prompt ou o modelo do juiz; (ii) também quando muda a geração do plano;
-  (iii) a cada rodada de referência. Tarefas bloqueadas: 13.6 e o critério de validade da 13.10.
-- **Q-13-7** (RN-907): a RN-907 dá os cinco critérios, mas não diz o que vale cada nota de 1 a 5.
-  Sem âncoras, o autor e o juiz podem usar escalas diferentes. Opções: (a) o agente propõe âncoras
-  na 13.4 e o autor aprova antes de rotular; (b) o autor escreve as âncoras; (c) sem âncoras, só as
-  definições da RN-907. Tarefas bloqueadas: 13.4, e por consequência 13.5, 13.7 e 13.8.
+- **Q-13-1** (RN-906, RN-907, RN-908): which model is the baseline's "LLM on its own" and which
+  model is the judge? Options for the baseline: (a) the same provider and model as Gradus
+  (`LLM_MODEL`), which isolates the effect of the method; (b) its own model in an environment
+  variable, with Gradus's as the default; (c) the most capable model available. Options for the
+  judge: (i) the same as Gradus; (ii) a model from another provider, to reduce the preference for
+  its own style; (iii) its own model in an environment variable. Blocked tasks: 13.1 and 13.5 (only
+  the model configuration).
+- **Q-13-2** (RN-906, RN-904, CLAUDE.md "The project"): what goes into the baseline's prompt and
+  what is compared? (1) Does it receive the level scale of section 2.1? And the target role's
+  matrix, or only the name of the role and the rung? (2) Does it return competencies with level and
+  excerpts in a requested format (JSON) and a plan with hours, for the judge? (3) For the baseline,
+  is an "assigned competency" every competency with level 1 or more that it lists? (4) Does the
+  headline compare the absolute count or the proportion of competencies without valid evidence (the
+  baseline may list many more competencies)? (5) Do gap precision and recall apply to the baseline,
+  if it does not use the matrix? Options: (a) prompt with the scale and the role name, without the
+  matrix; headline comparison in count and in proportion; gaps only for Gradus; (b) prompt with the
+  matrix; all metrics for both; (c) only the headline, cost, latency and judge for both. Blocked
+  tasks: 13.1, 13.3 and the numbers block of stage 14.
+- **Q-13-3** (RN-906, RN-302): RN-302 requires the `start` and `end` positions to match. An LLM on
+  its own does not usually return reliable positions. In the baseline check: (a) the code locates
+  the excerpt in the anonymized text and computes the positions, the same way it does for Gradus,
+  if applicable; (b) require positions coming from the LLM, which fails the baseline for format and
+  not for invention; (c) report both counts. Blocked tasks: 13.2.
+- **Q-13-4** (RN-906, RN-905): "Every full run compares..." What is a full run? Is the RN-905 PR
+  gate a full run (and then the baseline and the judge run on every PR, doubling the cost)?
+  Options: (a) a full run is the one with `--baseline`, on demand and before publishing numbers; the
+  PR gate stays without a baseline; (b) every run, including the PR one; (c) a scheduled run on
+  `main` plus on demand. Blocked tasks: 13.11.
+- **Q-13-5** (RN-907): "the judge's scores differ from yours by at most 1 point in at least
+  `MIN_JUDGE_AGREEMENT` of the scores". That is 30 plans × 5 criteria = 150 scores. Is the agreement
+  (a) overall, over the 150 scores; (b) per criterion, and the judge only counts if every criterion
+  passes; (c) per criterion, and only the criteria that pass enter the report? A judge can pass
+  overall and fail on one criterion. Blocked tasks: 13.9.
+- **Q-13-6** (RN-907): how is the sample of `JUDGE_VALIDATION_SAMPLE` plans composed, and when does
+  the validation need to be redone? Since the judge also judges the baseline, a sample with only
+  Gradus plans does not validate the judge on the baseline plans. Options: (a) only Gradus plans;
+  (b) half Gradus, half baseline; (c) also stratified by role and language. For redoing:
+  (i) only when the judge's prompt or model changes; (ii) also when the plan generation changes;
+  (iii) at each reference run. Blocked tasks: 13.6 and the validity criterion of 13.10.
+- **Q-13-7** (RN-907): RN-907 gives the five criteria, but does not say what each score from 1 to 5
+  is worth. Without anchors, the author and the judge may use different scales. Options: (a) the
+  agent proposes anchors in 13.4 and the author approves before labeling; (b) the author writes the
+  anchors; (c) no anchors, only the RN-907 definitions. Blocked tasks: 13.4, and as a consequence
+  13.5, 13.7 and 13.8.

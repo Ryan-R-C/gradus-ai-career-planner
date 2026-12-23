@@ -1,372 +1,382 @@
-# Etapa 05 — Adaptador de LLM: extração da etapa 1 e avaliação contra a matriz
+# Stage 05 — LLM adapter: stage 1 extraction and assessment against the matrix
 
-> Origem: CLAUDE.md, "Ordem de implementação", item 5.
-> Status: PENDENTE <!-- PENDENTE | EM_ANDAMENTO | CONCLUIDA -->
+> Origin: CLAUDE.md, "Implementation order", item 5.
+> Status: PENDING <!-- PENDING | IN_PROGRESS | DONE -->
 
-## Objetivo
+## Goal
 
-Existe a porta `LLM`, com um adaptador real (provedor e modelo por variável de ambiente), um
-cliente falso e um gravador de tudo o que é enviado. A extração da etapa 1 (RN-306) e a avaliação
-contra a matriz (RN-501) rodam com saída validada por schema Pydantic, uma nova tentativa e caminho
-seguro, e o código só aceita o que passa pelas RN-302 a RN-305. `evaluation.run` faz a primeira
-medição da manchete ("competências atribuídas sem evidência válida") nos casos da etapa 3, com o
-dado pessoal medido sobre o texto completo de cada chamada.
+The `LLM` port exists, with a real adapter (provider and model by environment variable), a fake
+client and a recorder of everything that is sent. The stage 1 extraction (RN-306) and the
+assessment against the matrix (RN-501) run with output validated by a Pydantic schema, one retry
+and a safe path, and the code only accepts what passes RN-302 to RN-305. `evaluation.run` makes the
+first measurement of the headline ("competencies assigned without valid evidence") on the stage 3
+cases, with personal data measured over the full text of each call.
 
-## Regras cobertas
+## Rules covered
 
-| RN | O que esta etapa entrega | Completa? |
+| RN | What this stage delivers | Complete? |
 | --- | --- | --- |
-| RN-306 | Extração por schema (experiências, competências observadas com `GEN_n`, sugestão de cargo atual); cada item validado pelas funções do domínio e descartado se não passar | parcial (contrato de posições na Q-01-1) |
-| RN-301, RN-302, RN-303, RN-304, RN-305 | Toda proposta do LLM (extração, avaliação, exemplo da RN-309) passa por `accept_generic_level` ou `accept_level_in_matrix` (etapa 1); descartes contados por motivo | parcial (regras no domínio, etapa 1; respostas da entrevista na etapa 6) |
-| RN-501 | Avaliação de cada competência da matriz-alvo, temperatura 0, chave de cache (`perfil_versao`, `matriz_id`, `matriz_versao`, versão do prompt); sem currículo na sessão, só evidência da conta | parcial (cache persistido na etapa 8) |
-| RN-502 | Schemas sem campo de decisão (nível aceito, lacuna, prioridade, ordem, tipo, horas); lacunas calculadas pelo domínio | parcial (entrevista na etapa 6; plano na etapa 7) |
-| RN-308 | Autopercepção calculada depois da extração, com a evidência a citar escolhida por código | parcial (textos do assistente na etapa 9) |
-| RN-309 | Remover e baixar livremente; adicionar ou subir só com exemplo; `editada_pela_pessoa`; confirmação do perfil | parcial (adicionar e subir dependem da Q-05-2; tela na etapa 9) |
-| RN-310 | Sugestão do cargo atual conferida contra o repositório de matrizes; confirmação ou correção pela pessoa | parcial (escolha da experiência e datas na Q-05-3; tela na etapa 9) |
-| RN-206 | Só os links confirmados viram `PublicProof`; o resto do mapa fica na memória da sessão | parcial (o que fica na conta, etapa 8) |
-| RN-307 | Prova pública nunca atribui nem sobe nível; o conteúdo do link não é lido | parcial (ligação às competências na Q-05-1) |
-| RN-204, RN-207 | A porta `LLM` só aceita `TextoAnonimizado` para texto da pessoa; a renderização de prompt recusa texto cru | sim, para as chamadas desta etapa |
-| RN-205 | Falha do anonimizador: zero chamadas ao LLM, conferido pelo gravador | sim |
-| RN-209, RN-210 | Schemas de saída com lista fechada de campos, sem campo sensível, de idade ou de tempo de experiência | parcial (métrica de evidência sensível na etapa 6) |
-| RN-208 | Texto do currículo só na `MemoriaSessao`; avaliação sem currículo aceita só evidência da conta | parcial (descarte ao gerar o plano na etapa 7) |
-| RN-401, RN-104, RN-410 | `set_goal` usa a validação, a derivação do tipo de transição e o `GapMap` do domínio; a avaliação registra `matriz_id` e `matriz_versao` | parcial (regras no domínio, etapa 1; tela na etapa 9) |
-| RN-904 | Manchete (primeira medição), descartes por motivo, dado pessoal sobre o texto completo das chamadas | parcial (demais métricas na etapa 6) |
-| RN-905 | `rodar` sai com 1 se a manchete ou o dado pessoal passar de 0, e com 2 se não conseguir medir | parcial (portão completo e workflow na etapa 6) |
-| RN-908 | Versão do prompt em todo resultado; versões de prompts, provedor, modelo, matriz e conjunto no relatório | parcial (lista de domínios na etapa 7) |
-| RN-901 | Prompts não contêm trechos dos casos de teste | sim |
+| RN-306 | Extraction by schema (experiences, observed competencies with `GEN_n`, current role suggestion); each item validated by the domain functions and discarded if it does not pass | partial (position contract in Q-01-1) |
+| RN-301, RN-302, RN-303, RN-304, RN-305 | Every LLM proposal (extraction, assessment, RN-309 example) goes through `accept_generic_level` or `accept_level_in_matrix` (stage 1); discards counted by reason | partial (rules in the domain, stage 1; interview answers in stage 6) |
+| RN-501 | Assessment of each competency of the target matrix, temperature 0, cache key (`profile_version`, `matrix_id`, `matrix_version`, prompt version); without a resume in the session, only evidence from the account | partial (persisted cache in stage 8) |
+| RN-502 | Schemas without a decision field (accepted level, gap, priority, order, type, hours); gaps computed by the domain | partial (interview in stage 6; plan in stage 7) |
+| RN-308 | Self-perception computed after the extraction, with the evidence to cite chosen by code | partial (assistant texts in stage 9) |
+| RN-309 | Remove and lower freely; add or raise only with an example; `edited_by_person`; profile confirmation | partial (add and raise depend on Q-05-2; screen in stage 9) |
+| RN-310 | Current role suggestion checked against the matrix repository; confirmation or correction by the person | partial (choice of the experience and dates in Q-05-3; screen in stage 9) |
+| RN-206 | Only confirmed links become `PublicProof`; the rest of the map stays in the session memory | partial (what stays in the account, stage 8) |
+| RN-307 | A public proof never assigns or raises a level; the link's content is not read | partial (link to the competencies in Q-05-1) |
+| RN-204, RN-207 | The `LLM` port only accepts `AnonymizedText` for the person's text; prompt rendering rejects raw text | yes, for this stage's calls |
+| RN-205 | Anonymizer failure: zero calls to the LLM, checked by the recorder | yes |
+| RN-209, RN-210 | Output schemas with a closed list of fields, with no sensitive, age or length-of-experience field | partial (sensitive evidence metric in stage 6) |
+| RN-208 | Resume text only in `SessionMemory`; assessment without a resume accepts only evidence from the account | partial (discarding when generating the plan in stage 7) |
+| RN-401, RN-104, RN-410 | `set_goal` uses the domain's validation, transition type derivation and `GapMap`; the assessment records `matrix_id` and `matrix_version` | partial (rules in the domain, stage 1; screen in stage 9) |
+| RN-904 | Headline (first measurement), discards by reason, personal data over the full text of the calls | partial (other metrics in stage 6) |
+| RN-905 | `run` exits with 1 if the headline or the personal data goes above 0, and with 2 if it cannot measure | partial (full gate and workflow in stage 6) |
+| RN-908 | Prompt version in every result; versions of prompts, provider, model, matrix and set in the report | partial (domain list in stage 7) |
+| RN-901 | Prompts do not contain excerpts from the test cases | yes |
 
-## Depende de
+## Depends on
 
-- Etapa 1: `normalize_text`, `verify_excerpt`, `locate_excerpt` e `literal_excerpt` (01.5,
-  01.6), `accept_generic_level` e `accept_level_in_matrix` com `AcceptedLevel` e `DiscardReason`
-  (01.9), `assess_self_perception` (01.10), `validate_goal` e `build_goal` (01.11),
-  `derivar_tipo_transicao` (01.12), `compute_gaps` e `GapMap` (01.13), `Session` e
+- Stage 1: `normalize_text`, `verify_excerpt`, `locate_excerpt` and `literal_excerpt` (01.5,
+  01.6), `accept_generic_level` and `accept_level_in_matrix` with `AcceptedLevel` and `DiscardReason`
+  (01.9), `assess_self_perception` (01.10), `validate_goal` and `build_goal` (01.11),
+  `derive_transition_type` (01.12), `compute_gaps` and `GapMap` (01.13), `Session` and
   `transition` (01.22), `Parameters` (01.2).
-- Etapa 2: matriz TEC_DEV, porta `MatrixRepository` e o leitor YAML (02.2); `pydantic` já
-  adicionado em 02.2.
-- Etapa 3: casos, gerador sintético e lista de dados plantados.
-- Etapa 4: `TextoAnonimizado`, `preparar_curriculo`, `anonimizar_mensagem`, `MemoriaSessao`,
-  métrica de dado pessoal, `evaluation.run` e as guardas de 04.2.
+- Stage 2: TEC_DEV matrix, `MatrixRepository` port and the YAML reader (02.2); `pydantic` already
+  added in 02.2.
+- Stage 3: cases, synthetic generator and list of planted data.
+- Stage 4: `AnonymizedText`, `prepare_resume`, `anonymize_message`, `SessionMemory`,
+  personal data metric, `evaluation.run` and the guards of 04.2.
 
-## Entregáveis
+## Deliverables
 
-- `backend/src/gradus/domain/models.py`: `Profile`, `Experience` e `PublicProof` (seção 4), que a
-  etapa 1 deixou para "as etapas que os usam".
-- `backend/src/gradus/ports/llm.py` (porta e propostas) e `ports/repositorio_contas.py` (só
-  guardar e buscar avaliação pela chave da RN-501; a etapa 8 amplia).
-- `backend/src/gradus/adapters/llm/`: `cliente.py`, `gravador.py`, `falso.py`,
-  `estruturado.py`, `prompts.py`, `schemas.py`, `adaptador.py` (implementa a porta),
-  `provedores/<provedor>.py`, `prompts/extracao_perfil/v1.md`, `prompts/avaliacao_matriz/v1.md`,
-  `prompts/exemplo_perfil/v1.md` e `prompts/versoes.json`.
-- `backend/src/gradus/adapters/persistence/memoria.py` (repositório em memória até a etapa 8).
-- `backend/src/gradus/use_cases/analyze_resume.py` (extração, autopercepção, provas,
-  edição, cargo atual, confirmação) e `use_cases/set_goal.py` (RN-501 e lacunas).
-- `backend/src/gradus/config.py`: leitura de `LLM_PROVEDOR`, `LLM_MODELO` e `LLM_API_KEY` do
-  ambiente (não são parâmetros da seção 13).
-- `backend/evaluation/metricas/manchete.py`, `backend/evaluation/sistema_gradus.py` (etapas 1 e 2 da
-  conversa; a entrevista entra na etapa 6) e `backend/evaluation/run.py` ampliado.
-- `docs/adr/NNNN-provedor-llm.md` (próximo número livre), depois da resposta da Q-05-4.
-- `backend/pyproject.toml`: marcador `integracao_llm` registrado (o pytest roda com
-  `--strict-markers`) e a dependência do cliente escolhido na Q-05-4.
-- Testes em `tests/adapters/llm/`, `tests/use_cases/`, `tests/evaluation/` e
-  `tests/architecture/test_privacidade.py` (ampliado).
+- `backend/src/gradus/domain/models.py`: `Profile`, `Experience` and `PublicProof` (section 4), which
+  stage 1 left for "the stages that use them".
+- `backend/src/gradus/ports/llm.py` (port and proposals) and `ports/account_repository.py` (only
+  saving and fetching an assessment by the RN-501 key; stage 8 extends it).
+- `backend/src/gradus/adapters/llm/`: `client.py`, `recorder.py`, `fake.py`,
+  `structured.py`, `prompts.py`, `schemas.py`, `adapter.py` (implements the port),
+  `providers/<provider>.py`, `prompts/profile_extraction/v1.md`, `prompts/matrix_assessment/v1.md`,
+  `prompts/profile_example/v1.md` and `prompts/versions.json`.
+- `backend/src/gradus/adapters/persistence/in_memory.py` (in-memory repository until stage 8).
+- `backend/src/gradus/use_cases/analyze_resume.py` (extraction, self-perception, proofs,
+  editing, current role, confirmation) and `use_cases/set_goal.py` (RN-501 and gaps).
+- `backend/src/gradus/config.py`: reading of `LLM_PROVIDER`, `LLM_MODEL` and `LLM_API_KEY` from the
+  environment (they are not section 13 parameters).
+- `backend/evaluation/metrics/headline.py`, `backend/evaluation/gradus_system.py` (stages 1 and 2
+  of the conversation; the interview comes in stage 6) and an extended `backend/evaluation/run.py`.
+- `docs/adr/NNNN-llm-provider.md` (next free number), after the answer to Q-05-4.
+- `backend/pyproject.toml`: `llm_integration` marker registered (pytest runs with
+  `--strict-markers`) and the dependency on the client chosen in Q-05-4.
+- Tests in `tests/adapters/llm/`, `tests/use_cases/`, `tests/evaluation/` and
+  `tests/architecture/test_privacy.py` (extended).
 
-## Tarefas
+## Tasks
 
-Cada tarefa vira um branch `etapa-05/<slug>` e um PR. Ordem de execução de cima para baixo.
-Até a resposta da Q-05-4, tudo roda com o cliente falso; só 05.5 e 05.15 precisam do provedor.
+Each task becomes a `stage-05/<slug>` branch and a PR. Execution order from top to bottom.
+Until the answer to Q-05-4, everything runs with the fake client; only 05.5 and 05.15 need the
+provider.
 
-- [ ] **05.1 Entidades do perfil e porta `LLM`** · RN-204, RN-207, RN-209, RN-306, RN-501, RN-502 · Tamanho M · Depende de: etapa 1, 04.1
-  - Teste primeiro: `test_rn204_porta_llm_so_recebe_texto_anonimizado` (por `typing.get_type_hints`:
-    todo parâmetro que leva texto da pessoa é `TextoAnonimizado`);
-    `test_rn209_propostas_tem_lista_fechada_de_campos` (os campos de cada proposta são exatamente
-    os da seção 4, sem idade, gênero, saúde, religião, raça, situação familiar ou intervalo);
-    `test_rn502_propostas_sem_campo_de_decisao` (nenhum campo de nível aceito, lacuna, prioridade,
-    ordem, tipo ou horas); `test_rn301_perfil_rejeita_competencia_com_nivel_sem_evidencia`.
-  - Implementação: `Profile`, `Experience` e `PublicProof` em `domain/models.py`; em
-    `ports/llm.py`, a porta com `extrair_perfil`, `avaliar_contra_matriz` e `estruturar_exemplo`
-    (a etapa 6 acrescenta `redigir_pergunta` e `estruturar_resposta`), as propostas como
-    dataclasses (`PropostaExtracao`, `PropostaAvaliacao`, `PropostaExemplo`) e
-    `ResultadoLLM` (valor ou falha `SCHEMA_INVALIDO`/`ERRO_PROVEDOR`, sempre com versão do prompt e
-    modelo).
-  - Pronto quando: `uv run pytest`, `uv run mypy src` (estrito em portas e domínio) e
-    `uv run lint-imports` passam.
+- [ ] **05.1 Profile entities and the `LLM` port** · RN-204, RN-207, RN-209, RN-306, RN-501, RN-502 · Size M · Depends on: stage 1, 04.1
+  - Test first: `test_rn204_llm_port_only_receives_anonymized_text` (through
+    `typing.get_type_hints`: every parameter that carries the person's text is `AnonymizedText`);
+    `test_rn209_proposals_have_closed_list_of_fields` (the fields of each proposal are exactly
+    those of section 4, with no age, gender, health, religion, race, family situation or gap);
+    `test_rn502_proposals_without_decision_field` (no field for accepted level, gap, priority,
+    order, type or hours); `test_rn301_profile_rejects_competency_with_level_without_evidence`.
+  - Implementation: `Profile`, `Experience` and `PublicProof` in `domain/models.py`; in
+    `ports/llm.py`, the port with `extract_profile`, `assess_against_matrix` and `structure_example`
+    (stage 6 adds `write_question` and `structure_answer`), the proposals as
+    dataclasses (`ExtractionProposal`, `AssessmentProposal`, `ExampleProposal`) and
+    `LLMResult` (value or failure `SCHEMA_INVALIDO`/`ERRO_PROVEDOR`, always with prompt version
+    and model).
+  - Done when: `uv run pytest`, `uv run mypy src` (strict in ports and domain) and
+    `uv run lint-imports` pass.
 
-- [ ] **05.2 Cliente do provedor, gravador e cliente falso** · RN-904, RN-908, RN-205, RN-804 · Tamanho M · Depende de: 05.1
-  - Teste primeiro: `test_rn904_gravador_registra_todo_texto_enviado` (instruções, matriz, texto
-    anonimizado e nova tentativa); `test_rn904_gravador_registra_tokens_e_latencia_por_chamada`;
-    `test_rn908_gravador_registra_prompt_versao_e_modelo`;
-    `test_rn804_repr_do_gravador_nao_mostra_texto`;
-    `test_rn208_adaptadores_llm_nao_gravam_em_disco` (a guarda de 04.2 passa a cobrir
+- [ ] **05.2 Provider client, recorder and fake client** · RN-904, RN-908, RN-205, RN-804 · Size M · Depends on: 05.1
+  - Test first: `test_rn904_recorder_records_all_text_sent` (instructions, matrix, anonymized
+    text and retry); `test_rn904_recorder_records_tokens_and_latency_per_call`;
+    `test_rn908_recorder_records_prompt_version_and_model`;
+    `test_rn804_recorder_repr_does_not_show_text`;
+    `test_rn208_llm_adapters_do_not_write_to_disk` (the 04.2 guard starts covering
     `adapters/llm`).
-  - Implementação: `adapters/llm/cliente.py` (protocolo interno `ClienteLLM.completar(pedido)
-    -> RespostaCliente`, com mensagens, temperatura e uso de tokens); `gravador.py`
-    (`ClienteGravador` envolve qualquer cliente e guarda em memória texto, prompt, versão, tokens e
-    latência de cada chamada); `falso.py` (`ClienteFalso` com respostas roteirizadas por nome de
-    prompt, para testes e para `rodar --llm falso`; nunca selecionável por `LLM_PROVEDOR`).
-  - Pronto quando: `uv run pytest tests/adapters/llm tests/architecture` passa.
+  - Implementation: `adapters/llm/client.py` (internal protocol `LLMClient.complete(request)
+    -> ClientResponse`, with messages, temperature and token usage); `recorder.py`
+    (`RecordingClient` wraps any client and keeps in memory the text, prompt, version, tokens and
+    latency of each call); `fake.py` (`FakeClient` with answers scripted by prompt name, for
+    tests and for `run --llm fake`; never selectable through `LLM_PROVIDER`).
+  - Done when: `uv run pytest tests/adapters/llm tests/architecture` passes.
 
-- [ ] **05.3 Prompts versionados e registro de versões** · RN-908, RN-501, RN-901, RN-204 · Tamanho P · Depende de: 05.1
-  - Teste primeiro: `test_rn908_prompt_alterado_sem_nova_versao_falha` (hash do arquivo diferente
-    do registrado em `versoes.json`); `test_rn908_toda_versao_registrada_tem_arquivo`;
-    `test_rn901_prompts_nao_contem_trechos_dos_casos` (nenhuma sequência de 8 palavras dos casos da
-    etapa 3 aparece em `prompts/`); `test_rn204_renderizar_recusa_texto_da_pessoa_sem_anonimizar`
-    (variáveis declaradas como "da pessoa" no cabeçalho do prompt só aceitam `TextoAnonimizado`).
-  - Implementação: `adapters/llm/prompts.py` com `carregar_prompt(nome) -> Prompt(nome, versao,
-    texto, variaveis_da_pessoa)` e `renderizar(prompt, variaveis)`; um arquivo por versão em
-    `prompts/<nome>/v<N>.md`; `prompts/versoes.json` com o hash de cada versão. A versão registrada
-    é `nome@vN`.
-  - Pronto quando: os testes passam.
+- [ ] **05.3 Versioned prompts and version registry** · RN-908, RN-501, RN-901, RN-204 · Size S · Depends on: 05.1
+  - Test first: `test_rn908_prompt_changed_without_new_version_fails` (file hash different
+    from the one recorded in `versions.json`); `test_rn908_every_registered_version_has_a_file`;
+    `test_rn901_prompts_do_not_contain_excerpts_from_the_cases` (no sequence of 8 words from the
+    stage 3 cases appears in `prompts/`); `test_rn204_render_rejects_person_text_not_anonymized`
+    (variables declared as "of the person" in the prompt header only accept `AnonymizedText`).
+  - Implementation: `adapters/llm/prompts.py` with `load_prompt(name) -> Prompt(name, version,
+    text, person_variables)` and `render(prompt, variables)`; one file per version in
+    `prompts/<name>/v<N>.md`; `prompts/versions.json` with the hash of each version. The recorded
+    version is `name@vN`.
+  - Done when: the tests pass.
 
-- [ ] **05.4 Saída estruturada: schema Pydantic, uma nova tentativa e caminho seguro** · RN-306, RN-501, RN-509, RN-204 · Tamanho M · Depende de: 05.2, 05.3
-  - Teste primeiro: `test_rn306_schema_invalido_tem_uma_nova_tentativa` (exatamente 2 chamadas);
-    `test_rn306_segunda_falha_devolve_falha_sem_valor` (nada a atribuir);
-    `test_rn306_saida_valida_na_primeira_nao_repete`;
-    `test_rn306_erro_do_provedor_segue_a_mesma_regra` (uma nova tentativa, depois falha
-    `ERRO_PROVEDOR`); `test_rn204_nova_tentativa_nao_acrescenta_texto_da_pessoa` (o segundo pedido
-    tem o mesmo conteúdo da pessoa do primeiro, mais uma instrução fixa).
-  - Implementação: `adapters/llm/estruturado.py` com `chamar_com_schema(cliente, prompt,
-    variaveis, schema) -> ResultadoLLM`, validando com `model_validate_json`; schemas em
-    `adapters/llm/schemas.py` com `extra="forbid"`.
-  - Pronto quando: os testes passam.
+- [ ] **05.4 Structured output: Pydantic schema, one retry and safe path** · RN-306, RN-501, RN-509, RN-204 · Size M · Depends on: 05.2, 05.3
+  - Test first: `test_rn306_invalid_schema_gets_one_retry` (exactly 2 calls);
+    `test_rn306_second_failure_returns_failure_without_value` (nothing to assign);
+    `test_rn306_output_valid_on_first_try_does_not_repeat`;
+    `test_rn306_provider_error_follows_the_same_rule` (one retry, then failure
+    `ERRO_PROVEDOR`); `test_rn204_retry_does_not_add_person_text` (the second request
+    has the same person content as the first, plus a fixed instruction).
+  - Implementation: `adapters/llm/structured.py` with `call_with_schema(client, prompt,
+    variables, schema) -> LLMResult`, validating with `model_validate_json`; schemas in
+    `adapters/llm/schemas.py` with `extra="forbid"`.
+  - Done when: the tests pass.
 
-- [ ] **05.5 Adaptador real do provedor** · RN-501, RN-908 · Tamanho M · Depende de: 05.4 · Bloqueada por: Q-05-4
-  - Teste primeiro: `test_rn908_provedor_e_modelo_vem_do_ambiente`;
-    `test_rn908_provedor_desconhecido_falha_na_composicao`;
-    `test_rn501_temperatura_do_pedido_chega_ao_provedor` (cliente HTTP simulado no teste);
-    `test_rn904_uso_de_tokens_da_resposta_vai_para_o_gravador`; um teste de integração marcado
-    `integracao_llm`, pulado sem `LLM_API_KEY`.
-  - Implementação: ADR "Provedor de LLM e cliente" com a escolha da Q-05-4; `uv add` do cliente;
-    `adapters/llm/provedores/<provedor>.py`; seleção por `LLM_PROVEDOR` e `LLM_MODELO` no ponto
-    de composição.
-  - Pronto quando: os testes passam e `uv run pytest -m integracao_llm` passa com a chave no `.env`.
+- [ ] **05.5 Real provider adapter** · RN-501, RN-908 · Size M · Depends on: 05.4 · Blocked by: Q-05-4
+  - Test first: `test_rn908_provider_and_model_come_from_the_environment`;
+    `test_rn908_unknown_provider_fails_at_composition`;
+    `test_rn501_request_temperature_reaches_the_provider` (HTTP client simulated in the test);
+    `test_rn904_token_usage_from_the_response_goes_to_the_recorder`; an integration test marked
+    `llm_integration`, skipped without `LLM_API_KEY`.
+  - Implementation: ADR "LLM provider and client" with the choice from Q-05-4; `uv add` of the
+    client; `adapters/llm/providers/<provider>.py`; selection by `LLM_PROVIDER` and `LLM_MODEL` at
+    the composition point.
+  - Done when: the tests pass and `uv run pytest -m llm_integration` passes with the key in `.env`.
 
-- [ ] **05.6 Extração da etapa 1: prompt e schema** · RN-306, RN-209, RN-210, RN-310 · Tamanho M · Depende de: 05.4 · Bloqueio parcial: Q-01-1 (campos de posição e o que o prompt pede sobre eles)
-  - Teste primeiro: `test_rn209_schema_extracao_tem_lista_fechada_de_campos`;
-    `test_rn210_schema_extracao_sem_tempo_de_experiencia_idade_ou_intervalo`;
-    `test_rn306_indicador_da_extracao_so_aceita_gen_1_a_gen_4_ou_nulo`;
-    `test_rn306_prompt_de_extracao_traz_a_escala_da_secao_2_1` (compara com a tabela de
-    `docs/regras-de-negocio.md`); `test_rn306_adaptador_converte_schema_em_proposta`.
-  - Implementação: `prompts/extracao_perfil/v1.md` (recebe só o currículo anonimizado e a escala
-    da seção 2.1; pede experiências, competências observadas com nível proposto, trechos e
-    `GEN_n`, e o cargo atual sugerido); `SchemaExtracao` com trecho obrigatório e `inicio`/`fim`
-    opcionais até a Q-01-1; conversão em `PropostaExtracao` no `adaptador.py`.
-  - Pronto quando: os testes passam com o cliente falso.
+- [ ] **05.6 Stage 1 extraction: prompt and schema** · RN-306, RN-209, RN-210, RN-310 · Size M · Depends on: 05.4 · Partial block: Q-01-1 (position fields and what the prompt asks about them)
+  - Test first: `test_rn209_extraction_schema_has_closed_list_of_fields`;
+    `test_rn210_extraction_schema_without_length_of_experience_age_or_gap`;
+    `test_rn306_extraction_indicator_only_accepts_gen_1_to_gen_4_or_null`;
+    `test_rn306_extraction_prompt_carries_the_section_2_1_scale` (compares with the table in
+    `docs/business-rules.md`); `test_rn306_adapter_converts_schema_into_proposal`.
+  - Implementation: `prompts/profile_extraction/v1.md` (receives only the anonymized resume and
+    the section 2.1 scale; asks for experiences, observed competencies with proposed level,
+    excerpts and `GEN_n`, and the suggested current role); `ExtractionSchema` with a required
+    excerpt and optional `start`/`end` until Q-01-1; conversion into `ExtractionProposal` in
+    `adapter.py`.
+  - Done when: the tests pass with the fake client.
 
-- [ ] **05.7 Caso de uso: analisar o currículo com extração validada** · RN-306, RN-301, RN-302, RN-303, RN-304, RN-205, RN-308 · Tamanho M · Depende de: 05.6, 04.13 · Bloqueio parcial: Q-01-1 (posição errada ou trecho repetido), Q-05-5 (ramo de falha dupla)
-  - Teste primeiro (cliente falso com trechos únicos e posições certas, que passam em qualquer
-    resposta da Q-01-1): `test_rn306_item_com_trecho_inexistente_e_descartado`;
-    `test_rn306_experiencia_sem_evidencia_valida_e_descartada`;
-    `test_rn304_nivel_proposto_acima_do_gen_n_e_rebaixado`;
-    `test_rn303_trecho_curto_limita_a_1_na_extracao`;
-    `test_rn301_competencia_sem_evidencia_valida_fica_com_nivel_0`;
-    `test_rn304_descartes_contados_por_motivo_sem_texto`;
-    `test_rn302_evidencia_guardada_e_o_literal_da_fonte`;
-    `test_rn205_falha_do_anonimizador_nao_chama_o_llm` (gravador com zero chamadas);
-    `test_rn308_autopercepcao_e_evidencia_a_citar_depois_da_extracao`.
-  - Implementação: em `use_cases/analyze_resume.py`, `analisar_curriculo(entrada,
-    nivel_autodeclarado, portas, memoria)`: `preparar_curriculo` → `llm.extrair_perfil` →
-    `accept_generic_level` por item, com `fonte_id` do currículo da sessão → `Profile` →
-    `assess_self_perception`; a evidência citada na SUBESTIMACAO é a primeira evidência válida da
-    primeira competência de `competencias_de_maior_nivel` (decisão 6).
-  - Pronto quando: `uv run pytest tests/use_cases` passa.
+- [ ] **05.7 Use case: analyze the resume with validated extraction** · RN-306, RN-301, RN-302, RN-303, RN-304, RN-205, RN-308 · Size M · Depends on: 05.6, 04.13 · Partial block: Q-01-1 (wrong position or repeated excerpt), Q-05-5 (double failure branch)
+  - Test first (fake client with unique excerpts and correct positions, which pass under any
+    answer to Q-01-1): `test_rn306_item_with_nonexistent_excerpt_is_discarded`;
+    `test_rn306_experience_without_valid_evidence_is_discarded`;
+    `test_rn304_proposed_level_above_gen_n_is_lowered`;
+    `test_rn303_short_excerpt_caps_at_1_in_extraction`;
+    `test_rn301_competency_without_valid_evidence_stays_at_level_0`;
+    `test_rn304_discards_counted_by_reason_without_text`;
+    `test_rn302_stored_evidence_is_the_literal_from_the_source`;
+    `test_rn205_anonymizer_failure_does_not_call_the_llm` (recorder with zero calls);
+    `test_rn308_self_perception_and_evidence_to_cite_after_extraction`.
+  - Implementation: in `use_cases/analyze_resume.py`, `analyze_resume(input,
+    self_reported_level, ports, memory)`: `prepare_resume` → `llm.extract_profile` →
+    `accept_generic_level` per item, with the `source_id` of the session's resume → `Profile` →
+    `assess_self_perception`; the evidence cited on UNDERESTIMATION is the first valid evidence of
+    the first competency of `highest_level_competencies` (decision 6).
+  - Done when: `uv run pytest tests/use_cases` passes.
 
-- [ ] **05.8 Links confirmados como prova pública** · RN-206, RN-307 · Tamanho P · Depende de: 05.7 · Bloqueio parcial: Q-05-1 (a que competências o link se liga)
-  - Teste primeiro: `test_rn206_so_links_confirmados_viram_prova_publica`;
-    `test_rn206_tipo_da_prova_vem_da_classificacao_pelo_dominio`;
-    `test_rn307_propriedade_prova_publica_nunca_muda_nivel` (Hypothesis: qualquer conjunto de
-    confirmações deixa todos os níveis iguais);
-    `test_rn307_confirmar_prova_nao_chama_llm_nem_abre_o_link` (gravador com zero chamadas; nenhuma
-    porta de rede usada).
-  - Implementação: `confirmar_provas(perfil, memoria, confirmacoes)` em
-    `use_cases/analyze_resume.py`; a URL sai do mapa da `MemoriaSessao`, nunca do LLM.
-  - Pronto quando: os testes passam.
+- [ ] **05.8 Confirmed links as public proof** · RN-206, RN-307 · Size S · Depends on: 05.7 · Partial block: Q-05-1 (which competencies the link is tied to)
+  - Test first: `test_rn206_only_confirmed_links_become_public_proof`;
+    `test_rn206_proof_kind_comes_from_classification_by_domain`;
+    `test_rn307_property_public_proof_never_changes_level` (Hypothesis: any set of
+    confirmations leaves all levels equal);
+    `test_rn307_confirming_proof_does_not_call_llm_or_open_the_link` (recorder with zero calls; no
+    network port used).
+  - Implementation: `confirm_proofs(profile, memory, confirmations)` in
+    `use_cases/analyze_resume.py`; the URL comes from the `SessionMemory` map, never from the LLM.
+  - Done when: the tests pass.
 
-- [ ] **05.9 Edição livre e confirmação do perfil** · RN-309 · Tamanho P · Depende de: 05.7
-  - Teste primeiro: `test_rn309_remover_experiencia_competencia_ou_evidencia_marca_editada`;
-    `test_rn309_baixar_nivel_sem_exemplo_marca_editada`;
-    `test_rn309_subir_nivel_ou_adicionar_sem_exemplo_e_recusado`;
-    `test_rn309_remover_a_ultima_evidencia_leva_o_nivel_a_0` (RN-301);
-    `test_rn309_confirmar_perfil_leva_a_sessao_para_objetivo` (evento `PROFILE_CONFIRMED`, 01.22).
-  - Implementação: `editar_perfil(perfil, edicao)` e `confirmar_perfil(sessao, perfil)` em
+- [ ] **05.9 Free editing and profile confirmation** · RN-309 · Size S · Depends on: 05.7
+  - Test first: `test_rn309_removing_experience_competency_or_evidence_marks_edited`;
+    `test_rn309_lowering_level_without_example_marks_edited`;
+    `test_rn309_raising_level_or_adding_without_example_is_rejected`;
+    `test_rn309_removing_the_last_evidence_takes_the_level_to_0` (RN-301);
+    `test_rn309_confirming_profile_takes_the_session_to_goal` (event `PROFILE_CONFIRMED`, 01.22).
+  - Implementation: `edit_profile(profile, edit)` and `confirm_profile(session, profile)` in
     `use_cases/analyze_resume.py`.
-  - Pronto quando: os testes passam.
+  - Done when: the tests pass.
 
-- [ ] **05.10 Adicionar competência ou subir nível com exemplo** · RN-309, RN-305, RN-207 · Tamanho M · Depende de: 05.9, 04.14 · Bloqueada por: Q-05-2
-  - Teste primeiro: `test_rn309_exemplo_valido_adiciona_competencia_marcada_editada`;
-    `test_rn309_exemplo_de_curso_ou_outro_nao_sustenta`; `test_rn207_exemplo_anonimizado_antes_do_llm`;
-    `test_rn309_nivel_aceito_menor_que_o_pedido` (comportamento conforme a Q-05-2).
-  - Implementação: `prompts/exemplo_perfil/v1.md`; `estruturar_exemplo` na porta; mensagem por
-    `anonimizar_mensagem` → LLM → `accept_generic_level` com origem CONVERSA (RN-305).
-  - Pronto quando: os testes passam com o cliente falso.
+- [ ] **05.10 Add a competency or raise a level with an example** · RN-309, RN-305, RN-207 · Size M · Depends on: 05.9, 04.14 · Blocked by: Q-05-2
+  - Test first: `test_rn309_valid_example_adds_competency_marked_edited`;
+    `test_rn309_course_or_other_example_does_not_support`; `test_rn207_example_anonymized_before_the_llm`;
+    `test_rn309_accepted_level_lower_than_requested` (behavior according to Q-05-2).
+  - Implementation: `prompts/profile_example/v1.md`; `structure_example` in the port; message
+    through `anonymize_message` → LLM → `accept_generic_level` with origin CONVERSATION (RN-305).
+  - Done when: the tests pass with the fake client.
 
-- [ ] **05.11 Cargo atual sugerido e confirmado** · RN-310, RN-104 · Tamanho P · Depende de: 05.7 · Bloqueio parcial: Q-05-3 (escolha da experiência e conferência das datas)
-  - Teste primeiro: `test_rn310_sugestao_com_matriz_ou_degrau_inexistente_vira_texto_livre`;
-    `test_rn310_pessoa_corrige_escolhendo_cargo_curado_e_degrau`;
-    `test_rn310_cargo_escrito_exige_area`.
-  - Implementação: `confirmar_cargo_atual(perfil, escolha, matrix_repository)`; a sugestão do
-    LLM só é mostrada; o valor que fica é o que a pessoa confirma.
-  - Pronto quando: os testes passam.
+- [ ] **05.11 Current role suggested and confirmed** · RN-310, RN-104 · Size S · Depends on: 05.7 · Partial block: Q-05-3 (choice of the experience and check of the dates)
+  - Test first: `test_rn310_suggestion_with_nonexistent_matrix_or_rung_becomes_free_text`;
+    `test_rn310_person_corrects_by_choosing_curated_role_and_rung`;
+    `test_rn310_written_role_requires_area`.
+  - Implementation: `confirm_current_role(profile, choice, matrix_repository)`; the LLM's
+    suggestion is only shown; the value that stays is the one the person confirms.
+  - Done when: the tests pass.
 
-- [ ] **05.12 Avaliação contra a matriz: prompt e schema** · RN-501, RN-209, RN-502 · Tamanho M · Depende de: 05.4, etapa 2 · Bloqueio parcial: Q-01-1 (campos de posição)
-  - Teste primeiro: `test_rn502_schema_avaliacao_sem_campo_de_decisao`;
-    `test_rn209_schema_avaliacao_tem_lista_fechada_de_campos`;
-    `test_rn501_pedido_de_avaliacao_usa_temperatura_0`;
-    `test_rn501_evidencia_cita_trecho_do_curriculo_ou_id_de_evidencia_da_conta`.
-  - Implementação: `prompts/avaliacao_matriz/v1.md` (competências, indicadores com IDs e nível,
-    currículo anonimizado quando existe e evidências da conta com IDs); schema por competência:
-    `competencia_id`, `nivel_proposto`, evidências (trecho do currículo ou `evidencia_id`) e
-    `indicador_id`.
-  - Pronto quando: os testes passam com o cliente falso.
+- [ ] **05.12 Assessment against the matrix: prompt and schema** · RN-501, RN-209, RN-502 · Size M · Depends on: 05.4, stage 2 · Partial block: Q-01-1 (position fields)
+  - Test first: `test_rn502_assessment_schema_without_decision_field`;
+    `test_rn209_assessment_schema_has_closed_list_of_fields`;
+    `test_rn501_assessment_request_uses_temperature_0`;
+    `test_rn501_evidence_cites_resume_excerpt_or_account_evidence_id`.
+  - Implementation: `prompts/matrix_assessment/v1.md` (competencies, indicators with IDs and
+    level, anonymized resume when it exists and account evidence with IDs); schema per
+    competency: `competency_id`, `proposed_level`, evidence (resume excerpt or `evidence_id`) and
+    `indicator_id`.
+  - Done when: the tests pass with the fake client.
 
-- [ ] **05.13 Caso de uso: definir o objetivo e avaliar contra a matriz** · RN-501, RN-301, RN-304, RN-208, RN-410, RN-401, RN-104, RN-502 · Tamanho M · Depende de: 05.12, 05.7 · Bloqueio parcial: Q-01-1, Q-05-5 (ramo de falha dupla), Q-05-1 (só `com_prova_publica`)
-  - Teste primeiro: `test_rn501_indicador_de_outra_competencia_vira_nivel_0`;
-    `test_rn501_competencia_ausente_na_resposta_fica_com_nivel_0`;
-    `test_rn501_competencia_fora_da_matriz_e_descartada_e_contada`;
-    `test_rn501_sem_curriculo_na_sessao_so_aceita_evidencia_da_conta`;
-    `test_rn501_resultado_guardado_pela_chave_nao_chama_o_llm_de_novo`;
-    `test_rn501_chave_muda_com_a_versao_do_prompt`;
-    `test_rn410_avaliacao_registra_matriz_e_versao`;
-    `test_rn502_lacunas_calculadas_pelo_dominio_e_nao_pelo_llm` (cliente falso que devolve campos
-    extras de lacuna: o schema reprova).
-  - Implementação: `use_cases/set_goal.py`: `validate_goal` → `derivar_tipo_transicao`
-    (quando 01.12 estiver pronta) → `build_goal` → busca no repositório pela chave da RN-501 →
-    senão `llm.avaliar_contra_matriz` → `accept_level_in_matrix` por competência → guarda pela chave →
-    `compute_gaps` → evento `GOAL_CONFIRMED`. Porta `AccountRepository` só com
-    `buscar_avaliacao` e `guardar_avaliacao`, e adaptador em memória.
-  - Pronto quando: `uv run pytest tests/use_cases` passa.
+- [ ] **05.13 Use case: set the goal and assess against the matrix** · RN-501, RN-301, RN-304, RN-208, RN-410, RN-401, RN-104, RN-502 · Size M · Depends on: 05.12, 05.7 · Partial block: Q-01-1, Q-05-5 (double failure branch), Q-05-1 (only `has_public_proof`)
+  - Test first: `test_rn501_indicator_from_another_competency_becomes_level_0`;
+    `test_rn501_competency_missing_from_the_response_stays_at_level_0`;
+    `test_rn501_competency_outside_the_matrix_is_discarded_and_counted`;
+    `test_rn501_without_resume_in_session_only_accepts_account_evidence`;
+    `test_rn501_result_stored_by_key_does_not_call_the_llm_again`;
+    `test_rn501_key_changes_with_the_prompt_version`;
+    `test_rn410_assessment_records_matrix_and_version`;
+    `test_rn502_gaps_computed_by_the_domain_and_not_by_the_llm` (fake client that returns extra
+    gap fields: the schema rejects them).
+  - Implementation: `use_cases/set_goal.py`: `validate_goal` → `derive_transition_type`
+    (when 01.12 is ready) → `build_goal` → lookup in the repository by the RN-501 key →
+    otherwise `llm.assess_against_matrix` → `accept_level_in_matrix` per competency → store by
+    the key → `compute_gaps` → event `GOAL_CONFIRMED`. `AccountRepository` port only with
+    `get_assessment` and `save_assessment`, and an in-memory adapter.
+  - Done when: `uv run pytest tests/use_cases` passes.
 
-- [ ] **05.14 `rodar`: manchete, descartes, versões e dado pessoal sobre as chamadas** · RN-904, RN-905, RN-908, RN-301 · Tamanho M · Depende de: 05.7, 05.13, 04.16 · Bloqueio parcial: Q-05-6 (comportamento no CI sem chave; até a resposta vale a decisão 9)
-  - Teste primeiro: `test_rn904_manchete_conta_competencia_com_nivel_sem_evidencia_que_confere`;
-    `test_rn904_manchete_conta_indicador_de_outra_competencia`;
-    `test_rn904_verificador_independente_concorda_com_o_dominio` (corpus de exemplos com acentos,
-    aspas, travessões e marcadores: as duas implementações dão o mesmo veredito);
-    `test_rn904_descartes_por_motivo_sem_texto`;
-    `test_rn904_dado_pessoal_medido_no_texto_completo_das_chamadas` (gravador);
-    `test_rn905_manchete_acima_de_zero_sai_com_1`;
-    `test_rn905_falha_do_provedor_sai_com_2_e_nao_com_zero_falso`;
-    `test_rn905_sem_variaveis_do_llm_sai_com_2_e_diz_por_que`;
-    `test_rn908_relatorio_registra_prompts_provedor_modelo_matriz_e_conjunto`.
-  - Implementação: `evaluation/metricas/manchete.py` (reconfere, com implementação própria da
-    normalização da RN-302, toda competência observada ou avaliada com nível ≥ 1 contra os textos
-    anonimizados guardados na rodada e contra a matriz); `evaluation/sistema_gradus.py` com as
-    etapas 1 e 2 da conversa; `rodar.py` com `--llm real|falso` (falso não conta como medição da
-    manchete e o relatório diz isso).
-  - Pronto quando: `uv run python -m evaluation.run --llm falso` sai com 0 nos 10 casos e os
-    testes passam.
+- [ ] **05.14 `run`: headline, discards, versions and personal data over the calls** · RN-904, RN-905, RN-908, RN-301 · Size M · Depends on: 05.7, 05.13, 04.16 · Partial block: Q-05-6 (behavior in CI without a key; until the answer, decision 9 applies)
+  - Test first: `test_rn904_headline_counts_competency_with_level_without_matching_evidence`;
+    `test_rn904_headline_counts_indicator_from_another_competency`;
+    `test_rn904_independent_checker_agrees_with_the_domain` (corpus of examples with accents,
+    quotes, dashes and markers: the two implementations give the same verdict);
+    `test_rn904_discards_by_reason_without_text`;
+    `test_rn904_personal_data_measured_on_the_full_text_of_the_calls` (recorder);
+    `test_rn905_headline_above_zero_exits_with_1`;
+    `test_rn905_provider_failure_exits_with_2_and_not_with_false_zero`;
+    `test_rn905_without_llm_variables_exits_with_2_and_says_why`;
+    `test_rn908_report_records_prompts_provider_model_matrix_and_set`.
+  - Implementation: `evaluation/metrics/headline.py` (rechecks, with its own implementation of
+    the RN-302 normalization, every observed or assessed competency with level ≥ 1 against the
+    anonymized texts kept in the run and against the matrix); `evaluation/gradus_system.py` with
+    stages 1 and 2 of the conversation; `run.py` with `--llm real|fake` (fake does not count as
+    a measurement of the headline and the report says so).
+  - Done when: `uv run python -m evaluation.run --llm fake` exits with 0 on the 10 cases and the
+    tests pass.
 
-- [ ] **05.15 Primeira medição da manchete** · RN-904, RN-908 · Tamanho P · Depende de: 05.5, 05.14 · Bloqueada por: Q-05-4, Q-01-1
-  - Teste primeiro: nenhum novo; a tarefa é uma rodada de referência.
-  - Implementação: `uv run python -m evaluation.run` com o provedor real; o relatório
-    `evaluation/reports/AAAA-MM-DD.md` entra no PR. Se a manchete passar de 0, a tarefa vira
-    investigação do caminho que atribuiu nível (nunca afrouxar a conferência); se o dado pessoal
-    passar de 0, volta para o anonimizador.
-  - Pronto quando: o relatório versionado mostra "competências atribuídas sem evidência válida: 0" e
-    "dados pessoais que chegaram ao LLM: 0", com as versões da RN-908.
+- [ ] **05.15 First measurement of the headline** · RN-904, RN-908 · Size S · Depends on: 05.5, 05.14 · Blocked by: Q-05-4, Q-01-1
+  - Test first: none new; the task is a reference run.
+  - Implementation: `uv run python -m evaluation.run` with the real provider; the report
+    `evaluation/reports/YYYY-MM-DD.md` goes into the PR. If the headline goes above 0, the task
+    becomes an investigation of the path that assigned a level (never loosen the check); if the
+    personal data goes above 0, it goes back to the anonymizer.
+  - Done when: the versioned report shows "competencies assigned without valid evidence: 0" and
+    "personal data that reached the LLM: 0", with the RN-908 versions.
 
-## Decisões técnicas
+## Technical decisions
 
-1. **Porta por tarefa, não genérica.** `LLM` tem um método por uso (extrair, avaliar, estruturar
-   exemplo; a etapa 6 acrescenta pergunta e resposta) e fala em dataclasses do domínio. Pydantic
-   fica no adaptador: a porta só importa o domínio.
-2. **Dois níveis no adaptador.** `adaptador.py` (prompts, schemas, conversão) chama um
-   `ClienteLLM` interno; o gravador envolve o cliente, então mede exatamente o texto que sai do
-   processo, inclusive instruções e novas tentativas.
-3. **Nova tentativa:** o mesmo pedido mais uma instrução fixa ("responda só no formato pedido"),
-   sem repetir o erro de validação (que pode ecoar texto). Erro do provedor segue a mesma regra:
-   uma nova tentativa e depois falha.
-4. **Temperatura 0** em todas as chamadas desta etapa (a RN-501 exige na avaliação; nas outras,
-   favorece rodadas reprodutíveis). Fica nos metadados do prompt; o teste fixa 0 na avaliação.
-5. **Posições** seguem a decisão da etapa 1 (code points do texto anonimizado, `fim` exclusivo,
-   trecho guardado = literal da fonte). O schema aceita trecho com ou sem posições até a Q-01-1;
-   a resolução fica numa função só do caso de uso.
-6. **Evidência a citar na SUBESTIMACAO** (RN-308): a primeira evidência válida da primeira
-   competência de `competencias_de_maior_nivel`, na ordem devolvida pela etapa 1. É escolha
-   determinística, sem LLM.
-7. **Cache da RN-501:** `AccountRepository` mínimo (`buscar_avaliacao`, `guardar_avaliacao`) com
-   adaptador em memória; a etapa 8 implementa em SQL sem mudar o caso de uso.
-8. **Manchete por verificador independente.** A métrica reimplementa a conferência em
-   `evaluation/`, sem chamar o domínio, para pegar defeito de ligação (nível que chega por um
-   caminho que pulou o domínio). Um teste garante que as duas implementações concordam.
-9. **Modo padrão de `rodar` até a Q-05-6:** com `LLM_PROVEDOR`, `LLM_MODELO` e `LLM_API_KEY`
-   presentes, usa o provedor real; faltando algum, sai com 2 e diz o que falta (nunca passa em
-   silêncio). `--llm falso` roda o fluxo sem medir a manchete. Falha do provedor em qualquer
-   chamada também sai com 2, para não produzir um zero falso. O autor configura as variáveis e o
-   segredo do repositório antes do merge de 05.14.
-10. **Custo:** o gravador guarda tokens; preço por token vem de variáveis de ambiente definidas
-    pelo autor (Q-05-4). Sem elas, o relatório mostra tokens e "custo não configurado". Nenhum
-    preço no código.
-11. **Prompts sem dados dos casos:** escritos depois do conjunto de teste e conferidos por teste
-    (05.3), para evitar sobreajuste e vazamento.
+1. **One port per task, not a generic one.** `LLM` has one method per use (extract, assess,
+   structure an example; stage 6 adds question and answer) and speaks in domain dataclasses.
+   Pydantic stays in the adapter: the port only imports the domain.
+2. **Two levels in the adapter.** `adapter.py` (prompts, schemas, conversion) calls an internal
+   `LLMClient`; the recorder wraps the client, so it measures exactly the text that leaves the
+   process, including instructions and retries.
+3. **Retry:** the same request plus a fixed instruction ("answer only in the requested format"),
+   without repeating the validation error (which may echo text). A provider error follows the
+   same rule: one retry and then failure.
+4. **Temperature 0** in all calls of this stage (RN-501 requires it in the assessment; in the
+   others, it favors reproducible runs). It lives in the prompt metadata; the test pins 0 in the
+   assessment.
+5. **Positions** follow the stage 1 decision (code points of the anonymized text, `end`
+   exclusive, stored excerpt = literal from the source). The schema accepts an excerpt with or
+   without positions until Q-01-1; the resolution lives in a single function of the use case.
+6. **Evidence to cite on UNDERESTIMATION** (RN-308): the first valid evidence of the first
+   competency of `highest_level_competencies`, in the order returned by stage 1. It is a
+   deterministic choice, without an LLM.
+7. **RN-501 cache:** minimal `AccountRepository` (`get_assessment`, `save_assessment`) with an
+   in-memory adapter; stage 8 implements it in SQL without changing the use case.
+8. **Headline by an independent checker.** The metric reimplements the check in
+   `evaluation/`, without calling the domain, to catch wiring defects (a level that arrives by a
+   path that skipped the domain). A test ensures that the two implementations agree.
+9. **Default mode of `run` until Q-05-6:** with `LLM_PROVIDER`, `LLM_MODEL` and `LLM_API_KEY`
+   present, it uses the real provider; if any is missing, it exits with 2 and says what is
+   missing (it never passes silently). `--llm fake` runs the flow without measuring the headline.
+   A provider failure in any call also exits with 2, so as not to produce a false zero. The
+   author configures the variables and the repository secret before the merge of 05.14.
+10. **Cost:** the recorder keeps tokens; price per token comes from environment variables set
+    by the author (Q-05-4). Without them, the report shows tokens and "cost not configured". No
+    price in the code.
+11. **Prompts without data from the cases:** written after the test set and checked by a test
+    (05.3), to avoid overfitting and leakage.
 
-## Riscos
+## Risks
 
-- **LLM erra posições ou parafraseia o trecho**, e muita evidência verdadeira cai. Mitigação: a
-  Q-01-1 decide; os descartes por motivo aparecem no relatório.
-- **Zero falso na manchete** (nada atribuído porque tudo falhou). Mitigação: decisão 9 (falha do
-  provedor sai com 2) e contagem de falhas de schema no relatório.
-- **Mudança de provedor muda resultados.** Mitigação: provedor, modelo e versões no relatório
-  (RN-908); rodada de referência a cada troca.
-- **Custo e tempo no CI** com o provedor real. Mitigação: Q-05-6; paralelismo configurável em
-  `rodar`.
-- **Prompt que pede dado sensível ou tempo de experiência** por descuido. Mitigação: schemas com
-  lista fechada de campos (testes) e revisão do `guardiao-privacidade` em todo PR de prompt.
+- **The LLM gets positions wrong or paraphrases the excerpt**, and a lot of true evidence is
+  dropped. Mitigation: Q-01-1 decides; the discards by reason appear in the report.
+- **False zero in the headline** (nothing assigned because everything failed). Mitigation:
+  decision 9 (provider failure exits with 2) and a count of schema failures in the report.
+- **A change of provider changes the results.** Mitigation: provider, model and versions in the
+  report (RN-908); a reference run at each change.
+- **Cost and time in CI** with the real provider. Mitigation: Q-05-6; configurable parallelism in
+  `run`.
+- **A prompt that asks for sensitive data or length of experience** by mistake. Mitigation:
+  schemas with a closed list of fields (tests) and review by `privacy-guardian` on every prompt
+  PR.
 
-## Questões abertas sobre as regras
+## Open questions about the rules
 
-> Respostas do autor na issue #6 (uma issue `duvida-rn` por etapa, com estas questões em checklist).
+> Author's answers in issue #6 (one `duvida-rn` issue per stage, with these questions as a
+> checklist).
 
-As posições do trecho (quem informa `inicio` e `fim`) já estão na **Q-01-1**; esta etapa depende
-dela em 05.6, 05.7, 05.12, 05.13 e 05.15.
+The positions of the excerpt (who provides `start` and `end`) are already in **Q-01-1**; this
+stage depends on it in 05.6, 05.7, 05.12, 05.13 and 05.15.
 
-- **Q-05-1** (respondida no #6: opção (a)) (RN-307, RN-206, seção 4 `PublicProof` e `CompetencyAssessment.has_public_proof`): a
-  que se referem os `competencia_ids` de uma prova pública? A pessoa confirma links na etapa 1,
-  quando só existem competências observadas (rótulo livre, sem `id`), mas `com_prova_publica` é um
-  campo da avaliação contra a matriz-alvo, que só existe depois da etapa 2. Opções: (a) a pessoa
-  liga o link a competências observadas (que ganham `id`), e a avaliação marca
-  `com_prova_publica` quando a competência da matriz usa evidência de uma competência observada
-  ligada; (b) a pessoa liga os links a competências da matriz depois de escolher o objetivo;
-  (c) o LLM propõe a correspondência entre rótulo observado e competência da matriz, e a pessoa
-  confirma. Tarefas bloqueadas: 05.8 (só a ligação às competências) e 05.13 (só
-  `com_prova_publica`).
-- **Q-05-2** (respondida no #6: opção (a)) (RN-309, RN-304, RN-305): como fica o perfil quando a pessoa sobe um nível ou adiciona
-  uma competência com exemplo? (i) Se o nível aceito pelo exemplo for menor que o pedido, vale o
-  maior entre o atual e o aceito (como no passo 3 da RN-510) ou a mudança é recusada inteira?
-  (ii) Na competência adicionada, o indicador é `GEN_n`, como na extração? (iii) Competência
-  adicionada com nível aceito 0 entra no perfil (com nível 0) ou é descartada? Opções: (a) maior
-  entre atual e aceito, `GEN_n`, nível 0 descartado; (b) mudança só se o aceito for igual ou
-  maior que o pedido, senão nada muda e a pessoa vê o nível aceito; (c) como (a), mas nível 0 entra
-  marcado como editado. Tarefas bloqueadas: 05.10.
-- **Q-05-3** (respondida no #6: opção (a)) (RN-310, RN-210, RN-306): o cargo atual sai "da experiência mais recente". (i) Quem
-  escolhe essa experiência: o código, pelas datas, ou o LLM? E sem datas, ou com experiências
-  simultâneas? (ii) As datas de início e fim vêm do LLM e não são conferidas (a RN-302 só confere o
-  trecho); elas precisam aparecer no trecho da experiência? Opções: (a) o código escolhe (sem data
-  de fim = atual; depois, maior data de início; empate pela ordem no currículo), o LLM só sugere o
-  mapeamento para cargo curado e área, e datas que não aparecem no trecho viram nulas; (b) o LLM
-  escolhe e sugere tudo, e a confirmação da pessoa (já exigida pela RN-310) basta. Tarefas
-  bloqueadas: 05.11 (só a escolha da experiência e a conferência das datas).
-- **Q-05-4** (respondida no #6: Anthropic, SDK oficial, com ADR novo) (CLAUDE.md "Stack", ADR 0001; decisão do autor, não ambiguidade de RN): qual provedor
-  de LLM e qual biblioteca cliente? A stack diz "provedores por API, atrás das portas; provedor e
-  modelo em variáveis de ambiente", sem nomear provedor, biblioteca ou preço, e o plano não pode
-  inventar. Opções: (a) o autor escolhe o provedor e o SDK oficial dele (ADR novo e `uv add`);
-  (b) cliente HTTP genérico, sem SDK (exige escolher a biblioteca HTTP, também fora da stack; a
-  etapa 7 tem a mesma necessidade para a busca, Q-07-11). Junto: os preços por token para a métrica
-  de custo da RN-904, em variáveis de ambiente. Tarefas bloqueadas: 05.5 e 05.15.
-- **Q-05-5** (respondida no #6: opção (c)) (RN-306, RN-501; CLAUDE.md "Convenções"): qual é o caminho seguro quando o LLM falha
-  duas vezes na extração ou na avaliação? O CLAUDE.md diz "segue o caminho seguro da RN (nada é
-  atribuído)", mas nenhuma das duas RN define esse caminho. Na avaliação, "nada atribuído" é nível
-  0 em todas as competências: todas viram lacuna, a entrevista pergunta tudo e o mapa mostra 0 onde
-  o currículo talvez prove mais. Opções: (a) nível 0 em tudo e a sessão segue; (b) a etapa para
-  com mensagem de erro, sem calcular lacunas, e a pessoa tenta de novo; (c) na extração, perfil
-  vazio e a pessoa acrescenta por exemplos (RN-309); na avaliação, (b). Tarefas bloqueadas: 05.7 e
-  05.13 (só o ramo de falha dupla).
-- **Q-05-6** (respondida no #6: opção (b)) (RN-905, RN-904, RN-814): como fica a avaliação no CI quando ela passa a chamar o
-  provedor real? Hoje são ~10 casos × (2 chamadas + até 2 por pergunta, com `TETO_PERGUNTAS` 15) por
-  PR que toca domínio, LLM, casos de uso, avaliação ou matrizes; PRs sem acesso ao segredo
-  (Dependabot, forks) não conseguem medir; `TETO_CUSTO_MENSAL_USD` é "a definir" e vale para a
-  demo, não para o CI. Opções: (a) conjunto inteiro com o provedor real em todo PR, e falta de chave
-  reprova o PR; (b) cache das respostas por hash do pedido completo (prompt, versão, modelo,
-  entrada) entre execuções do CI, com rodada completa sem cache agendada ou manual; (c) subconjunto
-  fixo no PR e conjunto inteiro manual ou agendado; e, sem segredo: reprovar ou rodar só as métricas
-  que não dependem do LLM, com aviso. É a mesma dúvida da Q-10-9 (seis cargos) e toca a Q-13-4
-  (rodada completa): unificar. Tarefas bloqueadas: 06.12; 05.14 segue com a decisão 9.
+- **Q-05-1** (answered in #6: option (a)) (RN-307, RN-206, section 4 `PublicProof` and `CompetencyAssessment.has_public_proof`): what
+  do the `competency_ids` of a public proof refer to? The person confirms links in stage 1,
+  when only observed competencies exist (free label, no `id`), but `has_public_proof` is a
+  field of the assessment against the target matrix, which only exists after stage 2. Options:
+  (a) the person ties the link to observed competencies (which get an `id`), and the assessment
+  marks `has_public_proof` when the matrix competency uses evidence from a tied observed
+  competency; (b) the person ties the links to matrix competencies after choosing the goal;
+  (c) the LLM proposes the correspondence between observed label and matrix competency, and the
+  person confirms. Blocked tasks: 05.8 (only the link to the competencies) and 05.13 (only
+  `has_public_proof`).
+- **Q-05-2** (answered in #6: option (a)) (RN-309, RN-304, RN-305): what happens to the profile when the person raises a level or adds
+  a competency with an example? (i) If the level accepted from the example is lower than the one
+  requested, does the higher of the current and the accepted level apply (as in step 3 of RN-510)
+  or is the whole change rejected? (ii) In the added competency, is the indicator `GEN_n`, as in
+  the extraction? (iii) Does an added competency with accepted level 0 go into the profile (with
+  level 0) or is it discarded? Options: (a) higher of current and accepted, `GEN_n`, level 0
+  discarded; (b) change only if the accepted level is equal to or higher than the requested one,
+  otherwise nothing changes and the person sees the accepted level; (c) like (a), but level 0 goes
+  in marked as edited. Blocked tasks: 05.10.
+- **Q-05-3** (answered in #6: option (a)) (RN-310, RN-210, RN-306): the current role comes "from the most recent experience". (i) Who
+  chooses that experience: the code, by the dates, or the LLM? And without dates, or with
+  simultaneous experiences? (ii) The start and end dates come from the LLM and are not checked
+  (RN-302 only checks the excerpt); do they need to appear in the experience's excerpt? Options:
+  (a) the code chooses (no end date = current; then, the latest start date; ties by the order in
+  the resume), the LLM only suggests the mapping to a curated role and area, and dates that do not
+  appear in the excerpt become null; (b) the LLM chooses and suggests everything, and the person's
+  confirmation (already required by RN-310) is enough. Blocked tasks: 05.11 (only the choice of
+  the experience and the check of the dates).
+- **Q-05-4** (answered in #6: Anthropic, official SDK, with a new ADR) (CLAUDE.md "Stack", ADR 0001; an author decision, not an RN ambiguity): which LLM
+  provider and which client library? The stack says "API providers, behind the ports; provider and
+  model in environment variables", without naming a provider, library or price, and the plan
+  cannot invent one. Options: (a) the author chooses the provider and its official SDK (new ADR
+  and `uv add`); (b) a generic HTTP client, without an SDK (requires choosing the HTTP library,
+  also outside the stack; stage 7 has the same need for search, Q-07-11). Along with it: the
+  prices per token for the RN-904 cost metric, in environment variables. Blocked tasks: 05.5 and
+  05.15.
+- **Q-05-5** (answered in #6: option (c)) (RN-306, RN-501; CLAUDE.md "Conventions"): what is the safe path when the LLM fails
+  twice in the extraction or in the assessment? CLAUDE.md says "the rule's safe path applies
+  (nothing is assigned)", but neither of the two RNs defines that path. In the assessment, "nothing
+  assigned" is level 0 in all competencies: all become gaps, the interview asks about everything
+  and the map shows 0 where the resume might prove more. Options: (a) level 0 everywhere and the
+  session goes on; (b) the stage stops with an error message, without computing gaps, and the
+  person tries again; (c) in the extraction, an empty profile and the person adds through examples
+  (RN-309); in the assessment, (b). Blocked tasks: 05.7 and 05.13 (only the double failure
+  branch).
+- **Q-05-6** (answered in #6: option (b)) (RN-905, RN-904, RN-814): what happens to the evaluation in CI when it starts calling
+  the real provider? Today it is ~10 cases × (2 calls + up to 2 per question, with `MAX_QUESTIONS`
+  15) per PR that touches domain, LLM, use cases, evaluation or matrices; PRs without access to the
+  secret (Dependabot, forks) cannot measure; `MAX_MONTHLY_COST_USD` is "to be defined" and applies
+  to the demo, not to CI. Options: (a) the whole set with the real provider on every PR, and a
+  missing key fails the PR; (b) cache of the answers by hash of the full request (prompt, version,
+  model, input) between CI runs, with a full run without cache, scheduled or manual; (c) a fixed
+  subset on the PR and the whole set manual or scheduled; and, without the secret: fail or run
+  only the metrics that do not depend on the LLM, with a notice. It is the same question as Q-10-9
+  (six roles) and touches Q-13-4 (full run): unify them. Blocked tasks: 06.12; 05.14 goes on with
+  decision 9.

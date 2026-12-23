@@ -1,342 +1,349 @@
-# Etapa 11 — Matriz rascunho e mudança de área
+# Stage 11 — Draft matrix and area change
 
-> Origem: CLAUDE.md, "Ordem de implementação", item 11.
-> Status: PENDENTE
+> Origin: CLAUDE.md, "Implementation order", item 11.
+> Status: PENDING
 
-## Objetivo
+## Goal
 
-A pessoa pode escrever qualquer cargo-alvo: o código sugere ocupações das cópias locais, ela confirma
-uma, e o sistema usa a matriz curada equivalente ou gera uma matriz rascunho validada, que ela pode
-editar e que aparece rotulada em toda tela e exportação. Mudanças de área, inclusive para cargo sem
-matriz curada, usam só a matriz do alvo e têm casos de teste próprios no conjunto de avaliação.
+The person can write any target role: the code suggests occupations from the local copies, the
+person confirms one, and the system uses the equivalent curated matrix or generates a validated
+draft matrix, which the person can edit and which appears labeled on every screen and export. Area
+changes, including to a role without a curated matrix, use only the target's matrix and have their
+own test cases in the evaluation set.
 
-## Regras cobertas
+## Rules covered
 
-| RN | O que esta etapa entrega | Completa? |
+| RN | What this stage delivers | Complete? |
 | --- | --- | --- |
-| RN-103 | Cargo-alvo sem matriz curada usa matriz rascunho | sim |
-| RN-104 | Tipo de transição com alvo rascunho ou cargo atual em texto livre; tipo não muda cálculo | parcial (derivação base na etapa 1) |
-| RN-105 | Rascunho com textos em pt e en | parcial (etapas 2, 9 e 10) |
-| RN-204 | Texto da pessoa (cargo digitado, nome de competência adicionada) anonimizado antes do LLM | parcial (anonimizador na etapa 4) |
-| RN-205 | Falha do anonimizador bloqueia a sugestão de ocupações e a edição do rascunho | parcial (etapa 4) |
-| RN-207 | Mensagens da etapa 2 passam pelo anonimizador | parcial (etapa 4) |
-| RN-402 | Busca lexical, até `MAX_OCUPACOES_SUGERIDAS`, LLM só reordena, confirmação, equivalência com cargo curado | sim (busca base na 10.1) |
-| RN-403 | Limites da RN-403 aplicados ao rascunho conforme a Q-11-8 | parcial (curadas nas etapas 2 e 10) |
-| RN-404 | Validação do rascunho, com `referencia_esco` conferida na cópia local | sim (curadas nas etapas 2 e 10) |
-| RN-406 | Geração, validação, novas tentativas e erro com sugestão de cargo curado | sim |
-| RN-407 | Rótulo em toda tela e exportação, edição pela pessoa, rascunho só na conta | sim |
-| RN-408 | Rascunho sem requisitos formais; aviso no lugar do bloco | sim (curadas nas etapas 7 e 10) |
-| RN-409 | Avaliação só com a matriz do alvo; evidência de qualquer área conta | sim |
-| RN-410 | `matriz_id` e `matriz_versao` do rascunho registrados | parcial (etapas 2, 6 e 12) |
-| RN-501 | Avaliação contra matriz rascunho | parcial (etapas 5 e 6) |
-| RN-503 | Lacunas recalculadas quando a pessoa edita o rascunho | parcial (etapa 1) |
-| RN-514 | Troca de objetivo entre matrizes diferentes, por `id` e por `referencia_esco` | parcial (troca na mesma matriz na etapa 6) |
-| RN-601 | Aviso de matriz rascunho no início do plano | parcial (template na etapa 7) |
-| RN-605 | Tipos de prova do rascunho vêm de `dados/tipos_prova_padrao.yaml` | parcial (etapa 7) |
-| RN-613 | Exportação com o rótulo de rascunho | parcial (etapa 7) |
-| RN-803, RN-805, RN-806 | Rascunho guardado na conta, apagado com ela e incluído em "baixar meus dados" | parcial (etapa 8) |
-| RN-808 | Explicação das ocupações e textos do rascunho passam pela lista de termos proibidos | parcial (etapa 7) |
-| RN-811 | Mapa de lacunas com o rótulo de rascunho | parcial (etapa 9) |
-| RN-812, RN-813 | Textos novos em pt-BR e en; telas novas em WCAG 2.2 AA | parcial (etapa 9) |
-| RN-814 | Geração e edição do rascunho respeitam a pausa por custo | parcial (etapa 8 ou 9) |
-| RN-901, RN-902, RN-903 | `MIN_CASOS_MUDANCA_AREA` e `MIN_CASOS_RASCUNHO` casos sintéticos, com personas | parcial (etapas 3 e 10) |
-| RN-904, RN-905, RN-908 | Métricas separadas para mudança de área e rascunho; versão do prompt do rascunho no relatório | parcial (etapas 6, 10 e 13) |
+| RN-103 | Target role without a curated matrix uses a draft matrix | yes |
+| RN-104 | Transition type with a draft target or a current role in free text; the type does not change the calculation | partial (base derivation in stage 1) |
+| RN-105 | Draft with texts in pt and en | partial (stages 2, 9 and 10) |
+| RN-204 | The person's text (typed role, name of an added competency) anonymized before the LLM | partial (anonymizer in stage 4) |
+| RN-205 | Anonymizer failure blocks the occupation suggestion and the draft editing | partial (stage 4) |
+| RN-207 | Stage 2 messages go through the anonymizer | partial (stage 4) |
+| RN-402 | Lexical search, up to `MAX_SUGGESTED_OCCUPATIONS`, the LLM only reorders, confirmation, equivalence with a curated role | yes (base search in 10.1) |
+| RN-403 | RN-403 limits applied to the draft according to Q-11-8 | partial (curated ones in stages 2 and 10) |
+| RN-404 | Draft validation, with `esco_reference` checked against the local copy | yes (curated ones in stages 2 and 10) |
+| RN-406 | Generation, validation, new attempts and error with a curated role suggestion | yes |
+| RN-407 | Label on every screen and export, editing by the person, draft only in the account | yes |
+| RN-408 | Draft without formal requirements; notice in place of the block | yes (curated ones in stages 7 and 10) |
+| RN-409 | Assessment only with the target's matrix; evidence from any area counts | yes |
+| RN-410 | The draft's `matrix_id` and `matrix_version` recorded | partial (stages 2, 6 and 12) |
+| RN-501 | Assessment against a draft matrix | partial (stages 5 and 6) |
+| RN-503 | Gaps recalculated when the person edits the draft | partial (stage 1) |
+| RN-514 | Goal change between different matrices, by `id` and by `esco_reference` | partial (change within the same matrix in stage 6) |
+| RN-601 | Draft matrix notice at the start of the plan | partial (template in stage 7) |
+| RN-605 | The draft's proof types come from `data/default_proof_types.yaml` | partial (stage 7) |
+| RN-613 | Export with the draft label | partial (stage 7) |
+| RN-803, RN-805, RN-806 | Draft stored in the account, deleted with it and included in "download my data" | partial (stage 8) |
+| RN-808 | Occupation explanation and draft texts go through the forbidden terms list | partial (stage 7) |
+| RN-811 | Gap map with the draft label | partial (stage 9) |
+| RN-812, RN-813 | New texts in pt-BR and en; new screens in WCAG 2.2 AA | partial (stage 9) |
+| RN-814 | Draft generation and editing respect the cost pause | partial (stage 8 or 9) |
+| RN-901, RN-902, RN-903 | `MIN_AREA_CHANGE_CASES` and `MIN_DRAFT_CASES` synthetic cases, with personas | partial (stages 3 and 10) |
+| RN-904, RN-905, RN-908 | Separate metrics for area change and draft; draft prompt version in the report | partial (stages 6, 10 and 13) |
 
-## Depende de
+## Depends on
 
-- Etapa 10: busca nas cópias locais (10.1, de que dependem 11.1 a 11.7); as seis matrizes curadas
-  (10.15), para os casos de mudança de área (11.13).
-- Etapa 2: validador de matriz, porta `References` e cópias locais. A ESCO precisa trazer habilidades
-  e a ligação ocupação–habilidade; se não trouxer, a 11.3 estende `download_references.py` (RN-405).
-- Etapa 4: anonimizador.
-- Etapa 5: adaptador de LLM com schema, nova tentativa e versão de prompt.
-- Etapa 5: avaliação contra a matriz (RN-501, tarefa 05.13).
-- Etapa 6: máquina de estados na etapa OBJETIVO, RN-514 dentro da mesma matriz (06.6),
-  `evaluation.run` completo.
-- Etapa 7: template do plano, RN-605, exportação (RN-613), filtro de termos proibidos (RN-808).
-- Etapa 8: persistência por conta, exclusão, "baixar meus dados" e limites da demo.
-- Etapa 9: telas de objetivo, lacunas, entrevista, plano e exportação; i18n; checagem de acessibilidade.
+- Stage 10: search in the local copies (10.1, which 11.1 to 11.7 depend on); the six curated
+  matrices (10.15), for the area change cases (11.13).
+- Stage 2: matrix validator, `References` port and local copies. ESCO needs to bring skills and the
+  occupation–skill link; if it does not, 11.3 extends `download_references.py` (RN-405).
+- Stage 4: anonymizer.
+- Stage 5: LLM adapter with schema, new attempt and prompt version.
+- Stage 5: assessment against the matrix (RN-501, task 05.13).
+- Stage 6: state machine in the GOAL stage, RN-514 within the same matrix (06.6), full
+  `evaluation.run`.
+- Stage 7: plan template, RN-605, export (RN-613), forbidden terms filter (RN-808).
+- Stage 8: persistence per account, deletion, "download my data" and demo limits.
+- Stage 9: goal, gaps, interview, plan and export screens; i18n; accessibility check.
 
-## Entregáveis
+## Deliverables
 
-- `backend/src/gradus/use_cases/set_goal.py`: sugestão e confirmação de ocupação.
-- `backend/src/gradus/use_cases/gerar_matriz_rascunho.py` e `editar_matriz_rascunho.py` (novos).
-- `backend/src/gradus/domain/matrix.py`: regras do rascunho (RN-406, RN-407, RN-408).
-- `backend/src/gradus/adapters/llm/prompts/`: `reordenar_ocupacoes`, `matriz_rascunho` e
-  `indicadores_competencia_adicionada`, versionados.
-- `backend/src/gradus/adapters/persistence/`: tabela do rascunho por conta e migração Alembic.
-- `backend/src/gradus/config.py`: `MAX_OCUPACOES_SUGERIDAS`, `MAX_TENTATIVAS_RASCUNHO`,
-  `MIN_CASOS_MUDANCA_AREA`, `MIN_CASOS_RASCUNHO` (os que ainda não existirem).
-- `dados/tipos_prova_padrao.yaml`.
-- `frontend/src/`: telas de cargo em texto livre e de edição do rascunho; chaves em `pt-BR.json` e `en.json`.
-- `backend/evaluation/data/`: casos de mudança de área e de rascunho.
+- `backend/src/gradus/use_cases/set_goal.py`: occupation suggestion and confirmation.
+- `backend/src/gradus/use_cases/generate_draft_matrix.py` and `edit_draft_matrix.py` (new).
+- `backend/src/gradus/domain/matrix.py`: draft rules (RN-406, RN-407, RN-408).
+- `backend/src/gradus/adapters/llm/prompts/`: `reorder_occupations`, `draft_matrix` and
+  `added_competency_indicators`, versioned.
+- `backend/src/gradus/adapters/persistence/`: draft table per account and Alembic migration.
+- `backend/src/gradus/config.py`: `MAX_SUGGESTED_OCCUPATIONS`, `MAX_DRAFT_ATTEMPTS`,
+  `MIN_AREA_CHANGE_CASES`, `MIN_DRAFT_CASES` (the ones that do not exist yet).
+- `data/default_proof_types.yaml`.
+- `frontend/src/`: free-text role and draft editing screens; keys in `pt-BR.json` and `en.json`.
+- `backend/evaluation/data/`: area change and draft cases.
 
-## Tarefas
+## Tasks
 
-Cada tarefa vira um branch `etapa-11/<slug>` e um PR. Ordem de execução de cima para baixo.
+Each task becomes a `stage-11/<slug>` branch and a PR. Execution order from top to bottom.
 
-- [ ] **11.1 Sugestão de ocupações para cargo em texto livre** · RN-402, RN-204, RN-205, RN-207, RN-808, RN-814 · Tamanho M · Depende de: 10.1, etapas 4 e 5
-  - Teste primeiro: `test_rn402_busca_devolve_no_maximo_max_ocupacoes_sugeridas`;
-    `test_rn402_busca_cobre_esco_pt_esco_en_e_cbo`; `test_rn402_llm_so_reordena_resultados_da_busca`
-    (LLM falso que devolve código fora da lista, ou omite um: o código descarta a reordenação e mantém
-    a ordem lexical); `test_rn207_cargo_digitado_passa_pelo_anonimizador_antes_do_llm`;
-    `test_rn205_falha_do_anonimizador_nao_chama_llm_na_sugestao`.
-  - Implementação: `set_goal.sugerir_ocupacoes(texto, idioma)`, com a busca da 10.1;
-    `MAX_OCUPACOES_SUGERIDAS` em `config.py`; prompt `reordenar_ocupacoes` que recebe só o texto
-    anonimizado e os resultados e devolve, por schema, a ordem dos códigos e uma explicação curta,
-    filtrada pela RN-808.
-  - Pronto quando: `uv run pytest -k "rn402 or rn207 or rn205"` passa; `uv run lint-imports` passa.
+- [ ] **11.1 Occupation suggestion for a free-text role** · RN-402, RN-204, RN-205, RN-207, RN-808, RN-814 · Size M · Depends on: 10.1, stages 4 and 5
+  - Test first: `test_rn402_search_returns_at_most_max_suggested_occupations`;
+    `test_rn402_search_covers_esco_pt_esco_en_and_cbo`; `test_rn402_llm_only_reorders_search_results`
+    (fake LLM that returns a code outside the list, or omits one: the code discards the reordering
+    and keeps the lexical order); `test_rn207_typed_role_goes_through_anonymizer_before_llm`;
+    `test_rn205_anonymizer_failure_does_not_call_llm_in_suggestion`.
+  - Implementation: `set_goal.suggest_occupations(text, language)`, with the search from 10.1;
+    `MAX_SUGGESTED_OCCUPATIONS` in `config.py`; `reorder_occupations` prompt that receives only the
+    anonymized text and the results and returns, through a schema, the order of the codes and a short
+    explanation, filtered by RN-808.
+  - Done when: `uv run pytest -k "rn402 or rn207 or rn205"` passes; `uv run lint-imports` passes.
 
-- [ ] **11.2 Confirmação da ocupação e matriz curada equivalente** · RN-402, RN-103 · Tamanho M · Depende de: 11.1, etapa 6
-  - Teste primeiro: `test_rn402_etapa_so_avanca_com_ocupacao_confirmada` (sessão continua em
-    OBJETIVO); `test_rn402_ocupacao_fora_das_sugestoes_e_recusada`;
-    `test_rn402_ocupacao_com_mesmas_referencias_usa_matriz_curada`;
-    `test_rn103_ocupacao_sem_cargo_curado_segue_para_rascunho`.
-  - Implementação: `set_goal.confirmar_ocupacao(codigo)`; as sugestões mostradas ficam no
-    estado da sessão; a resolução para matriz curada usa as `referencias` das matrizes de `dados/matrizes/`.
-  - Bloqueio: Q-11-1 (só a regra de equivalência e o teste correspondente).
-  - Pronto quando: os testes passam com portas falsas.
+- [ ] **11.2 Occupation confirmation and equivalent curated matrix** · RN-402, RN-103 · Size M · Depends on: 11.1, stage 6
+  - Test first: `test_rn402_stage_only_advances_with_confirmed_occupation` (session stays in
+    GOAL); `test_rn402_occupation_outside_suggestions_is_refused`;
+    `test_rn402_occupation_with_same_references_uses_curated_matrix`;
+    `test_rn103_occupation_without_curated_role_goes_to_draft`.
+  - Implementation: `set_goal.confirm_occupation(code)`; the suggestions shown stay in the session
+    state; the resolution to a curated matrix uses the `references` of the matrices in `data/matrices/`.
+  - Blocked by: Q-11-1 (only the equivalence rule and the corresponding test).
+  - Done when: the tests pass with fake ports.
 
-- [ ] **11.3 Geração do rascunho pelo LLM** · RN-406, RN-105, RN-204, RN-408, RN-814 · Tamanho M · Depende de: 11.2, etapa 5
-  - Teste primeiro: `test_rn406_entrada_do_llm_tem_so_ocupacao_dimensoes_e_escala` (o prompt montado
-    não contém texto da pessoa: nem o cargo digitado, nem currículo, nem mensagens);
-    `test_rn406_ocupacao_confirmada_traz_descricao_e_habilidades_da_copia_local`;
-    `test_rn105_rascunho_tem_textos_em_pt_e_en`; `test_rn408_schema_do_rascunho_nao_tem_requisitos_formais`.
-  - Implementação: prompt `matriz_rascunho` versionado; schema Pydantic da saída (competências com
-    nome e descrição pt/en, importância, indicadores 1 a 4, `referencia_esco` ou marca transversal,
-    degraus e nível esperado), sem campo de requisitos formais; temperatura 0. Se a cópia local não
-    tiver habilidades e ligação ocupação–habilidade, estender `backend/scripts/download_references.py`
-    e rodá-lo (nunca editar `dados/referencias/` à mão).
-  - Bloqueio: Q-11-2 (ocupação só da CBO), Q-11-6 (degraus do rascunho).
-  - Pronto quando: os testes passam com LLM falso.
+- [ ] **11.3 Draft generation by the LLM** · RN-406, RN-105, RN-204, RN-408, RN-814 · Size M · Depends on: 11.2, stage 5
+  - Test first: `test_rn406_llm_input_has_only_occupation_dimensions_and_scale` (the assembled prompt
+    contains no text from the person: not the typed role, nor the resume, nor messages);
+    `test_rn406_confirmed_occupation_brings_description_and_skills_from_local_copy`;
+    `test_rn105_draft_has_texts_in_pt_and_en`; `test_rn408_draft_schema_has_no_formal_requirements`.
+  - Implementation: versioned `draft_matrix` prompt; Pydantic schema of the output (competencies with
+    name and description in pt/en, importance, indicators 1 to 4, `esco_reference` or cross-cutting
+    mark, rungs and expected level), with no formal requirements field; temperature 0. If the local
+    copy does not have skills and the occupation–skill link, extend
+    `backend/scripts/download_references.py` and run it (never edit `data/references/` by hand).
+  - Blocked by: Q-11-2 (CBO-only occupation), Q-11-6 (draft rungs).
+  - Done when: the tests pass with a fake LLM.
 
-- [ ] **11.4 Validação do rascunho, novas tentativas e erro** · RN-404, RN-406, RN-408, RN-403 · Tamanho M · Depende de: 11.3
-  - Teste primeiro: `test_rn406_referencia_esco_inexistente_reprova_rascunho`;
-    `test_rn406_competencia_transversal_sem_referencia_e_aceita`;
-    `test_rn406_tenta_de_novo_ate_max_tentativas_rascunho`;
-    `test_rn406_apos_ultima_falha_mostra_erro_e_sugere_cargo_curado`;
-    `test_rn408_rascunho_sempre_sem_requisitos_formais`;
-    `test_rn404_rascunho_valido_tem_fonte_rascunho_e_curadoria_vazia`.
-  - Implementação: `domain/matriz.validar_rascunho(matriz, codigos_esco_existentes)`, pura (o caso de
-    uso passa o conjunto de códigos lido da porta `References`); laço de tentativas em
-    `gerar_matriz_rascunho`; o código monta `requisitos_formais = []`, `curadoria = None` e
-    `fonte = RASCUNHO`. Descartes contados nas métricas, sem texto.
-  - Bloqueio: Q-11-3 (marca de dimensão transversal e ligação com a ocupação), Q-11-4 (contagem das
-    tentativas), Q-11-5 (cargo curado mais próximo).
-  - Pronto quando: os testes passam; `uv run mypy src` passa.
+- [ ] **11.4 Draft validation, new attempts and error** · RN-404, RN-406, RN-408, RN-403 · Size M · Depends on: 11.3
+  - Test first: `test_rn406_nonexistent_esco_reference_rejects_draft`;
+    `test_rn406_cross_cutting_competency_without_reference_is_accepted`;
+    `test_rn406_tries_again_up_to_max_draft_attempts`;
+    `test_rn406_after_last_failure_shows_error_and_suggests_curated_role`;
+    `test_rn408_draft_always_without_formal_requirements`;
+    `test_rn404_valid_draft_has_draft_source_and_empty_curation`.
+  - Implementation: `domain/matrix.validate_draft(matrix, existing_esco_codes)`, pure (the use case
+    passes the set of codes read from the `References` port); attempt loop in
+    `generate_draft_matrix`; the code assembles `formal_requirements = []`, `curation = None` and
+    `source = DRAFT`. Discards counted in the metrics, without text.
+  - Blocked by: Q-11-3 (cross-cutting dimension mark and link with the occupation), Q-11-4 (attempt
+    count), Q-11-5 (closest curated role).
+  - Done when: the tests pass; `uv run mypy src` passes.
 
-- [ ] **11.5 Tipos de prova padrão para rascunho** · RN-605 · Tamanho P · Depende de: etapa 7
-  - Teste primeiro: `test_rn605_rascunho_usa_tipos_de_prova_padrao`;
-    `test_rn605_tipos_prova_padrao_tem_nome_e_descricao_em_pt_e_en`.
-  - Implementação: `dados/tipos_prova_padrao.yaml` com tipos genéricos, independentes de área, em PR
-    próprio e com revisão do autor (se a etapa 7 já criou o arquivo, a tarefa só acrescenta o teste do
-    rascunho). O código preenche `tipos_prova` do rascunho com esse arquivo; o LLM não escolhe.
-  - Pronto quando: os testes passam; autor fez o merge.
+- [ ] **11.5 Default proof types for a draft** · RN-605 · Size S · Depends on: stage 7
+  - Test first: `test_rn605_draft_uses_default_proof_types`;
+    `test_rn605_default_proof_types_have_name_and_description_in_pt_and_en`.
+  - Implementation: `data/default_proof_types.yaml` with generic, area-independent types, in its own
+    PR and with review by the author (if stage 7 already created the file, the task only adds the
+    draft test). The code fills the draft's `proof_types` with this file; the LLM does not choose.
+  - Done when: the tests pass; the author has merged.
 
-- [ ] **11.6 Rascunho guardado só na conta da pessoa** · RN-407, RN-410, RN-803, RN-805, RN-806 · Tamanho M · Depende de: 11.4, etapa 8
-  - Teste primeiro: `test_rn407_rascunho_so_e_lido_pela_conta_dona`;
-    `test_rn407_nenhum_caminho_grava_rascunho_em_dados_matrizes` (teste de arquitetura: o adaptador de
-    matrizes curadas não tem método de escrita); `test_rn410_plano_com_rascunho_registra_matriz_id_e_versao`;
-    `test_rn805_excluir_conta_apaga_rascunhos`; `test_rn806_baixar_meus_dados_inclui_rascunhos`.
-  - Implementação: tabela do rascunho por conta e migração Alembic; `MatrixRepository` devolve a
-    curada do YAML e o rascunho do banco, sempre filtrando pela conta.
-  - Pronto quando: `uv run alembic upgrade head` aplica a migração; os testes passam.
+- [ ] **11.6 Draft stored only in the person's account** · RN-407, RN-410, RN-803, RN-805, RN-806 · Size M · Depends on: 11.4, stage 8
+  - Test first: `test_rn407_draft_is_only_read_by_owner_account`;
+    `test_rn407_no_path_writes_draft_to_data_matrices` (architecture test: the curated matrices
+    adapter has no write method); `test_rn410_plan_with_draft_records_matrix_id_and_version`;
+    `test_rn805_deleting_account_deletes_drafts`; `test_rn806_download_my_data_includes_drafts`.
+  - Implementation: draft table per account and Alembic migration; `MatrixRepository` returns the
+    curated one from the YAML and the draft from the database, always filtering by account.
+  - Done when: `uv run alembic upgrade head` applies the migration; the tests pass.
 
-- [ ] **11.7 Edição do rascunho pela pessoa** · RN-407, RN-503, RN-204, RN-205, RN-207 · Tamanho M · Depende de: 11.6
-  - Teste primeiro: `test_rn407_competencia_adicionada_fica_marcada_e_sem_referencia_esco`;
-    `test_rn407_indicadores_invalidos_duas_vezes_nao_adicionam_competencia`;
-    `test_rn207_nome_da_competencia_adicionada_passa_pelo_anonimizador`;
-    `test_rn407_remover_competencia_e_mudar_importancia_e_nivel_esperado`;
-    `test_rn503_editar_nivel_esperado_recalcula_lacunas`;
-    `test_rn407_edicao_respeita_limites_de_competencias`.
-  - Implementação: `use_cases/editar_matriz_rascunho.py`; prompt `indicadores_competencia_adicionada`
-    (recebe o nome e a descrição anonimizados); o código valida o schema e revalida o rascunho.
-  - Bloqueio: Q-11-8 (limites após edição e versão do rascunho).
-  - Pronto quando: os testes passam.
+- [ ] **11.7 Draft editing by the person** · RN-407, RN-503, RN-204, RN-205, RN-207 · Size M · Depends on: 11.6
+  - Test first: `test_rn407_added_competency_is_marked_and_without_esco_reference`;
+    `test_rn407_invalid_indicators_twice_do_not_add_competency`;
+    `test_rn207_added_competency_name_goes_through_anonymizer`;
+    `test_rn407_remove_competency_and_change_importance_and_expected_level`;
+    `test_rn503_editing_expected_level_recalculates_gaps`;
+    `test_rn407_editing_respects_competency_limits`.
+  - Implementation: `use_cases/edit_draft_matrix.py`; `added_competency_indicators` prompt
+    (receives the anonymized name and description); the code validates the schema and revalidates
+    the draft.
+  - Blocked by: Q-11-8 (limits after editing and draft version).
+  - Done when: the tests pass.
 
-- [ ] **11.8 Plano e exportação com matriz rascunho** · RN-407, RN-408, RN-601, RN-613, RN-812 · Tamanho M · Depende de: 11.6, etapa 7
-  - Teste primeiro: `test_rn601_plano_de_rascunho_comeca_pelo_aviso_de_rascunho`;
-    `test_rn408_plano_de_rascunho_mostra_aviso_no_lugar_dos_requisitos` (texto pt-BR exato da RN-408);
-    `test_rn613_exportacao_pdf_e_markdown_de_rascunho_traz_rotulo`;
-    `test_rn407_plano_de_rascunho_registra_matriz_rascunho_verdadeiro`.
-  - Implementação: template do plano e exportação da etapa 7; rótulo da RN-407 e aviso da RN-408 como
-    chaves de tradução.
-  - Bloqueio: Q-11-11 (só os textos em inglês).
-  - Pronto quando: os testes passam; o PDF e o Markdown de um plano de rascunho sintético mostram o rótulo.
+- [ ] **11.8 Plan and export with a draft matrix** · RN-407, RN-408, RN-601, RN-613, RN-812 · Size M · Depends on: 11.6, stage 7
+  - Test first: `test_rn601_draft_plan_starts_with_draft_notice`;
+    `test_rn408_draft_plan_shows_notice_in_place_of_requirements` (exact pt-BR text from RN-408);
+    `test_rn613_pdf_and_markdown_export_of_draft_has_label`;
+    `test_rn407_draft_plan_records_draft_matrix_true`.
+  - Implementation: plan template and export from stage 7; RN-407 label and RN-408 notice as
+    translation keys.
+  - Blocked by: Q-11-11 (only the English texts).
+  - Done when: the tests pass; the PDF and the Markdown of a synthetic draft plan show the label.
 
-- [ ] **11.9 Mudança de área** · RN-409, RN-104, RN-501 · Tamanho M · Depende de: 11.4, etapa 6
-  - Teste primeiro: `test_rn409_avaliacao_envia_ao_llm_so_a_matriz_do_alvo`;
-    `test_rn409_evidencia_de_outra_area_sustenta_indicador_do_alvo` (matrizes de teste em `tests/`;
-    LLM falso cita indicador da matriz-alvo com evidência de outra área; nível aceito pela RN-304);
-    `test_rn409_evidencia_que_nao_sustenta_indicador_do_alvo_nao_conta`;
-    `test_rn104_alvo_rascunho_deriva_tipo_de_transicao`;
-    `test_rn104_tipo_de_transicao_nao_muda_lacunas_nem_horas` (Hypothesis: mesmas entradas com tipos
-    diferentes dão as mesmas lacunas, prioridades e horas).
-  - Implementação: sobretudo testes; área do rascunho e derivação do tipo conforme a Q-11-7.
-  - Bloqueio: Q-11-7 (só a derivação com alvo rascunho ou cargo atual em texto livre).
-  - Pronto quando: os testes passam.
+- [ ] **11.9 Area change** · RN-409, RN-104, RN-501 · Size M · Depends on: 11.4, stage 6
+  - Test first: `test_rn409_assessment_sends_llm_only_target_matrix`;
+    `test_rn409_evidence_from_other_area_supports_target_indicator` (test matrices in `tests/`;
+    fake LLM cites an indicator of the target matrix with evidence from another area; level accepted
+    by RN-304); `test_rn409_evidence_that_does_not_support_target_indicator_does_not_count`;
+    `test_rn104_draft_target_derives_transition_type`;
+    `test_rn104_transition_type_does_not_change_gaps_or_hours` (Hypothesis: the same inputs with
+    different types give the same gaps, priorities and hours).
+  - Implementation: mostly tests; draft area and type derivation according to Q-11-7.
+  - Blocked by: Q-11-7 (only the derivation with a draft target or a current role in free text).
+  - Done when: the tests pass.
 
-- [ ] **11.10 Mudança de objetivo entre matrizes diferentes** · RN-514 · Tamanho M · Depende de: 11.6, etapa 6
-  - Teste primeiro: `test_rn514_tipo_e_evidencia_mantidos_por_mesmo_id_entre_matrizes`;
-    `test_rn514_tipo_e_evidencia_mantidos_por_mesma_referencia_esco` (curada → rascunho e volta);
-    `test_rn514_referencia_esco_vazia_nao_casa`; `test_rn514_perguntas_feitas_recomeca`.
-  - Implementação: estender a troca de objetivo da etapa 6 para matrizes diferentes.
-  - Bloqueio: Q-11-9 (semântica do casamento por `referencia_esco`) e Q-10-7 (IDs entre matrizes).
-  - Pronto quando: os testes passam.
+- [ ] **11.10 Goal change between different matrices** · RN-514 · Size M · Depends on: 11.6, stage 6
+  - Test first: `test_rn514_kind_and_evidence_kept_by_same_id_across_matrices`;
+    `test_rn514_kind_and_evidence_kept_by_same_esco_reference` (curated → draft and back);
+    `test_rn514_empty_esco_reference_does_not_match`; `test_rn514_questions_asked_restarts`.
+  - Implementation: extend the goal change from stage 6 to different matrices.
+  - Blocked by: Q-11-9 (semantics of matching by `esco_reference`) and Q-10-7 (IDs across matrices).
+  - Done when: the tests pass.
 
-- [ ] **11.11 Frontend: cargo em texto livre, sugestões e confirmação** · RN-402, RN-406, RN-812, RN-813 · Tamanho M · Depende de: 11.2, 11.4, etapa 9
-  - Teste primeiro: `test_rn402_api_sugere_ocupacoes_e_aceita_so_confirmacao_entre_elas` (FastAPI);
-    testes de componente "RN-402: mostra só as ocupações devolvidas pela API" e "RN-406: erro do
-    rascunho mostra a sugestão de cargo curado".
-  - Implementação: rotas na `api/`; tela de objetivo com campo de texto livre, lista de sugestões,
-    confirmação e erro; chaves pt-BR e en.
-  - Pronto quando: `uv run pytest -k rn402` e os testes, o lint e o build do frontend passam; a
-    checagem de acessibilidade da etapa 9 passa nas telas novas.
+- [ ] **11.11 Frontend: free-text role, suggestions and confirmation** · RN-402, RN-406, RN-812, RN-813 · Size M · Depends on: 11.2, 11.4, stage 9
+  - Test first: `test_rn402_api_suggests_occupations_and_only_accepts_confirmation_among_them`
+    (FastAPI); component tests "RN-402: shows only the occupations returned by the API" and "RN-406:
+    draft error shows the curated role suggestion".
+  - Implementation: routes in `api/`; goal screen with a free-text field, suggestion list,
+    confirmation and error; pt-BR and en keys.
+  - Done when: `uv run pytest -k rn402` and the frontend tests, lint and build pass; the stage 9
+    accessibility check passes on the new screens.
 
-- [ ] **11.12 Frontend: rótulo em toda tela e edição do rascunho** · RN-407, RN-811, RN-812, RN-813 · Tamanho M · Depende de: 11.7, 11.8, 11.11
-  - Teste primeiro: `test_rn407_api_marca_fonte_rascunho_em_toda_resposta_com_a_matriz`; teste de
-    componente "RN-407: rótulo aparece em objetivo, lacunas, entrevista, plano e exportação".
-  - Implementação: componente único de rótulo usado em todas as telas que recebem matriz; tela de
-    edição (remover e adicionar competência, mudar importância e nível esperado).
-  - Pronto quando: os testes, o lint e o build do frontend passam; checagem de acessibilidade passa.
+- [ ] **11.12 Frontend: label on every screen and draft editing** · RN-407, RN-811, RN-812, RN-813 · Size M · Depends on: 11.7, 11.8, 11.11
+  - Test first: `test_rn407_api_marks_draft_source_in_every_response_with_the_matrix`; component
+    test "RN-407: label appears in goal, gaps, interview, plan and export".
+  - Implementation: a single label component used on every screen that receives a matrix; editing
+    screen (remove and add a competency, change importance and expected level).
+  - Done when: the frontend tests, lint and build pass; the accessibility check passes.
 
-- [ ] **11.13 Casos de mudança de área** · RN-901, RN-902, RN-903, RN-409, RN-104 · Tamanho G (a RN-902 exige `MIN_CASOS_MUDANCA_AREA` casos de uma vez; conjunto parcial reprova o teste de composição) · Depende de: 11.9, 10.15, etapa 3
-  - Teste primeiro: `test_rn902_conjunto_tem_min_casos_mudanca_area`;
-    `test_rn104_caso_de_mudanca_de_area_tem_tipo_mudanca_area_no_rotulo`.
-  - Implementação: casos sintéticos com cargo atual em outra área (TECNOLOGIA ↔ ENFERMAGEM e OUTRA →
-    curado), alvo curado, metade pt e metade en; ao menos um com evidência de outra área que sustenta
-    indicador do alvo e um em que não sustenta; rótulo-ouro e persona como no protocolo da etapa 10;
-    revisão do autor.
-  - Bloqueio: Q-11-12 (só a contagem, se casos puderem valer em mais de uma categoria).
-  - Pronto quando: `uv run pytest -k rn902` passa; `uv run python -m evaluation.run` sem meta 0
-    acima de 0; autor fez o merge.
+- [ ] **11.13 Area change cases** · RN-901, RN-902, RN-903, RN-409, RN-104 · Size L (RN-902 requires `MIN_AREA_CHANGE_CASES` cases at once; a partial set fails the composition test) · Depends on: 11.9, 10.15, stage 3
+  - Test first: `test_rn902_set_has_min_area_change_cases`;
+    `test_rn104_area_change_case_has_area_change_type_in_label`.
+  - Implementation: synthetic cases with a current role in another area (TECHNOLOGY ↔ NURSING and
+    OTHER → curated), curated target, half pt and half en; at least one with evidence from another
+    area that supports a target indicator and one where it does not; gold label and persona as in
+    the stage 10 protocol; review by the author.
+  - Blocked by: Q-11-12 (only the count, if cases can count in more than one category).
+  - Done when: `uv run pytest -k rn902` passes; `uv run python -m evaluation.run` with no target-0
+    metric above 0; the author has merged.
 
-- [ ] **11.14 Casos com cargo-alvo sem matriz curada** · RN-901, RN-902, RN-903, RN-406 · Tamanho G (mesmo motivo da 11.13, com `MIN_CASOS_RASCUNHO`) · Depende de: 11.4, 11.6, etapa 3
-  - Teste primeiro: `test_rn902_conjunto_tem_min_casos_rascunho`;
-    `test_rn902_caso_rascunho_aponta_ocupacao_existente_na_copia_local`.
-  - Implementação: ocupações-alvo escolhidas com `consultar_referencias.py` (códigos só das cópias
-    locais); currículos e personas sintéticos; rótulo-ouro no formato que a Q-11-10 definir.
-  - Bloqueio: Q-11-10 (formato do rótulo-ouro com matriz gerada) e Q-11-12.
-  - Pronto quando: como na 11.13.
+- [ ] **11.14 Cases with a target role without a curated matrix** · RN-901, RN-902, RN-903, RN-406 · Size L (same reason as 11.13, with `MIN_DRAFT_CASES`) · Depends on: 11.4, 11.6, stage 3
+  - Test first: `test_rn902_set_has_min_draft_cases`;
+    `test_rn902_draft_case_points_to_occupation_existing_in_local_copy`.
+  - Implementation: target occupations chosen with `query_references.py` (codes only from the local
+    copies); synthetic resumes and personas; gold label in the format Q-11-10 defines.
+  - Blocked by: Q-11-10 (gold label format with a generated matrix) and Q-11-12.
+  - Done when: as in 11.13.
 
-- [ ] **11.15 Avaliação com mudança de área e rascunho** · RN-904, RN-905, RN-908 · Tamanho M · Depende de: 11.13, 11.14
-  - Teste primeiro: `test_rn904_relatorio_separa_mudanca_de_area_e_rascunho`;
-    `test_rn908_relatorio_registra_versao_do_prompt_do_rascunho`;
-    `test_rn904_tentativas_e_falhas_do_rascunho_contadas_sem_texto`.
-  - Implementação: `evaluation/run.py` inclui os casos novos em todas as métricas da RN-904, com
-    quebra por categoria; para rascunho, registra versão do prompt e código da ocupação.
-  - Pronto quando: `uv run python -m evaluation.run` grava relatório com as categorias novas e nenhuma
-    métrica de meta 0 acima de 0.
+- [ ] **11.15 Evaluation with area change and draft** · RN-904, RN-905, RN-908 · Size M · Depends on: 11.13, 11.14
+  - Test first: `test_rn904_report_separates_area_change_and_draft`;
+    `test_rn908_report_records_draft_prompt_version`;
+    `test_rn904_draft_attempts_and_failures_counted_without_text`.
+  - Implementation: `evaluation/run.py` includes the new cases in all RN-904 metrics, with a
+    breakdown by category; for drafts, it records the prompt version and the occupation code.
+  - Done when: `uv run python -m evaluation.run` writes a report with the new categories and no
+    target-0 metric above 0.
 
-## Decisões técnicas
+## Technical decisions
 
-- **Erros do rascunho no log.** Se o rascunho reaproveitar o schema e o caminho de erros da 02.2
-  (`MatrixFileError`), só o `code` vai para log: o rascunho tem competência adicionada pela
-  pessoa e texto escrito pelo LLM (RN-407), e um ID ou chave dele não é conteúdo do repositório
-  como o de uma matriz curada (RN-804).
-- **LLM só reordena:** a reordenação é aceita só se for uma permutação exata dos códigos devolvidos
-  pela busca; qualquer outra saída é descartada e vale a ordem lexical.
-- **Geração com temperatura 0**, como a RN-501, para reduzir variação entre rodadas.
-- **Um rascunho por (conta, ocupação, versão do prompt)**, reaproveitado se a pessoa confirmar a
-  mesma ocupação de novo (mantém as edições e evita custo; RN-814).
-- **Identificador do rascunho** gerado pelo código (prefixo `RASCUNHO_` e UUID), nunca pelo LLM;
-  versão inteira crescente, conforme a Q-11-8.
-- **Validação pura no domínio**, recebendo o conjunto de códigos ESCO existentes; o caso de uso faz a
-  leitura pela porta `References`.
-- **Casos de uso novos** `gerar_matriz_rascunho` e `editar_matriz_rascunho`, chamados por
-  `set_goal`.
-- **Toda resposta da API que carrega matriz informa a `fonte`**, para o frontend rotular sem lógica própria.
+- **Draft errors in the log.** If the draft reuses the schema and the error path from 02.2
+  (`MatrixFileError`), only the `code` goes to the log: the draft has competencies added by the
+  person and text written by the LLM (RN-407), and an ID or key from it is not repository content
+  like that of a curated matrix (RN-804).
+- **The LLM only reorders:** the reordering is accepted only if it is an exact permutation of the
+  codes returned by the search; any other output is discarded and the lexical order applies.
+- **Generation with temperature 0**, like RN-501, to reduce variation between runs.
+- **One draft per (account, occupation, prompt version)**, reused if the person confirms the same
+  occupation again (keeps the edits and avoids cost; RN-814).
+- **Draft identifier** generated by the code (prefix `RASCUNHO_` and a UUID), never by the LLM;
+  increasing integer version, according to Q-11-8.
+- **Pure validation in the domain**, receiving the set of existing ESCO codes; the use case does the
+  reading through the `References` port.
+- **New use cases** `generate_draft_matrix` and `edit_draft_matrix`, called by `set_goal`.
+- **Every API response that carries a matrix reports the `source`**, so the frontend labels it
+  without its own logic.
 
-## Riscos
+## Risks
 
-- **Competências genéricas ou inventadas no rascunho.** Mitigação: `referencia_esco` conferida na
-  cópia local, validação, rótulo "gerada por IA" e edição pela pessoa.
-- **Texto da pessoa no prompt do rascunho.** Mitigação: teste da 11.3 sobre o prompt montado e revisão
-  do `guardiao-privacidade`.
-- **Avaliação instável**, porque o rascunho varia entre rodadas. Mitigação: temperatura 0, rascunho
-  reaproveitado e Q-11-10.
-- **Cópia local sem habilidades da ESCO.** Mitigação: 11.3 estende o script de coleta (RN-405).
-- **Rótulo esquecido em alguma tela.** Mitigação: `fonte` em toda resposta e componente único (11.12).
-- **Sobreposição com as etapas 6, 7 e 9** (RN-514, RN-605 e telas). Mitigação: cada tarefa diz o que
-  reaproveita; se a outra etapa já entregou, a tarefa só acrescenta o caso de rascunho.
+- **Generic or invented competencies in the draft.** Mitigation: `esco_reference` checked against
+  the local copy, validation, "generated by AI" label and editing by the person.
+- **The person's text in the draft prompt.** Mitigation: the 11.3 test on the assembled prompt and
+  review by `privacy-guardian`.
+- **Unstable evaluation**, because the draft varies between runs. Mitigation: temperature 0, reused
+  draft and Q-11-10.
+- **Local copy without ESCO skills.** Mitigation: 11.3 extends the collection script (RN-405).
+- **Label forgotten on some screen.** Mitigation: `source` in every response and a single component
+  (11.12).
+- **Overlap with stages 6, 7 and 9** (RN-514, RN-605 and screens). Mitigation: each task says what
+  it reuses; if the other stage already delivered it, the task only adds the draft case.
 
-## Questões abertas sobre as regras
+## Open questions about the rules
 
-> Respostas do autor na issue #12 (uma issue `duvida-rn` por etapa, com estas questões em checklist).
+> Author's answers in issue #12 (one `duvida-rn` issue per stage, with these questions as a
+> checklist).
 
-- **Q-11-1** (RN-402): "Se a ocupação confirmada tem as mesmas referências de um cargo curado, vale a
-  matriz curada." A ocupação confirmada tem um código (ESCO ou CBO); a matriz curada tem vários. O que
-  é "as mesmas referências"? Opções: (a) o código da ocupação está entre as `referencias` do mesmo
-  sistema na matriz; (b) igualdade de todos os códigos (quase nunca ocorre); (c) (a) mais uma
-  correspondência ESCO–CBO, se houver fonte oficial nas cópias locais. E se duas matrizes curadas
-  tiverem o mesmo código? (i) o validador proíbe código repetido entre matrizes curadas; (ii) a pessoa
-  escolhe entre elas; (iii) vale a primeira pela ordem. Tarefas bloqueadas: 11.2 (equivalência) e,
-  na resposta (i), uma checagem nova nas matrizes da etapa 10.
-- **Q-11-2** (RN-406, RN-402): o rascunho é gerado "a partir da ocupação confirmada (descrição e
-  habilidades da cópia local)" e cada competência precisa de `referencia_esco`. Se a pessoa confirmar
-  uma ocupação que só existe na CBO, de onde vêm as habilidades e as referências ESCO? Opções:
-  (a) só ocupação ESCO gera rascunho; resultado só da CBO serve para achar cargo curado; (b) ocupação
-  da CBO gera rascunho só com competências transversais; (c) as competências podem citar habilidades
-  ESCO achadas por busca lexical na cópia local, mesmo sem ligação com a ocupação; (d) usar uma
-  correspondência CBO–ESCO, se houver fonte oficial nas cópias locais. Tarefas bloqueadas: 11.3 e 11.4
-  (só para ocupações da CBO).
-- **Q-11-3** (RN-406, seção 4): como se marca uma competência "como dimensão transversal"? O modelo
-  tem `referencia_esco: str | None` e `adicionada_pela_pessoa`, mas nenhum campo para isso. Opções:
-  (a) `referencia_esco = None` e `adicionada_pela_pessoa = false` significa transversal; (b) campo
-  novo `dimensao_transversal` com uma das cinco dimensões do glossário; (c) valor reservado em
-  `referencia_esco`. E a `referencia_esco` precisa ser habilidade **ligada à ocupação confirmada** ou
-  basta existir na cópia local? Tarefas bloqueadas: 11.4 (marca e conferência).
-- **Q-11-4** (RN-406, CLAUDE.md "Convenções"): "o LLM tenta de novo até `MAX_TENTATIVAS_RASCUNHO`
-  vezes". Com o valor 2, são 2 tentativas no total ou 1 + 2 = 3? E a nova tentativa genérica por
-  schema inválido (CLAUDE.md) conta dentro desse limite ou é separada? Opções: (a) 2 no total,
-  contando schema inválido e validação reprovada; (b) 1 + 2, contando os dois tipos de falha;
-  (c) schema inválido com sua própria nova tentativa, e `MAX_TENTATIVAS_RASCUNHO` só para reprovação
-  na RN-404. Tarefas bloqueadas: 11.4 (`test_rn406_tenta_de_novo_ate_max_tentativas_rascunho`).
-- **Q-11-5** (RN-406, RN-402): depois da última falha, a etapa "sugere o cargo curado mais próximo
-  pela busca da RN-402", mas essa busca procura ocupações nas cópias da ESCO e da CBO, não cargos
-  curados. Como achar o "mais próximo"? Opções: (a) a mesma busca lexical aplicada ao texto digitado
-  contra os nomes pt e en dos cargos curados; (b) os resultados da busca da RN-402 convertidos em cargo
-  curado pelas `referencias`; (c) mostrar todos os cargos curados. E se nenhum tiver pontuação acima
-  de zero? Tarefas bloqueadas: 11.4 (só o erro) e 11.11 (só a tela de erro).
-- **Q-11-6** (RN-406, RN-401, glossário): quantos degraus tem um rascunho e com que nomes? A RN-401
-  exige degrau-alvo, a ESCO não traz escada e a RN-102 só fala de nomes reais para enfermagem curada.
-  Opções: (a) degrau único sempre; (b) o LLM propõe degraus (nomes sem fonte); (c) conjunto fixo de
-  degraus genéricos, com nomes definidos pelo autor nos arquivos de tradução. Tarefas bloqueadas: 11.3
-  (schema), 11.7 e 11.14.
-- **Q-11-7** (RN-104, seção 4): qual a `area` de uma matriz rascunho e como se deriva o tipo de
-  transição quando o alvo é rascunho? Pela RN-104, cargo atual na área OUTRA sempre dá MUDANCA_AREA,
-  até para quem sobe de nível no mesmo cargo fora de tecnologia e enfermagem. Opções: (a) rascunho
-  sempre OUTRA, e vale a RN-104 literal; (b) a pessoa escolhe a área ao confirmar a ocupação; (c) área
-  derivada do grupo da ocupação por uma tabela mantida à mão, com fonte. E "mesmo cargo" com cargo
-  atual em texto livre: (i) nunca é SUBIR_NIVEL; (ii) compara o texto normalizado; (iii) a pessoa
-  indica. Tarefas bloqueadas: 11.9 (só `test_rn104_alvo_rascunho_deriva_tipo_de_transicao`).
-- **Q-11-8** (RN-407, RN-403, RN-410): quando a pessoa edita o rascunho, (1) valem os limites
-  `MIN_COMPETENCIAS_MATRIZ` e `MAX_COMPETENCIAS_MATRIZ` e o "ao menos um indicador por nível"?
-  (2) cada edição gera nova `matriz_versao`? (3) editar depois de o plano existir altera o plano na
-  hora ou só no próximo check-in (RN-410)? Opções para (1): (a) todos os limites valem e a edição que
-  os quebra é recusada; (b) valem só os de schema, sem mínimo e máximo; (c) a pessoa pode sair dos
-  limites com aviso. Tarefas bloqueadas: 11.7.
-- **Q-11-9** (RN-514): o casamento "pela mesma `referencia_esco`" precisa de regras de borda.
-  (1) `None` nunca casa com `None`? (2) Se duas competências antigas casam com uma nova (ou o
-  contrário), qual tipo vale? (3) O tipo é mantido mesmo quando o novo `nivel_esperado` o contradiz
-  (por exemplo, INFORMACAO mantido com nível aceito abaixo do novo esperado, que pela RN-510 seria
-  COMPETENCIA)? (4) A evidência de conversa carrega `indicador_id` da matriz antiga; na nova, pela
-  RN-304, indicador de outra competência vale 0. Ela é reavaliada pela RN-501 contra os indicadores
-  novos? Opções: (a) manter tipo e evidência literalmente; (b) manter a evidência, reavaliar o nível
-  pela RN-501 e reaplicar a RN-510 para recalcular o tipo; (c) manter só tipos que não dependem de
-  nível (EVIDENCIA, COMPETENCIA por declaração, PENDENTE). Tarefas bloqueadas: 11.10 e 12.8.
-- **Q-11-10** (RN-902, RN-904): o rótulo-ouro traz competências, níveis e lacunas por
-  `competencia_id`, mas o rascunho é gerado em tempo de execução, com IDs que podem variar. Como medir
-  precisão e recall de lacunas nos casos de rascunho? Opções: (a) congelar, por caso, um rascunho
-  revisado pelo autor e avaliar o resto do fluxo contra ele, medindo a geração só pela validação da
-  RN-404; (b) rótulo-ouro por `referencia_esco`; (c) nos casos de rascunho, só as métricas de meta 0 e
-  a nota do juiz. Tarefas bloqueadas: 11.14 (formato do rótulo) e parte da 11.15.
-- **Q-11-11** (RN-407, RN-408, RN-812): a RN-407 dá o rótulo "Matriz rascunho, gerada por IA" e a
-  RN-408 dá o aviso de requisitos só em português; a interface também é em inglês. Opções: (a) o agente
-  propõe a tradução no PR, o autor aprova e a RN é atualizada com o texto en; (b) o autor escreve os
-  textos en na RN antes. Tarefas bloqueadas: 11.8 e 11.12 (só as chaves en).
-- **Q-11-12** (RN-902): as categorias da RN-902 ("para cada cargo curado", "mais" casos de mudança de
-  área e de rascunho) são disjuntas? Um caso de mudança de área com alvo TEC_DADOS conta também para
-  TEC_DADOS? Um caso de rascunho com cargo atual em outra área conta como mudança de área? Opções:
-  (a) disjuntas; (b) um caso conta em todas as categorias em que se encaixa. Se a etapa 3 já tiver
-  questão equivalente, unificar. Tarefas bloqueadas: 11.13 e 11.14 (só a contagem).
+- **Q-11-1** (RN-402): "If the confirmed occupation has the same references as a curated role, the
+  curated matrix applies." The confirmed occupation has one code (ESCO or CBO); the curated matrix
+  has several. What is "the same references"? Options: (a) the occupation's code is among the
+  `references` of the same system in the matrix; (b) equality of all codes (almost never happens);
+  (c) (a) plus an ESCO–CBO correspondence, if there is an official source in the local copies. And
+  if two curated matrices have the same code? (i) the validator forbids a repeated code across
+  curated matrices; (ii) the person chooses between them; (iii) the first one in order applies.
+  Blocked tasks: 11.2 (equivalence) and, with answer (i), a new check on the stage 10 matrices.
+- **Q-11-2** (RN-406, RN-402): the draft is generated "from the confirmed occupation (description
+  and skills from the local copy)" and each competency needs an `esco_reference`. If the person
+  confirms an occupation that exists only in the CBO, where do the skills and the ESCO references
+  come from? Options: (a) only an ESCO occupation generates a draft; a CBO-only result serves to find
+  a curated role; (b) a CBO occupation generates a draft with only cross-cutting competencies;
+  (c) the competencies can cite ESCO skills found by lexical search in the local copy, even without
+  a link to the occupation; (d) use a CBO–ESCO correspondence, if there is an official source in the
+  local copies. Blocked tasks: 11.3 and 11.4 (only for CBO occupations).
+- **Q-11-3** (RN-406, section 4): how is a competency marked "as a cross-cutting dimension"? The
+  model has `esco_reference: str | None` and `added_by_person`, but no field for this. Options:
+  (a) `esco_reference = None` and `added_by_person = false` means cross-cutting; (b) a new field
+  `dimensao_transversal` with one of the five dimensions of the glossary; (c) a reserved value in
+  `esco_reference`. And does the `esco_reference` need to be a skill **linked to the confirmed
+  occupation**, or is it enough for it to exist in the local copy? Blocked tasks: 11.4 (mark and
+  check).
+- **Q-11-4** (RN-406, CLAUDE.md "Conventions"): "the LLM tries again up to `MAX_DRAFT_ATTEMPTS`
+  times". With the value 2, is it 2 attempts in total or 1 + 2 = 3? And does the generic new attempt
+  for an invalid schema (CLAUDE.md) count within that limit or is it separate? Options: (a) 2 in
+  total, counting invalid schema and failed validation; (b) 1 + 2, counting both kinds of failure;
+  (c) invalid schema with its own new attempt, and `MAX_DRAFT_ATTEMPTS` only for failing RN-404.
+  Blocked tasks: 11.4 (`test_rn406_tries_again_up_to_max_draft_attempts`).
+- **Q-11-5** (RN-406, RN-402): after the last failure, the stage "suggests the closest curated role
+  through RN-402's search", but that search looks for occupations in the ESCO and CBO copies, not
+  curated roles. How is the "closest" found? Options: (a) the same lexical search applied to the
+  typed text against the pt and en names of the curated roles; (b) the results of the RN-402 search
+  converted into a curated role through the `references`; (c) show all curated roles. And if none
+  has a score above zero? Blocked tasks: 11.4 (only the error) and 11.11 (only the error screen).
+- **Q-11-6** (RN-406, RN-401, glossary): how many rungs does a draft have, and with what names?
+  RN-401 requires a target rung, ESCO has no ladder and RN-102 only talks about real names for
+  curated nursing. Options: (a) always a single rung; (b) the LLM proposes rungs (names without a
+  source); (c) a fixed set of generic rungs, with names defined by the author in the translation
+  files. Blocked tasks: 11.3 (schema), 11.7 and 11.14.
+- **Q-11-7** (RN-104, section 4): what is the `area` of a draft matrix and how is the transition
+  type derived when the target is a draft? By RN-104, a current role in the OTHER area always gives
+  AREA_CHANGE, even for someone who levels up in the same role outside technology and nursing.
+  Options: (a) draft always OTHER, and RN-104 applies literally; (b) the person chooses the area when
+  confirming the occupation; (c) area derived from the occupation's group by a table maintained by
+  hand, with a source. And "same role" with a current role in free text: (i) it is never LEVEL_UP;
+  (ii) compare the normalized text; (iii) the person indicates it. Blocked tasks: 11.9 (only
+  `test_rn104_draft_target_derives_transition_type`).
+- **Q-11-8** (RN-407, RN-403, RN-410): when the person edits the draft, (1) do the
+  `MIN_MATRIX_COMPETENCIES` and `MAX_MATRIX_COMPETENCIES` limits and the "at least one indicator per
+  level" apply? (2) does each edit generate a new `matrix_version`? (3) does editing after the plan
+  exists change the plan immediately or only at the next check-in (RN-410)? Options for (1): (a) all
+  limits apply and an edit that breaks them is refused; (b) only the schema ones apply, without
+  minimum and maximum; (c) the person can go outside the limits with a warning. Blocked tasks: 11.7.
+- **Q-11-9** (RN-514): matching "by the same `esco_reference`" needs edge rules. (1) `None` never
+  matches `None`? (2) If two old competencies match a new one (or the other way around), which type
+  applies? (3) Is the type kept even when the new `expected_level` contradicts it (for example,
+  INFORMATION kept with an accepted level below the new expected one, which by RN-510 would be
+  COMPETENCY)? (4) Conversation evidence carries the `indicator_id` of the old matrix; in the new
+  one, by RN-304, an indicator of another competency is worth 0. Is it reassessed by RN-501 against
+  the new indicators? Options: (a) keep type and evidence literally; (b) keep the evidence, reassess
+  the level by RN-501 and reapply RN-510 to recalculate the type; (c) keep only types that do not
+  depend on level (EVIDENCE, COMPETENCY by claim, PENDING). Blocked tasks: 11.10 and 12.8.
+- **Q-11-10** (RN-902, RN-904): the gold label has competencies, levels and gaps by
+  `competency_id`, but the draft is generated at run time, with IDs that may vary. How are gap
+  precision and recall measured in the draft cases? Options: (a) freeze, per case, a draft reviewed
+  by the author and evaluate the rest of the flow against it, measuring the generation only by the
+  RN-404 validation; (b) gold label by `esco_reference`; (c) in the draft cases, only the target-0
+  metrics and the judge's score. Blocked tasks: 11.14 (label format) and part of 11.15.
+- **Q-11-11** (RN-407, RN-408, RN-812): RN-407 gives the label "Matriz rascunho, gerada por IA" and
+  RN-408 gives the requirements notice only in Portuguese; the interface is also in English.
+  Options: (a) the agent proposes the translation in the PR, the author approves and the RN is
+  updated with the en text; (b) the author writes the en texts in the RN first. Blocked tasks: 11.8
+  and 11.12 (only the en keys).
+- **Q-11-12** (RN-902): are the RN-902 categories ("for each curated role", "plus" area change and
+  draft cases) disjoint? Does an area change case with target TEC_DADOS also count for TEC_DADOS?
+  Does a draft case with a current role in another area count as an area change? Options:
+  (a) disjoint; (b) a case counts in every category it fits. If stage 3 already has an equivalent
+  question, unify them. Blocked tasks: 11.13 and 11.14 (only the count).

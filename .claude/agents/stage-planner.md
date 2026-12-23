@@ -1,6 +1,6 @@
 ---
 name: stage-planner
-description: Plans one or more stages of the Gradus "Implementation order" and writes the plan to docs/plano/etapa-NN-<slug>.md (stage-NN-<slug>.md once the plan moves to docs/plan/). Use in parallel, one per group of stages, from the /plan skill.
+description: Plans one or more stages of the Gradus "Implementation order" and writes the plan to docs/plan/stage-NN-<slug>.md. Use in parallel, one per group of stages, from the /plan skill.
 tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
@@ -13,16 +13,16 @@ The request brings: the path of the worktree to write in, the stages (numbers fr
 and, sometimes, notes from the coordinator. Read before planning:
 
 1. All of `CLAUDE.md` (golden rules, architecture, structure, conventions, implementation order,
-   and "The plan", which maps the old names still used in the Portuguese stage files).
+   and "The plan").
 2. `docs/business-rules.md`: the sections your stages touch, plus its glossary and data model.
-3. `docs/plano/_modelo.md`: the mandatory format.
+3. `docs/plan/_template.md`: the mandatory format.
 4. What already exists in `backend/`, `frontend/`, `data/` and `docs/adr/`.
 
 ## Output
 
-One file per stage, `docs/plano/etapa-NN-<slug>.md` (NN with two digits, the file name kept
+One file per stage, `docs/plan/stage-NN-<slug>.md` (NN with two digits, the file name kept
 until the follow-up that moves the plan to `docs/plan/stage-NN-<slug>.md`), following the
-template, written in English, **inside the given worktree**. Nothing outside `docs/plano/`.
+template, written in English, **inside the given worktree**. Nothing outside `docs/plan/`.
 
 When done, answer the coordinator with: the files written, the list of RN covered per stage, the
 dependencies between stages and the open questions (the full text of each).

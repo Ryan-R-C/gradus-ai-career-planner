@@ -6,10 +6,8 @@ Reads the IDs from docs/business-rules.md (the source of the rules) and checks w
     python3 scripts/rn_traceability.py           # plan: is every rule in some stage?
     python3 scripts/rn_traceability.py --code    # code: which rules already have a test and an implementation?
 
-In plan mode, it exits with code 1 if some rule is not in any stage file. The stage files are
-docs/plano/etapa-*.md today (in Portuguese); stage-*.md files, in docs/plano/ or in docs/plan/
-(where the follow-up translation moves them), are read too. In code mode, it only reports (the
-code grows stage by stage).
+In plan mode, it exits with code 1 if some rule is not in any stage file
+(docs/plan/stage-*.md). In code mode, it only reports (the code grows stage by stage).
 """
 
 import argparse
@@ -20,8 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SPECIFICATION = ROOT / "docs" / "business-rules.md"
-PLAN_FOLDERS = (ROOT / "docs" / "plano", ROOT / "docs" / "plan")
-STAGE_PATTERNS = ("etapa-*.md", "stage-*.md")
+PLAN_FOLDERS = (ROOT / "docs" / "plan",)
+STAGE_PATTERNS = ("stage-*.md",)
 SOURCES = ROOT / "backend" / "src"
 TESTS = ROOT / "backend" / "tests"
 
@@ -52,7 +50,7 @@ def plan_mode(rules: list[str]) -> int:
         }
     )
     if not stages:
-        print("No stage file (docs/plano/etapa-*.md or stage-*.md) found. Run /plan.")
+        print("No stage file (docs/plan/stage-*.md) found. Run /plan.")
         return 1
     where = mentions(stages, MENTION)
     missing = [rn for rn in rules if rn not in where]

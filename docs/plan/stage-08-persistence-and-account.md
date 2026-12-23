@@ -1,428 +1,438 @@
-# Etapa 08 — Persistência, login por link mágico, consentimento, exclusão e "baixar meus dados"
+# Stage 08 — Persistence, magic link sign-in, consent, deletion and "download my data"
 
-> Origem: CLAUDE.md, "Ordem de implementação", item 8.
-> Status: PENDENTE <!-- PENDENTE | EM_ANDAMENTO | CONCLUIDA -->
+> Origin: CLAUDE.md, "Implementation order", item 8.
+> Status: PENDING <!-- PENDING | IN_PROGRESS | DONE -->
 
-## Objetivo
+## Goal
 
-Ao fim da etapa, a conta existe de verdade: PostgreSQL com migrações Alembic, login sem senha por
-link mágico (token só como hash), aceite do aviso de privacidade antes da primeira análise,
-persistência só do que a RN-803 permite (perfis, evidências, objetivos, avaliações, lacunas, estado
-da sessão e planos, em versões), "apagar minha conta" na hora, exclusão por inatividade com aviso,
-"baixar meus dados" em JSON e logs só com IDs e métricas. A aplicação FastAPI nasce aqui, com as
-rotas de entrada e de conta; as rotas do fluxo e todas as telas são da etapa 9.
+At the end of the stage, the account really exists: PostgreSQL with Alembic migrations, passwordless
+sign-in by magic link (token stored only as a hash), acceptance of the privacy notice before the
+first analysis, persistence of only what RN-803 allows (profiles, evidence, goals, assessments, gaps,
+session state and plans, in versions), "delete my account" at once, deletion for inactivity with a
+notice, "download my data" as JSON and logs with only IDs and metrics. The FastAPI application is
+born here, with the sign-in and account routes; the flow routes and all the screens belong to stage 9.
 
-## Regras cobertas
+## Rules covered
 
-| RN | O que esta etapa entrega | Completa? |
+| RN | What this stage delivers | Complete? |
 | --- | --- | --- |
-| RN-101 | Conta aberta a qualquer pessoa com as regras de privacidade valendo por inteiro (login, consentimento, exclusão, logs) | parcial (implantação na 09.29) |
-| RN-206 | Só provas públicas confirmadas vão para o banco; o mapa `n → url` nunca | parcial (confirmação na 09.20; memória na 08.14) |
-| RN-208 | Nada do arquivo nem do texto completo do currículo no banco; descarte da memória da sessão | parcial (travessia entre requisições na Q-08-1) |
-| RN-302 | Evidência gravada é o trecho literal já conferido, sem o texto da fonte | parcial (conferência na etapa 1) |
-| RN-307 | Provas públicas confirmadas ficam na conta, ligadas às competências | parcial (ligação na Q-09-4) |
-| RN-309 | Marca `editada_pela_pessoa` persistida | parcial (edição nas etapas 5 e 9) |
-| RN-410 | `matriz_id` e `matriz_versao` gravados com avaliações, lacunas e planos; plano antigo não muda | parcial (check-in na etapa 12) |
-| RN-501 | Resultado da avaliação guardado por (`perfil_versao`, `matriz_id`, `matriz_versao`, versão do prompt) | parcial (avaliação na etapa 5) |
-| RN-514 | Estado salvo recomeça `perguntas_feitas` ao mudar de objetivo | parcial (regra na etapa 1, rota na 9) |
-| RN-607 | Cache da busca no PostgreSQL por `CACHE_BUSCA_DIAS` (passo 6), sem dado da pessoa | parcial (busca na etapa 7) |
-| RN-706 | Versões de perfil e de plano nunca são sobrescritas | parcial (check-in na etapa 12) |
-| RN-801 | Link mágico de uso único, válido por `VALIDADE_LINK_MAGICO_MIN`, sem senha, token só como hash; sessão de login por cookie | sim (telas na etapa 9) |
-| RN-802 | Aceite com data em `consentimento_em`; nenhuma análise sem aceite; chaves do aviso com os quatro itens | parcial (tela na etapa 9; Q-08-4) |
-| RN-803 | Esquema só com o que pode ser guardado, guarda por teste e canário de privacidade | sim |
-| RN-804 | Política global de log: só IDs, etapas, estados, tipos, contagens, tempos e custos | sim (conferida de ponta a ponta na 09.9) |
-| RN-805 | Exclusão imediata de tudo da conta; exclusão por inatividade com aviso prévio | parcial (agendamento em produção na 09.29; Q-08-2) |
-| RN-806 | JSON com todos os dados da conta | parcial (botão na etapa 9) |
-| RN-812 | Textos dos e-mails e do aviso de privacidade no catálogo de traduções | parcial (frontend na etapa 9) |
+| RN-101 | Account open to anyone with the privacy rules fully in force (sign-in, consent, deletion, logs) | partial (deployment in 09.29) |
+| RN-206 | Only confirmed public proofs go to the database; the `n → url` map never does | partial (confirmation in 09.20; memory in 08.14) |
+| RN-208 | Nothing from the resume file or full text in the database; the session memory is discarded | partial (crossing between requests in Q-08-1) |
+| RN-302 | Stored evidence is the literal excerpt already checked, without the source text | partial (check in stage 1) |
+| RN-307 | Confirmed public proofs stay in the account, linked to the competencies | partial (link in Q-09-4) |
+| RN-309 | `edited_by_person` flag persisted | partial (editing in stages 5 and 9) |
+| RN-410 | `matrix_id` and `matrix_version` stored with assessments, gaps and plans; an old plan does not change | partial (check-in in stage 12) |
+| RN-501 | Assessment result stored by (`profile_version`, `matrix_id`, `matrix_version`, prompt version) | partial (assessment in stage 5) |
+| RN-514 | Saved state restarts `questions_asked` when the goal changes | partial (rule in stage 1, route in 9) |
+| RN-607 | Search cache in PostgreSQL for `SEARCH_CACHE_DAYS` (step 6), with no data about the person | partial (search in stage 7) |
+| RN-706 | Profile and plan versions are never overwritten | partial (check-in in stage 12) |
+| RN-801 | Single-use magic link, valid for `MAGIC_LINK_VALIDITY_MINUTES`, no password, token only as a hash; sign-in session by cookie | yes (screens in stage 9) |
+| RN-802 | Acceptance with a date in `consented_at`; no analysis without acceptance; notice keys with the four items | partial (screen in stage 9; Q-08-4) |
+| RN-803 | Schema with only what may be stored, guarded by a test and a privacy canary | yes |
+| RN-804 | Global log policy: only IDs, stages, states, types, counts, times and costs | yes (checked end to end in 09.9) |
+| RN-805 | Immediate deletion of everything in the account; deletion for inactivity with prior notice | partial (production scheduling in 09.29; Q-08-2) |
+| RN-806 | JSON with all the account's data | partial (button in stage 9) |
+| RN-812 | Texts of the emails and of the privacy notice in the translation catalog | partial (frontend in stage 9) |
 
-## Depende de
+## Depends on
 
-- Etapa 1: entidades, `Session` e máquina de estados, `Parameters` em `config.py`, porta `Clock`.
-- Etapa 3: gerador de dados sintéticos e casos (currículo do canário, 08.18).
-- Etapa 4: `MemoriaSessao` e contexto do anonimizador (decisão 11 da etapa 4 deixa para cá a
-  travessia entre requisições); anonimizador.
-- Etapa 5: `analyze_resume`, avaliação contra a matriz (RN-501) e custo por chamada.
-- Etapa 6: `conduct_interview` e o estado da entrevista.
-- Etapa 7: entidades do plano (07.1), `CatalogoTextos` (07.7), porta `CacheBusca` (07.25) e
+- Stage 1: entities, `Session` and the state machine, `Parameters` in `config.py`, `Clock` port.
+- Stage 3: synthetic data generator and cases (canary resume, 08.18).
+- Stage 4: `SessionMemory` and the anonymizer context (decision 11 of stage 4 leaves the crossing
+  between requests to this stage); anonymizer.
+- Stage 5: `analyze_resume`, assessment against the matrix (RN-501) and cost per call.
+- Stage 6: `conduct_interview` and the interview state.
+- Stage 7: plan entities (07.1), `TextCatalog` (07.7), `SearchCache` port (07.25) and
   `generate_plan` (07.27).
 
-As etapas 5 a 7 usam repositórios em memória; esta etapa implementa as mesmas portas com
-SQLAlchemy (a convenção do CLAUDE.md é a porta `AccountRepository`, dividida em protocolos menores
-no mesmo módulo se crescer). Etapas de outros lotes que dependem desta: 9 (API e telas), 11
-(rascunho na conta, 11.6), 12 (conta, `EmailSender`, tarefas periódicas; os campos
-`lembrete_email` e `intervalo_checkin_semanas` entram na 12.10).
+Stages 5 to 7 use in-memory repositories; this stage implements the same ports with SQLAlchemy
+(the CLAUDE.md convention is the `AccountRepository` port, split into smaller protocols in the same
+module if it grows). Stages of other batches that depend on this one: 9 (API and screens), 11
+(draft in the account, 11.6), 12 (account, `EmailSender`, periodic tasks; the fields
+`email_reminder` and `checkin_interval_weeks` come in 12.10).
 
-## Entregáveis
+## Deliverables
 
-- `backend/pyproject.toml` e `backend/uv.lock`: SQLAlchemy 2, Alembic, o driver de PostgreSQL do
-  ADR, FastAPI com o servidor da instalação indicada na documentação do FastAPI (para o
-  `fastapi dev` do CLAUDE.md).
-- `backend/alembic.ini`; `backend/src/gradus/adapters/persistence/`: `banco.py`, `tabelas.py`,
-  `mapa_rn803.py`, repositórios e `migracoes/`.
-- `backend/src/gradus/domain/conta.py` (novo): validade do link e situação de inatividade.
-- `backend/src/gradus/ports/`: `repositorio_contas.py` (`AccountRepository`), `email.py`
+- `backend/pyproject.toml` and `backend/uv.lock`: SQLAlchemy 2, Alembic, the PostgreSQL driver from
+  the ADR, FastAPI with the server of the installation given in the FastAPI documentation (for the
+  `fastapi dev` in CLAUDE.md).
+- `backend/alembic.ini`; `backend/src/gradus/adapters/persistence/`: `database.py`, `tables.py`,
+  `rn803_map.py`, repositories and `migrations/`.
+- `backend/src/gradus/domain/account.py` (new): link validity and inactivity status.
+- `backend/src/gradus/ports/`: `account_repository.py` (`AccountRepository`), `email.py`
   (`EmailSender`).
-- `backend/src/gradus/use_cases/`: `entrar.py`, `consentir.py`, `delete_account.py`,
-  `download_my_data.py`, `excluir_contas_inativas.py`.
-- `backend/src/gradus/adapters/email/`: `memoria.py` e o adaptador do provedor (08.6).
-- `backend/src/gradus/api/`: `main.py`, `composicao.py`, `log.py`, `erros.py`, `autenticacao.py`,
-  `rotas/entrada.py`, `rotas/conta.py`, `inatividade.py` (comando).
-- `backend/src/gradus/config.py`: `VALIDADE_LINK_MAGICO_MIN`, `DIAS_INATIVIDADE_EXCLUSAO`,
-  `DIAS_AVISO_EXCLUSAO` e configurações técnicas (duração da sessão de login, nome de exibição do
-  provedor de LLM, ambiente).
-- `frontend/src/i18n/pt-BR.json` e `en.json`: chaves `email.*` e `privacidade.aviso.*`.
-- `.github/workflows/ci.yml`: serviço `postgres:16` no job Backend e `alembic upgrade head`.
-- `.env.example`: variáveis novas, sem segredo.
-- ADR: driver de PostgreSQL e modo síncrono; tarefas periódicas (a etapa 12 reaproveita).
-- Testes em `backend/tests/adapters/persistence/`, `backend/tests/use_cases/` e
+- `backend/src/gradus/use_cases/`: `sign_in.py`, `give_consent.py`, `delete_account.py`,
+  `download_my_data.py`, `delete_inactive_accounts.py`.
+- `backend/src/gradus/adapters/email/`: `memory.py` and the provider adapter (08.6).
+- `backend/src/gradus/api/`: `main.py`, `composition.py`, `log.py`, `errors.py`, `authentication.py`,
+  `routes/sign_in.py`, `routes/account.py`, `inactivity.py` (command).
+- `backend/src/gradus/config.py`: `MAGIC_LINK_VALIDITY_MINUTES`, `INACTIVITY_DELETION_DAYS`,
+  `DELETION_NOTICE_DAYS` and technical settings (sign-in session duration, display name of the
+  LLM provider, environment).
+- `frontend/src/i18n/pt-BR.json` and `en.json`: keys `email.*` and `privacy.notice.*`.
+- `.github/workflows/ci.yml`: `postgres:16` service in the Backend job and `alembic upgrade head`.
+- `.env.example`: new variables, with no secret.
+- ADR: PostgreSQL driver and synchronous mode; periodic tasks (stage 12 reuses it).
+- Tests in `backend/tests/adapters/persistence/`, `backend/tests/use_cases/` and
   `backend/tests/api/`.
 
-## Tarefas
+## Tasks
 
-Cada tarefa vira um branch `etapa-08/<id>-<slug>` e um PR. Ordem de execução de cima para baixo.
+Each task becomes a `stage-08/<id>-<slug>` branch and a PR. Execution order from top to bottom.
 
-### Banco
+### Database
 
-- [ ] **08.1 Banco, Alembic e PostgreSQL no CI** · RN-803 · Tamanho M · Depende de: —
-  - Teste primeiro: `test_rn803_migracoes_sobem_descem_e_sobem` (upgrade head → downgrade base →
-    upgrade head); `test_rn803_toda_tabela_corresponde_a_um_item_que_pode_ser_guardado` (toda
-    tabela do `MetaData` está em `mapa_rn803.py`, ligada a um item da lista "ficam" da RN-803 ou a
-    um dado técnico sem conteúdo da pessoa, como o cache de busca); 
-    `test_rn803_nenhuma_coluna_com_nome_de_conteudo_proibido` (guarda por nome: `curriculo`,
-    `arquivo`, `mensagem`, `conversa`, `mapa_marcadores` e parecidos).
-  - Implementação: ADR "Driver de PostgreSQL e SQLAlchemy síncrono" (driver escolhido entre os que
-    a documentação do SQLAlchemy 2 lista para PostgreSQL, conferido lá); `uv add` das dependências;
-    `adapters/persistence/banco.py` (engine e fábrica de sessões a partir de `DATABASE_URL`,
-    `echo` desligado); `backend/alembic.ini` e `migracoes/` lendo o `MetaData` de `tabelas.py`;
-    fixture `banco` em `tests/conftest.py` (migração uma vez, transação revertida por teste);
-    marcador `banco` registrado no `pyproject.toml`; no `ci.yml`, serviço `postgres:16`,
-    `DATABASE_URL`, `EXIGIR_BANCO=1` (sem banco, o teste falha em vez de pular) e
+- [ ] **08.1 Database, Alembic and PostgreSQL in CI** · RN-803 · Size M · Depends on: —
+  - Test first: `test_rn803_migrations_go_up_down_and_up` (upgrade head → downgrade base →
+    upgrade head); `test_rn803_every_table_matches_an_item_that_may_be_stored` (every
+    table in the `MetaData` is in `rn803_map.py`, linked to an item of the "kept" list of RN-803 or
+    to technical data with no content from the person, such as the search cache);
+    `test_rn803_no_column_with_a_forbidden_content_name` (guard by name: `resume`,
+    `file`, `message`, `conversation`, `marker_map` and similar).
+  - Implementation: ADR "PostgreSQL driver and synchronous SQLAlchemy" (driver chosen among the ones
+    the SQLAlchemy 2 documentation lists for PostgreSQL, checked there); `uv add` of the
+    dependencies; `adapters/persistence/database.py` (engine and session factory from
+    `DATABASE_URL`, `echo` off); `backend/alembic.ini` and `migrations/` reading the `MetaData` of
+    `tables.py`; `db` fixture in `tests/conftest.py` (migration once, transaction rolled back per
+    test); `db` marker registered in `pyproject.toml`; in `ci.yml`, `postgres:16` service,
+    `DATABASE_URL`, `EXIGIR_BANCO=1` (without a database, the test fails instead of skipping) and
     `uv run alembic upgrade head`.
-  - Pronto quando: `docker compose up -d db && uv run alembic upgrade head` funciona e
-    `uv run pytest -m banco -q` passa localmente e no CI.
+  - Done when: `docker compose up -d db && uv run alembic upgrade head` works and
+    `uv run pytest -m db -q` passes locally and in CI.
 
-### Conta e entrada
+### Account and sign-in
 
-- [ ] **08.2 Conta e link mágico: domínio e casos de uso** · RN-801, RN-804 · Tamanho M · Depende de: etapa 1
-  - Teste primeiro (portas falsas): `test_rn801_token_guardado_so_como_hash` (o repositório falso
-    nunca recebe o token em claro); `test_rn801_link_vale_por_validade_link_magico_min` (antes e
-    exatamente no limite); `test_rn801_link_de_uso_unico`;
-    `test_rn801_link_expirado_ou_usado_nao_abre_sessao`;
-    `test_rn801_pedido_responde_igual_com_e_sem_conta`;
-    `test_rn801_primeira_entrada_cria_conta_sem_consentimento`;
-    `test_rn801_sessao_de_login_tambem_guardada_so_como_hash`;
-    `test_rn804_nenhum_log_com_email_ou_token` (caplog).
-  - Implementação: `domain/conta.py` com `Account` (seção 4, sem os campos de check-in, que entram
-    na 12.10) e `link_valido(link, *, agora)`; `ports/repositorio_contas.py` e `ports/email.py`;
-    `use_cases/entrar.py` com `pedir_link_magico(email, idioma)` (e-mail normalizado, token
-    aleatório de alta entropia, SHA-256 guardado, validade de `VALIDADE_LINK_MAGICO_MIN`, e-mail
-    com `URL_BASE_APP/entrar#token=…`), `entrar_com_link(token)` (consome o link, cria a conta na
-    primeira vez, abre sessão de login com token próprio guardado como hash, atualiza
-    `ultimo_acesso_em`) e `sair(token_sessao)`.
-  - Pronto quando: `uv run pytest tests/use_cases/test_entrar.py -q` passa;
-    `VALIDADE_LINK_MAGICO_MIN` em `config.py` com o valor inicial da seção 13.
+- [ ] **08.2 Account and magic link: domain and use cases** · RN-801, RN-804 · Size M · Depends on: stage 1
+  - Test first (fake ports): `test_rn801_token_stored_only_as_hash` (the fake repository
+    never receives the plain token); `test_rn801_link_valid_for_magic_link_validity_minutes` (before
+    and exactly at the limit); `test_rn801_single_use_link`;
+    `test_rn801_expired_or_used_link_does_not_open_a_session`;
+    `test_rn801_request_answers_the_same_with_and_without_an_account`;
+    `test_rn801_first_sign_in_creates_account_without_consent`;
+    `test_rn801_sign_in_session_also_stored_only_as_hash`;
+    `test_rn804_no_log_with_email_or_token` (caplog).
+  - Implementation: `domain/account.py` with `Account` (section 4, without the check-in fields, which
+    come in 12.10) and `link_is_valid(link, *, now)`; `ports/account_repository.py` and
+    `ports/email.py`; `use_cases/sign_in.py` with `request_magic_link(email, language)` (normalized
+    email, high-entropy random token, SHA-256 stored, validity of `MAGIC_LINK_VALIDITY_MINUTES`,
+    email with `URL_BASE_APP/sign-in#token=…`), `sign_in_with_link(token)` (consumes the link,
+    creates the account the first time, opens a sign-in session with its own token stored as a
+    hash, updates `last_access_at`) and `sign_out(session_token)`.
+  - Done when: `uv run pytest tests/use_cases/test_sign_in.py -q` passes;
+    `MAGIC_LINK_VALIDITY_MINUTES` in `config.py` with the initial value of section 13.
 
-- [ ] **08.3 Persistência de contas, links e sessões de login** · RN-801, RN-803 · Tamanho M · Depende de: 08.1, 08.2
-  - Teste primeiro (banco): `test_rn801_uso_unico_atomico_com_duas_confirmacoes_simultaneas` (duas
-    conexões consomem o mesmo link; só uma consegue);
-    `test_rn801_banco_nunca_tem_token_em_claro` (varre todas as colunas de texto);
-    `test_rn801_links_expirados_sao_apagados`; `test_rn803_email_unico_por_conta`.
-  - Implementação: tabelas `conta` (id, email, idioma_interface, consentimento_em, criada_em,
-    ultimo_acesso_em, aviso_exclusao_enviado_em), `link_magico` (hash, email, idioma, criado_em,
-    expira_em, usado_em) e `sessao_login` (hash, conta_id com `ON DELETE CASCADE`, criada_em,
-    expira_em); consumo com `UPDATE … WHERE usado_em IS NULL AND expira_em > agora RETURNING`;
-    repositório SQLAlchemy da parte de contas de `AccountRepository`; migração.
-  - Pronto quando: `uv run pytest -m banco -q` passa.
+- [ ] **08.3 Persistence of accounts, links and sign-in sessions** · RN-801, RN-803 · Size M · Depends on: 08.1, 08.2
+  - Test first (database): `test_rn801_atomic_single_use_with_two_simultaneous_confirmations` (two
+    connections consume the same link; only one succeeds);
+    `test_rn801_database_never_has_plain_token` (scans every text column);
+    `test_rn801_expired_links_are_deleted`; `test_rn803_unique_email_per_account`.
+  - Implementation: tables `account` (id, email, interface_language, consented_at, created_at,
+    last_access_at, deletion_notice_sent_at), `magic_link` (hash, email, language, created_at,
+    expires_at, used_at) and `sign_in_session` (hash, account_id with `ON DELETE CASCADE`,
+    created_at, expires_at); consumption with `UPDATE … WHERE used_at IS NULL AND expires_at > now
+    RETURNING`; SQLAlchemy repository for the accounts part of `AccountRepository`; migration.
+  - Done when: `uv run pytest -m db -q` passes.
 
-- [ ] **08.4 E-mail de entrada: porta, adaptador em memória e texto** · RN-801, RN-812, RN-804 · Tamanho P · Depende de: 08.2, 07.7
-  - Teste primeiro: `test_rn801_email_de_entrada_so_tem_o_link_e_texto_fixo` (a função que monta o
-    e-mail recebe só idioma e link); `test_rn812_textos_do_email_vem_do_catalogo_nos_dois_idiomas`;
-    `test_rn804_envio_nao_registra_email_nem_link_no_log`.
-  - Implementação: `adapters/email/memoria.py` (caixa de saída em memória, para testes e
-    desenvolvimento; nada em log nem em disco); montagem do e-mail com o `CatalogoTextos`; chaves
-    `email.entrada.*` em pt-BR e en. O idioma é o enviado no pedido (comum às opções da Q-08-3 para
-    conta nova).
-  - Pronto quando: os testes passam.
+- [ ] **08.4 Sign-in email: port, in-memory adapter and text** · RN-801, RN-812, RN-804 · Size S · Depends on: 08.2, 07.7
+  - Test first: `test_rn801_sign_in_email_has_only_the_link_and_fixed_text` (the function that
+    builds the email receives only the language and the link);
+    `test_rn812_email_texts_come_from_the_catalog_in_both_languages`;
+    `test_rn804_sending_does_not_log_email_or_link`.
+  - Implementation: `adapters/email/memory.py` (in-memory outbox, for tests and development;
+    nothing in logs or on disk); building the email with the `TextCatalog`; keys
+    `email.sign_in.*` in pt-BR and en. The language is the one sent in the request (common to the
+    options of Q-08-3 for a new account).
+  - Done when: the tests pass.
 
-- [ ] **08.5 Idioma dos e-mails** (bloqueada por Q-08-3) · RN-801, RN-805, RN-105 · Tamanho P · Depende de: 08.4
-  - Teste primeiro: `test_rn801_idioma_do_email_para_conta_existente` e
-    `test_rn805_idioma_do_aviso_de_inatividade` (comportamento da resposta).
-  - Implementação: `idioma_do_email(conta, idioma_do_pedido)` usada por 08.2 e 08.17.
-  - Pronto quando: os testes passam.
+- [ ] **08.5 Language of the emails** (blocked by Q-08-3) · RN-801, RN-805, RN-105 · Size S · Depends on: 08.4
+  - Test first: `test_rn801_email_language_for_existing_account` and
+    `test_rn805_inactivity_notice_language` (behavior from the answer).
+  - Implementation: `email_language(account, request_language)` used by 08.2 and 08.17.
+  - Done when: the tests pass.
 
-- [ ] **08.6 Adaptador do provedor de e-mail** (bloqueada por Q-08-6) · RN-801, RN-804 · Tamanho M · Depende de: 08.4
-  - Teste primeiro: `test_rn801_requisicao_ao_provedor_leva_so_destinatario_assunto_e_corpo`;
-    `test_rn801_rastreamento_de_cliques_desligado` (o link do corpo enviado é exatamente o gerado);
-    `test_rn804_erro_do_provedor_nao_vaza_email_no_log`.
-  - Implementação: adaptador conforme a documentação oficial do provedor escolhido (conferida, não
-    de memória); escolha por `EMAIL_PROVEDOR` em `api/composicao.py`; chave e remetente só do
-    ambiente.
-  - Pronto quando: os testes passam e um envio manual, com a chave do autor, chega.
+- [ ] **08.6 Email provider adapter** (blocked by Q-08-6) · RN-801, RN-804 · Size M · Depends on: 08.4
+  - Test first: `test_rn801_request_to_provider_carries_only_recipient_subject_and_body`;
+    `test_rn801_click_tracking_off` (the link in the body sent is exactly the one generated);
+    `test_rn804_provider_error_does_not_leak_email_into_log`.
+  - Implementation: adapter according to the official documentation of the chosen provider
+    (checked, not from memory); choice by `EMAIL_PROVEDOR` in `api/composition.py`; key and sender
+    only from the environment.
+  - Done when: the tests pass and a manual send, with the author's key, arrives.
 
 ### API
 
-- [ ] **08.7 API: aplicação, composição, erros e logs** · RN-804, RN-101 · Tamanho M · Depende de: —
-  - Teste primeiro: `test_rn804_log_so_com_campos_permitidos` (campo fora da lista some da saída);
-    `test_rn804_excecao_com_texto_nao_vaza_para_o_log_nem_para_a_resposta` (rota de teste que
-    levanta exceção com uma frase-canário); `test_rn804_erro_de_validacao_nao_ecoa_o_valor_recebido`;
-    `test_rn804_log_de_acesso_sem_query_string`; `test_rn804_erro_de_banco_registra_so_o_tipo`.
-  - Implementação: `api/main.py` (aplicação e `GET /api/saude`); `api/composicao.py` (monta os
-    adaptadores conforme `config.py`); `api/log.py` (configuração global: saída estruturada só com
-    os campos permitidos, como `evento`, `*_id`, `etapa`, `estado`, `tipo`, `contagem`,
-    `duracao_ms`, `custo_usd`; argumentos de mensagem descartados; log de acesso sem query string;
-    `conta_id` fora da lista pela leitura provisória da Q-08-2); `api/erros.py` (respostas com
-    `codigo`, sem texto recebido; log só com o tipo da exceção e o id da requisição, nunca
-    `str(exc)`).
-  - Pronto quando: `uv run fastapi dev src/gradus/api/main.py` sobe, `/api/saude` responde 200 e os
-    testes passam.
+- [ ] **08.7 API: application, composition, errors and logs** · RN-804, RN-101 · Size M · Depends on: —
+  - Test first: `test_rn804_log_only_with_allowed_fields` (a field outside the list disappears from
+    the output); `test_rn804_exception_with_text_does_not_leak_into_log_or_response` (test route
+    that raises an exception with a canary sentence);
+    `test_rn804_validation_error_does_not_echo_the_received_value`;
+    `test_rn804_access_log_without_query_string`; `test_rn804_database_error_logs_only_the_type`.
+  - Implementation: `api/main.py` (application and `GET /api/health`); `api/composition.py`
+    (assembles the adapters according to `config.py`); `api/log.py` (global configuration:
+    structured output with only the allowed fields, such as `event`, `*_id`, `stage`, `state`,
+    `kind`, `count`, `duration_ms`, `cost_usd`; message arguments discarded; access log without
+    query string; `account_id` left off the list by the provisional reading of Q-08-2);
+    `api/errors.py` (responses with a `code`, without received text; log with only the exception
+    type and the request id, never `str(exc)`).
+  - Done when: `uv run fastapi dev src/gradus/api/main.py` starts, `/api/health` answers 200 and
+    the tests pass.
 
-- [ ] **08.8 API de entrada: link, confirmação, sessão por cookie e saída** · RN-801, RN-804 · Tamanho M · Depende de: 08.3, 08.4, 08.7
-  - Teste primeiro: `test_rn801_pedir_e_confirmar_abre_sessao`;
-    `test_rn801_token_nunca_em_url_do_servidor` (o link usa `#token`; nenhuma rota recebe token em
-    query string); `test_rn801_confirmar_duas_vezes_falha_na_segunda`;
-    `test_rn801_cookie_httponly_secure_e_samesite`;
-    `test_rn801_post_de_outra_origem_e_recusado`; `test_rn801_sair_apaga_a_sessao_de_login`;
-    `test_rn804_fluxo_de_entrada_sem_email_no_log`.
-  - Implementação: `api/rotas/entrada.py` com `POST /api/entrada/link` ({email, idioma}; 202
-    sempre), `POST /api/entrada/confirmar` ({token}; define o cookie), `POST /api/entrada/sair`;
-    `GET /api/conta` (e-mail, idioma, se já aceitou o aviso); `api/autenticacao.py` com a
-    dependência `conta_atual` (401 sem sessão; atualiza `ultimo_acesso_em` no máximo uma vez por
-    hora) e a conferência de `Origin` em métodos que mudam estado; rota de caixa de saída só com
-    `AMBIENTE=desenvolvimento`.
-  - Pronto quando: os testes passam; o fluxo funciona com o frontend de desenvolvimento da 09.14.
+- [ ] **08.8 Sign-in API: link, confirmation, cookie session and sign-out** · RN-801, RN-804 · Size M · Depends on: 08.3, 08.4, 08.7
+  - Test first: `test_rn801_request_and_confirm_opens_session`;
+    `test_rn801_token_never_in_a_server_url` (the link uses `#token`; no route receives a token in
+    the query string); `test_rn801_confirming_twice_fails_the_second_time`;
+    `test_rn801_cookie_httponly_secure_and_samesite`;
+    `test_rn801_post_from_another_origin_is_refused`; `test_rn801_sign_out_deletes_sign_in_session`;
+    `test_rn804_sign_in_flow_without_email_in_log`.
+  - Implementation: `api/routes/sign_in.py` with `POST /api/sign-in/link` ({email, language}; 202
+    always), `POST /api/sign-in/confirm` ({token}; sets the cookie), `POST /api/sign-in/sign-out`;
+    `GET /api/account` (email, language, whether the notice was already accepted);
+    `api/authentication.py` with the `current_account` dependency (401 without a session; updates
+    `last_access_at` at most once an hour) and the `Origin` check on methods that change state;
+    outbox route only with `AMBIENTE=desenvolvimento`.
+  - Done when: the tests pass; the flow works with the development frontend of 09.14.
 
-- [ ] **08.9 Consentimento: aceite e portão** · RN-802, RN-812 · Tamanho M · Depende de: 08.8, 07.7
-  - Teste primeiro: `test_rn802_analise_sem_consentimento_e_recusada` (dependência
-    `exige_consentimento` numa rota de teste; código `CONSENTIMENTO_PENDENTE`);
-    `test_rn802_aceite_grava_consentimento_em_pelo_relogio`;
-    `test_rn802_aviso_tem_os_quatro_itens_nos_dois_idiomas` (chaves de: o que é guardado, envio do
-    texto anonimizado ao provedor `{provedor}` com processamento possível fora do Brasil, prazo de
-    guarda, como apagar); `test_rn802_nome_do_provedor_vem_da_configuracao`.
-  - Implementação: `use_cases/consentir.py`; `POST /api/conta/consentimento`;
-    `GET /api/conta/aviso-privacidade` (nome de exibição do provedor de LLM, de configuração, e
-    os prazos `DIAS_INATIVIDADE_EXCLUSAO` e `DIAS_AVISO_EXCLUSAO`); dependência
-    `exige_consentimento`, que a etapa 9 põe em toda rota que analisa; chaves
-    `privacidade.aviso.*` em pt-BR e en, com o texto proposto no PR para o autor revisar.
-  - Pronto quando: os testes passam e o autor aprovou o texto do aviso no PR.
+- [ ] **08.9 Consent: acceptance and gate** · RN-802, RN-812 · Size M · Depends on: 08.8, 07.7
+  - Test first: `test_rn802_analysis_without_consent_is_refused` (`require_consent`
+    dependency on a test route; code `CONSENTIMENTO_PENDENTE`);
+    `test_rn802_acceptance_stores_consented_at_from_the_clock`;
+    `test_rn802_notice_has_the_four_items_in_both_languages` (keys for: what is stored, sending of
+    the anonymized text to the provider `{provedor}` with possible processing outside Brazil,
+    retention period, how to delete); `test_rn802_provider_name_comes_from_configuration`.
+  - Implementation: `use_cases/give_consent.py`; `POST /api/account/consent`;
+    `GET /api/account/privacy-notice` (display name of the LLM provider, from configuration, and
+    the periods `INACTIVITY_DELETION_DAYS` and `DELETION_NOTICE_DAYS`); `require_consent`
+    dependency, which stage 9 puts on every route that analyzes; keys `privacy.notice.*` in pt-BR
+    and en, with the text proposed in the PR for the author to review.
+  - Done when: the tests pass and the author approved the notice text in the PR.
 
-- [ ] **08.10 Versão do aviso e novo aceite** (bloqueada por Q-08-4) · RN-802 · Tamanho P · Depende de: 08.9
-  - Teste primeiro: `test_rn802_aviso_novo_pede_novo_aceite` e
-    `test_rn802_aviso_cita_o_provedor_de_email` (conforme a resposta).
-  - Implementação: versão do aviso aceita (se a resposta pedir) e chaves novas.
-  - Pronto quando: os testes passam.
+- [ ] **08.10 Notice version and new acceptance** (blocked by Q-08-4) · RN-802 · Size S · Depends on: 08.9
+  - Test first: `test_rn802_new_notice_asks_for_new_acceptance` and
+    `test_rn802_notice_names_the_email_provider` (according to the answer).
+  - Implementation: accepted notice version (if the answer asks for it) and new keys.
+  - Done when: the tests pass.
 
-### Dados da conta
+### Account data
 
-- [ ] **08.11 Persistência do perfil, evidências e provas públicas** · RN-803, RN-206, RN-307, RN-309, RN-302, RN-706 · Tamanho M · Depende de: 08.1
-  - Teste primeiro (banco): `test_rn803_perfil_salvo_e_lido_por_versao`;
-    `test_rn706_nova_analise_cria_nova_versao_sem_apagar_a_anterior`;
-    `test_rn302_evidencia_gravada_e_o_trecho_literal_sem_o_texto_da_fonte`;
-    `test_rn206_so_provas_publicas_confirmadas_chegam_ao_repositorio`;
-    `test_rn309_editada_pela_pessoa_persistida`.
-  - Implementação: tabelas `evidencia` (conta_id, id, origem, trecho, fonte_id, inicio, fim,
-    exemplo em JSONB, criada_em) e `perfil` (conta_id, versao, idioma_curriculo, nível
-    autodeclarado e evidenciado, autopercepção, e cargo atual, experiências, competências
-    observadas e provas públicas em JSONB); repositório das portas que a etapa 5 usa em memória;
-    migração; `mapa_rn803.py` atualizado.
-  - Pronto quando: `uv run pytest -m banco -q` passa.
+- [ ] **08.11 Persistence of the profile, evidence and public proofs** · RN-803, RN-206, RN-307, RN-309, RN-302, RN-706 · Size M · Depends on: 08.1
+  - Test first (database): `test_rn803_profile_saved_and_read_by_version`;
+    `test_rn706_new_analysis_creates_new_version_without_deleting_the_previous_one`;
+    `test_rn302_stored_evidence_is_the_literal_excerpt_without_the_source_text`;
+    `test_rn206_only_confirmed_public_proofs_reach_the_repository`;
+    `test_rn309_edited_by_person_persisted`.
+  - Implementation: tables `evidence` (account_id, id, origin, excerpt, source_id, start, end,
+    example in JSONB, created_at) and `profile` (account_id, version, resume_language, self-reported
+    and evidenced level, self-perception, and current role, experiences, observed competencies and
+    public proofs in JSONB); repository for the ports that stage 5 uses in memory; migration;
+    `rn803_map.py` updated.
+  - Done when: `uv run pytest -m db -q` passes.
 
-- [ ] **08.12 Persistência de objetivo, avaliações, lacunas e estado da sessão** · RN-803, RN-501, RN-410, RN-514 · Tamanho M · Depende de: 08.11
-  - Teste primeiro (banco): `test_rn501_resultado_reaproveitado_pela_mesma_chave`;
-    `test_rn501_outra_versao_de_prompt_ou_de_matriz_nao_reaproveita`;
-    `test_rn803_retomada_usa_estado_salvo_sem_conversa` (depois de "reiniciar", a próxima pergunta
-    é a mesma que viria sem reinício); `test_rn410_avaliacoes_e_lacunas_registram_matriz_e_versao`;
-    `test_rn514_mudar_objetivo_recomeca_perguntas_feitas_no_estado_salvo`.
-  - Implementação: tabelas `objetivo`, `avaliacao` (chave da RN-501), `estado_lacunas` (mapa de
-    lacunas com tipos e aprofundamentos, em JSONB) e `sessao` (id, conta_id, etapa,
-    perguntas_feitas, criada_em, atualizada_em); repositórios das portas das etapas 5 e 6; migração.
-  - Pronto quando: `uv run pytest -m banco -q` passa.
+- [ ] **08.12 Persistence of goal, assessments, gaps and session state** · RN-803, RN-501, RN-410, RN-514 · Size M · Depends on: 08.11
+  - Test first (database): `test_rn501_result_reused_for_the_same_key`;
+    `test_rn501_another_prompt_or_matrix_version_is_not_reused`;
+    `test_rn803_resuming_uses_saved_state_without_conversation` (after a "restart", the next
+    question is the same one that would come without a restart);
+    `test_rn410_assessments_and_gaps_record_matrix_and_version`;
+    `test_rn514_changing_goal_restarts_questions_asked_in_saved_state`.
+  - Implementation: tables `goal`, `assessment` (key of RN-501), `gap_state` (map of gaps with
+    kinds and follow-ups, in JSONB) and `session` (id, account_id, stage, questions_asked,
+    created_at, updated_at); repositories for the ports of stages 5 and 6; migration.
+  - Done when: `uv run pytest -m db -q` passes.
 
-- [ ] **08.13 Persistência dos planos e do cache de busca** · RN-803, RN-607 (passo 6), RN-410, RN-706 · Tamanho M · Depende de: 08.12, 07.25, 07.27
-  - Teste primeiro (banco): `test_rn706_nova_geracao_cria_versao_sem_sobrescrever`;
-    `test_rn410_plano_antigo_mantem_matriz_versao`;
-    `test_rn607_6_cache_no_banco_expira_em_cache_busca_dias`;
-    `test_rn607_1_cache_de_busca_nao_tem_coluna_de_conta`.
-  - Implementação: tabelas `plano` (conta_id, versao, criado_em, matriz_id, matriz_versao,
-    perfil_versao, idioma, conteúdo em JSONB) e `cache_busca` (chave = hash da consulta normalizada,
-    idioma e área; recursos em JSONB; `consultado_em`); repositório do plano e adaptador
-    PostgreSQL da porta `CacheBusca`; migração.
-  - Pronto quando: `uv run pytest -m banco -q` passa.
+- [ ] **08.13 Persistence of the plans and of the search cache** · RN-803, RN-607 (step 6), RN-410, RN-706 · Size M · Depends on: 08.12, 07.25, 07.27
+  - Test first (database): `test_rn706_new_generation_creates_version_without_overwriting`;
+    `test_rn410_old_plan_keeps_matrix_version`;
+    `test_rn607_6_database_cache_expires_after_search_cache_days`;
+    `test_rn607_1_search_cache_has_no_account_column`.
+  - Implementation: tables `plan` (account_id, version, created_at, matrix_id, matrix_version,
+    profile_version, language, content in JSONB) and `search_cache` (key = hash of the normalized
+    query, language and area; resources in JSONB; `accessed_on`); plan repository and PostgreSQL
+    adapter of the `SearchCache` port; migration.
+  - Done when: `uv run pytest -m db -q` passes.
 
-- [ ] **08.14 Memória da sessão entre requisições** (bloqueada por Q-08-1) · RN-208, RN-206, RN-501, RN-803 · Tamanho M · Depende de: 08.12, etapa 4 (`MemoriaSessao`)
-  - Teste primeiro: `test_rn208_texto_disponivel_ate_o_plano_e_descartado_depois`;
-    `test_rn208_texto_nunca_em_disco` (e "nunca no banco", conforme a opção);
-    `test_rn206_mapa_de_links_some_com_a_sessao`;
-    `test_rn501_sem_texto_do_curriculo_usa_so_evidencias_da_conta`;
-    `test_rn803_mapa_de_marcadores_nunca_persistido`.
-  - Implementação: a opção da resposta para guardar a `MemoriaSessao` entre requisições, com
-    descarte ao gerar o plano (07.27), ao expirar e ao apagar a conta (08.15).
-  - Pronto quando: os testes passam e a revisão do `guardiao-privacidade` não tem achados.
+- [ ] **08.14 Session memory between requests** (blocked by Q-08-1) · RN-208, RN-206, RN-501, RN-803 · Size M · Depends on: 08.12, stage 4 (`SessionMemory`)
+  - Test first: `test_rn208_text_available_until_the_plan_and_discarded_after`;
+    `test_rn208_text_never_on_disk` (and "never in the database", depending on the option);
+    `test_rn206_link_map_goes_away_with_the_session`;
+    `test_rn501_without_resume_text_uses_only_account_evidence`;
+    `test_rn803_marker_map_never_persisted`.
+  - Implementation: the option from the answer for keeping the `SessionMemory` between requests,
+    with discarding when the plan is generated (07.27), on expiry and when the account is deleted
+    (08.15).
+  - Done when: the tests pass and the `privacy-guardian` review has no findings.
 
-- [ ] **08.15 Apagar minha conta** · RN-805, RN-803 · Tamanho M · Depende de: 08.11, 08.12, 08.13
-  - Teste primeiro (banco): `test_rn805_exclusao_remove_toda_linha_de_toda_tabela_com_conta_id`
-    (percorre o `MetaData`, valendo para tabelas futuras, como as da etapa 12);
-    `test_rn805_exclusao_e_imediata_e_encerra_as_sessoes_de_login`;
-    `test_rn805_email_some_do_banco`; `test_rn805_memoria_da_sessao_descartada_na_exclusao`;
-    `test_rn805_cache_de_busca_sem_dado_pessoal_permanece`.
-  - Implementação: `ON DELETE CASCADE` em toda tabela com `conta_id`;
-    `use_cases/delete_account.py`; `DELETE /api/conta` com corpo de confirmação explícita
-    (204 e cookie apagado); descarte da `MemoriaSessao` da conta.
-  - Pronto quando: os testes passam.
+- [ ] **08.15 Delete my account** · RN-805, RN-803 · Size M · Depends on: 08.11, 08.12, 08.13
+  - Test first (database): `test_rn805_deletion_removes_every_row_of_every_table_with_account_id`
+    (walks the `MetaData`, covering future tables, such as the ones of stage 12);
+    `test_rn805_deletion_is_immediate_and_ends_sign_in_sessions`;
+    `test_rn805_email_goes_away_from_the_database`;
+    `test_rn805_session_memory_discarded_on_deletion`;
+    `test_rn805_search_cache_without_personal_data_remains`.
+  - Implementation: `ON DELETE CASCADE` on every table with `account_id`;
+    `use_cases/delete_account.py`; `DELETE /api/account` with an explicit confirmation body
+    (204 and cookie deleted); discarding of the account's `SessionMemory`.
+  - Done when: the tests pass.
 
-- [ ] **08.16 Baixar meus dados** · RN-806, RN-803 · Tamanho M · Depende de: 08.11, 08.12, 08.13
-  - Teste primeiro (banco): `test_rn806_exportacao_cobre_toda_tabela_com_conta_id` (percorre o
-    `MetaData`; só as tabelas de segredos de autenticação ficam numa lista de exceção, com
-    justificativa); `test_rn806_so_dados_da_propria_conta`;
-    `test_rn806_sem_hash_de_token_nem_de_sessao`; `test_rn806_json_gerado_em_memoria_sem_arquivo`.
-  - Implementação: `use_cases/download_my_data.py` (conta sem segredos, perfis, evidências,
-    provas públicas, objetivos, avaliações, lacunas, sessões e planos, com `versao_formato`);
-    `GET /api/conta/dados` com `Content-Disposition` de download.
-  - Pronto quando: os testes passam.
+- [ ] **08.16 Download my data** · RN-806, RN-803 · Size M · Depends on: 08.11, 08.12, 08.13
+  - Test first (database): `test_rn806_export_covers_every_table_with_account_id` (walks the
+    `MetaData`; only the authentication secret tables stay in an exception list, with a
+    justification); `test_rn806_only_data_of_the_own_account`;
+    `test_rn806_without_token_or_session_hash`; `test_rn806_json_generated_in_memory_without_file`.
+  - Implementation: `use_cases/download_my_data.py` (account without secrets, profiles, evidence,
+    public proofs, goals, assessments, gaps, sessions and plans, with `format_version`);
+    `GET /api/account/data` with a download `Content-Disposition`.
+  - Done when: the tests pass.
 
-- [ ] **08.17 Exclusão por inatividade e tarefas periódicas** · RN-805, RN-804 · Tamanho M · Depende de: 08.15, 08.4
-  - Teste primeiro: `test_rn805_aviso_dias_aviso_exclusao_antes_da_exclusao`;
-    `test_rn805_conta_excluida_depois_de_dias_inatividade_exclusao`;
-    `test_rn805_acesso_depois_do_aviso_cancela_a_exclusao`;
-    `test_rn805_sem_aviso_enviado_nao_exclui`;
-    `test_rn805_propriedade_nunca_exclui_sem_aviso_com_antecedencia` (Hypothesis sobre datas);
-    `test_rn805_rodar_duas_vezes_no_mesmo_dia_nao_reenvia_aviso`;
-    `test_rn805_email_de_aviso_sem_dado_do_perfil_nem_do_plano`;
-    `test_rn804_comando_registra_so_contagens`.
-  - Implementação: em `domain/conta.py`, `situacao_inatividade(ultimo_acesso_em,
-    aviso_enviado_em, *, agora, dias_inatividade_exclusao, dias_aviso_exclusao)` → NADA, AVISAR ou
-    EXCLUIR; `use_cases/excluir_contas_inativas.py`; comando
-    `uv run python -m gradus.api.inatividade`, idempotente; idioma do aviso por função injetada
-    (08.5); ADR "Tarefas periódicas" (comando idempotente chamado por um agendador da hospedagem,
-    a escolher na 09.29; a etapa 12 reaproveita para os lembretes).
-  - Pronto quando: os testes passam e o ADR está no PR; `DIAS_INATIVIDADE_EXCLUSAO` e
-    `DIAS_AVISO_EXCLUSAO` em `config.py`.
+- [ ] **08.17 Deletion for inactivity and periodic tasks** · RN-805, RN-804 · Size M · Depends on: 08.15, 08.4
+  - Test first: `test_rn805_notice_deletion_notice_days_before_deletion`;
+    `test_rn805_account_deleted_after_inactivity_deletion_days`;
+    `test_rn805_access_after_the_notice_cancels_the_deletion`;
+    `test_rn805_without_notice_sent_does_not_delete`;
+    `test_rn805_property_never_deletes_without_notice_in_advance` (Hypothesis over dates);
+    `test_rn805_running_twice_on_the_same_day_does_not_resend_notice`;
+    `test_rn805_notice_email_without_profile_or_plan_data`;
+    `test_rn804_command_logs_only_counts`.
+  - Implementation: in `domain/account.py`, `inactivity_status(last_access_at,
+    notice_sent_at, *, now, inactivity_deletion_days, deletion_notice_days)` → NOTHING, NOTIFY or
+    DELETE; `use_cases/delete_inactive_accounts.py`; command
+    `uv run python -m gradus.api.inactivity`, idempotent; notice language by an injected function
+    (08.5); ADR "Periodic tasks" (idempotent command called by a scheduler of the hosting service,
+    to be chosen in 09.29; stage 12 reuses it for the reminders).
+  - Done when: the tests pass and the ADR is in the PR; `INACTIVITY_DELETION_DAYS` and
+    `DELETION_NOTICE_DAYS` in `config.py`.
 
-- [ ] **08.18 Canário de privacidade na persistência** · RN-803, RN-804, RN-208, RN-206 · Tamanho M · Depende de: 08.11, 08.12, 08.13, 07.27
-  - Teste primeiro (banco): `test_rn803_banco_sem_curriculo_conversa_mapa_ou_link_nao_confirmado`
-    (casos de uso das etapas 5 a 7 com LLM e busca falsos e repositórios reais; currículo
-    sintético com frases-canário que não viram evidência, um link não confirmado e mensagens com
-    canário; depois do plano, todas as colunas de todas as tabelas, convertidas em texto, sem
-    canário, sem a URL não confirmada e sem marcadores com seus valores);
-    `test_rn804_logs_do_fluxo_sem_texto_nem_email`.
-  - Implementação: só o teste, mais as correções que ele revelar.
-  - Pronto quando: os testes passam e a revisão do `guardiao-privacidade` não tem achados.
+- [ ] **08.18 Privacy canary in persistence** · RN-803, RN-804, RN-208, RN-206 · Size M · Depends on: 08.11, 08.12, 08.13, 07.27
+  - Test first (database): `test_rn803_database_without_resume_conversation_map_or_unconfirmed_link`
+    (use cases of stages 5 to 7 with fake LLM and search and real repositories; synthetic resume
+    with canary sentences that do not become evidence, an unconfirmed link and messages with a
+    canary; after the plan, every column of every table, converted to text, without a canary,
+    without the unconfirmed URL and without markers with their values);
+    `test_rn804_flow_logs_without_text_or_email`.
+  - Implementation: only the test, plus the fixes it reveals.
+  - Done when: the tests pass and the `privacy-guardian` review has no findings.
 
-- [ ] **08.19 Limite de pedidos de link** (bloqueada por Q-08-5) · RN-801, RN-101 · Tamanho P · Depende de: 08.8
-  - Teste primeiro: `test_rn801_pedidos_acima_do_limite_nao_enviam_email` (conforme a resposta,
-    com a mesma resposta 202 para não revelar contas).
-  - Implementação: o limite que a resposta definir (parâmetro novo entra na seção 13 antes).
-  - Pronto quando: o teste passa.
+- [ ] **08.19 Limit on link requests** (blocked by Q-08-5) · RN-801, RN-101 · Size S · Depends on: 08.8
+  - Test first: `test_rn801_requests_above_the_limit_do_not_send_email` (according to the answer,
+    with the same 202 response so as not to reveal accounts).
+  - Implementation: the limit the answer defines (a new parameter goes into section 13 first).
+  - Done when: the test passes.
 
-## Decisões técnicas
+## Technical decisions
 
-- **SQLAlchemy síncrono** com rotas FastAPI síncronas (rodam no pool de threads); mais simples de
-  testar e suficiente para a demo. O driver vem da documentação do SQLAlchemy 2; ADR na 08.1.
-- **Chaves relacionais e documentos em JSONB.** Conta, evidência, versões e chaves de cache são
-  colunas; o conteúdo de perfil, mapa de lacunas e plano vai em JSONB, serializado por schemas
-  Pydantic no adaptador (o domínio continua sem Pydantic).
-- **Versões só se acrescentam.** Perfil e plano nunca são sobrescritos (RN-706, RN-410).
-- **Exclusão e exportação guiadas pelo `MetaData`:** toda tabela com `conta_id` tem
-  `ON DELETE CASCADE` e entra no JSON da RN-806, e os testes percorrem o `MetaData`, então uma
-  tabela nova (etapas 11 e 12) fica coberta sem mudar o teste. Só os segredos de autenticação
-  (hashes de link e de sessão) ficam fora do JSON, por serem credenciais, não dados da pessoa.
-- **Token do link mágico:** aleatório de alta entropia, SHA-256 no banco (hash rápido basta para
-  token aleatório longo), uso único por `UPDATE` atômico. O link leva o token no fragmento
-  (`/entrar#token=…`): o fragmento não vai para o servidor, para logs de acesso nem para o
-  cabeçalho Referer, e leitores automáticos de link no e-mail, que não rodam o JavaScript que faz o
-  `POST`, não consomem o token.
-- **Sessão de login** por cookie `HttpOnly`, `Secure` (fora do desenvolvimento) e `SameSite=Lax`,
-  com token próprio guardado como hash; conferência de `Origin` nos métodos que mudam estado. A
-  duração é uma configuração técnica fora da seção 13, com valor inicial proposto no PR da 08.8
-  para o autor aprovar. O nome `SessaoLogin` evita confusão com a `Session` do domínio.
-- **Mesma resposta** para qualquer e-mail no pedido de link, para não revelar quem tem conta.
-- **Política de log global** (`api/log.py`): vale para todos os módulos, inclusive bibliotecas;
-  nenhuma mensagem com argumentos, nenhum `str(exc)`, SQL sem parâmetros.
-- **Conta nasce no primeiro login**; o aceite é separado e obrigatório antes da primeira análise.
-- **`ultimo_acesso_em`** muda em qualquer requisição autenticada (no máximo uma escrita por hora).
-- **Inatividade:** aviso enviado uma vez; exclusão só se o aviso saiu há pelo menos
-  `DIAS_AVISO_EXCLUSAO` dias e não houve acesso depois; qualquer acesso zera o processo.
-- **Campos de check-in** (`lembrete_email`, `intervalo_checkin_semanas`) entram com a etapa 12
-  (12.10), com a regra de opt-in deles.
-- **Testes com banco** marcados `banco`; no CI, falta de banco é falha, não pulo.
+- **Synchronous SQLAlchemy** with synchronous FastAPI routes (they run in the thread pool); simpler
+  to test and enough for the demo. The driver comes from the SQLAlchemy 2 documentation; ADR in 08.1.
+- **Relational keys and documents in JSONB.** Account, evidence, versions and cache keys are
+  columns; the content of the profile, the gap map and the plan goes in JSONB, serialized by
+  Pydantic schemas in the adapter (the domain stays without Pydantic).
+- **Versions are only appended.** Profile and plan are never overwritten (RN-706, RN-410).
+- **Deletion and export driven by the `MetaData`:** every table with `account_id` has
+  `ON DELETE CASCADE` and goes into the JSON of RN-806, and the tests walk the `MetaData`, so a
+  new table (stages 11 and 12) is covered without changing the test. Only the authentication
+  secrets (link and session hashes) stay out of the JSON, because they are credentials, not the
+  person's data.
+- **Magic link token:** high-entropy random, SHA-256 in the database (a fast hash is enough for a
+  long random token), single use by an atomic `UPDATE`. The link carries the token in the fragment
+  (`/sign-in#token=…`): the fragment does not go to the server, to access logs or to the Referer
+  header, and automatic link readers in the email, which do not run the JavaScript that makes the
+  `POST`, do not consume the token.
+- **Sign-in session** by an `HttpOnly`, `Secure` (outside development) and `SameSite=Lax` cookie,
+  with its own token stored as a hash; `Origin` check on methods that change state. The duration
+  is a technical setting outside section 13, with an initial value proposed in the PR of 08.8 for
+  the author to approve. The name `SignInSession` avoids confusion with the domain's `Session`.
+- **Same response** for any email in the link request, so as not to reveal who has an account.
+- **Global log policy** (`api/log.py`): applies to every module, libraries included; no message
+  with arguments, no `str(exc)`, SQL without parameters.
+- **The account is born at the first sign-in**; acceptance is separate and mandatory before the
+  first analysis.
+- **`last_access_at`** changes on any authenticated request (at most one write per hour).
+- **Inactivity:** notice sent once; deletion only if the notice went out at least
+  `DELETION_NOTICE_DAYS` days ago and there was no access after it; any access resets the process.
+- **Check-in fields** (`email_reminder`, `checkin_interval_weeks`) come with stage 12 (12.10), with
+  their opt-in rule.
+- **Tests with a database** marked `db`; in CI, a missing database is a failure, not a skip.
 
-## Riscos
+## Risks
 
-- **Q-08-1 sem resposta** deixa o texto do currículo só na requisição de envio. Mitigação: a
-  RN-501 já define o caminho sem o texto (só evidências da conta); a qualidade da avaliação cai, mas
-  nada é atribuído sem evidência.
-- **Vazamento por exceção, SQL ou log de acesso.** Mitigação: política global da 08.7 e canários
-  (08.7, 08.18, 09.9).
-- **Backups e logs da hospedagem guardando conta apagada.** Mitigação: Q-08-2 e checklist da 09.29.
-- **Consumo do link por leitores automáticos de e-mail.** Mitigação: token no fragmento, `POST`
-  feito pelo frontend.
-- **Uso do pedido de link para mandar e-mail em massa.** Mitigação: Q-08-5 e mesma resposta para
-  todos.
-- **Exclusão por inatividade parada** enquanto não houver agendador. Mitigação: comando
-  idempotente pronto; a 09.29 não publica a demo sem agendador.
-- **Esquema crescer sem guarda.** Mitigação: `mapa_rn803.py` e o teste da 08.1 barram tabela sem
-  justificativa.
+- **Q-08-1 without an answer** leaves the resume text only in the upload request. Mitigation:
+  RN-501 already defines the path without the text (only account evidence); assessment quality
+  drops, but nothing is assigned without evidence.
+- **Leaks through exceptions, SQL or the access log.** Mitigation: global policy of 08.7 and
+  canaries (08.7, 08.18, 09.9).
+- **Hosting backups and logs keeping a deleted account.** Mitigation: Q-08-2 and the checklist of
+  09.29.
+- **Link consumed by automatic email readers.** Mitigation: token in the fragment, `POST` made by
+  the frontend.
+- **Use of the link request to send mass email.** Mitigation: Q-08-5 and the same response for
+  everyone.
+- **Deletion for inactivity stalled** while there is no scheduler. Mitigation: idempotent command
+  ready; 09.29 does not publish the demo without a scheduler.
+- **Schema growing without a guard.** Mitigation: `rn803_map.py` and the test of 08.1 block a table
+  without a justification.
 
-## Questões abertas sobre as regras
+## Open questions about the rules
 
-> Respostas do autor na issue #9 (uma issue `duvida-rn` por etapa, com estas questões em checklist).
+> Author's answers in issue #9 (one `duvida-rn` issue per stage, with these questions as a checklist).
 
-Questão de outra etapa usada aqui: **Q-04-3** (como reconhecer o nome da pessoa em mensagens quando
-o currículo já saiu da sessão; a escolha da Q-08-1 pesa nela).
+Question from another stage used here: **Q-04-3** (how to recognize the person's name in messages
+when the resume has already left the session; the choice in Q-08-1 weighs on it).
 
-- **Q-08-1** (RN-208, RN-206, RN-803, RN-501; regra de ouro 3; decisão 11 da etapa 4): como a
-  `MemoriaSessao` (texto anonimizado do currículo, mapa `n → url` dos links e contexto do
-  anonimizador) atravessa as requisições entre o envio do currículo e a geração do plano, se cada
-  passo do fluxo é uma requisição HTTP separada? A RN-208 manda descartar o texto só depois do
-  plano; a RN-803 proíbe guardar o texto "depois da sessão" e o mapa de marcadores sempre; a regra
-  de ouro 3 diz que nada do currículo vai para o disco. Ao pé da letra, a RN-803 permitiria guardar
-  o texto anonimizado no banco durante a sessão, mas não o mapa. Opções: (a) memória do processo da
-  API, por sessão, com expiração: nada toca o disco, mas exige um único processo, e reinício ou
-  implantação apagam a memória (a pessoa reenvia o currículo; sem ele, a avaliação usa só as
-  evidências da conta, como a RN-501 prevê); (b) banco, só o texto anonimizado (o mapa fica em
-  memória), apagado ao gerar o plano e ao expirar: sobrevive a reinício, mas contraria a leitura
-  estrita da regra de ouro 3 e pode ir para backups (Q-08-2); (c) navegador: o servidor devolve o
-  texto anonimizado e o mapa de links com uma assinatura (HMAC com chave do servidor), o frontend
-  guarda só em memória e reenvia nas chamadas que precisam; o servidor confere a assinatura (impede
-  forjar evidência) e não guarda nada; recarregar a página perde a memória; (d) banco, cifrado com
-  chave que só existe em memória. Tarefas bloqueadas: 08.14; na etapa 9, o uso do texto do currículo
-  depois da requisição de envio (09.5) e a confirmação de links (09.20).
+- **Q-08-1** (RN-208, RN-206, RN-803, RN-501; golden rule 3; decision 11 of stage 4): how does the
+  `SessionMemory` (anonymized resume text, `n → url` map of the links and anonymizer context)
+  cross the requests between the resume upload and the plan generation, if each step of the flow is
+  a separate HTTP request? RN-208 says to discard the text only after the plan; RN-803 forbids
+  storing the text "after the session" and the marker map always; golden rule 3 says nothing from
+  the resume goes to disk. Taken literally, RN-803 would allow storing the anonymized text in the
+  database during the session, but not the map. Options: (a) memory of the API process, per
+  session, with expiry: nothing touches the disk, but it requires a single process, and a restart
+  or deployment erases the memory (the person uploads the resume again; without it, the assessment
+  uses only the account evidence, as RN-501 provides); (b) database, only the anonymized text (the
+  map stays in memory), deleted when the plan is generated and on expiry: survives a restart, but
+  goes against the strict reading of golden rule 3 and may end up in backups (Q-08-2); (c) browser:
+  the server returns the anonymized text and the link map with a signature (HMAC with a server
+  key), the frontend keeps them only in memory and sends them again in the calls that need them;
+  the server checks the signature (prevents forging evidence) and stores nothing; reloading the
+  page loses the memory; (d) database, encrypted with a key that exists only in memory. Blocked
+  tasks: 08.14; in stage 9, the use of the resume text after the upload request (09.5) and the
+  confirmation of links (09.20).
 
-- **Q-08-2** (RN-805, RN-804): o que pode sobrar depois de "apagar minha conta" e da exclusão por
-  inatividade? (i) A RN-804 permite IDs nos logs; log com `conta_id` continua ligando eventos a uma
-  conta apagada. (ii) Backups do banco na hospedagem guardam a conta por um tempo depois da exclusão.
-  (iii) A RN-805 diz que ficam "só métricas agregadas, sem identificação", sem dizer quais. Opções
-  para (i): (a) logs nunca levam `conta_id`, só IDs aleatórios de requisição e de sessão (leitura
-  provisória mais estrita, usada na 08.7); (b) levam `conta_id`, com retenção curta definida pelo
-  autor; (c) `conta_id` é aceitável, porque sem a conta não identifica ninguém. Para (ii): (a) sem
-  backup na demo; (b) backups com retenção máxima informada no aviso da RN-802. Para (iii): uma lista
-  de métricas permitidas (por exemplo, análises por dia e custo por mês, sem conta). Tarefas
-  bloqueadas: nenhuma inteira (a 08.7 segue (i)(a)); a resposta muda a lista de campos do log e o
-  checklist da 09.29.
+- **Q-08-2** (RN-805, RN-804): what may remain after "delete my account" and deletion for
+  inactivity? (i) RN-804 allows IDs in logs; a log with `account_id` keeps linking events to a
+  deleted account. (ii) Database backups at the hosting service keep the account for a while after
+  deletion. (iii) RN-805 says "only aggregate metrics remain, without identification", without
+  saying which. Options for (i): (a) logs never carry `account_id`, only random request and session
+  IDs (stricter provisional reading, used in 08.7); (b) they carry `account_id`, with a short
+  retention set by the author; (c) `account_id` is acceptable, because without the account it
+  identifies no one. For (ii): (a) no backup in the demo; (b) backups with a maximum retention
+  stated in the RN-802 notice. For (iii): a list of allowed metrics (for example, analyses per day
+  and cost per month, without account). Blocked tasks: none in full (08.7 follows (i)(a)); the
+  answer changes the list of log fields and the checklist of 09.29.
 
-- **Q-08-3** (RN-801, RN-805, RN-105): em que idioma vão o e-mail do link mágico e o aviso de
-  exclusão por inatividade, e em que idioma abre a página do link? Opções: (a) o idioma da página em
-  que a pessoa pediu o link (o frontend envia); (b) o `idioma_interface` da conta quando ela existe,
-  e (a) para conta nova; (c) e-mail bilíngue (pt-BR e en no mesmo e-mail). O aviso de inatividade
-  não tem página de origem, então só (b) ou (c) servem para ele. Tarefas bloqueadas: 08.5 (até lá,
-  08.4 e 08.8 usam o idioma do pedido, que (a) e (b) dão para conta nova, e 08.17 recebe o idioma
-  por função injetada).
+- **Q-08-3** (RN-801, RN-805, RN-105): in what language do the magic link email and the inactivity
+  deletion notice go, and in what language does the link page open? Options: (a) the language of
+  the page where the person asked for the link (the frontend sends it); (b) the account's
+  `interface_language` when the account exists, and (a) for a new account; (c) bilingual email
+  (pt-BR and en in the same email). The inactivity notice has no page of origin, so only (b) or
+  (c) work for it. Blocked tasks: 08.5 (until then, 08.4 and 08.8 use the language of the request,
+  which (a) and (b) give for a new account, and 08.17 receives the language by an injected
+  function).
 
-- **Q-08-4** (RN-802): (i) o aviso de privacidade deve citar também o provedor de e-mail, que recebe
-  o endereço da pessoa (a RN-802 só exige o provedor de LLM)? E o provedor de busca, que só recebe
-  consultas sem dado pessoal? (ii) Se o aviso mudar (por exemplo, troca do provedor de LLM), a pessoa
-  precisa aceitar de novo antes da próxima análise? O modelo só tem `consentimento_em`. Opções para
-  (i): (a) só o que a RN-802 lista; (b) incluir o provedor de e-mail. Para (ii): (a) aceite único;
-  (b) guardar a versão do aviso aceita e pedir novo aceite quando ela mudar. Tarefas bloqueadas:
-  08.10.
+- **Q-08-4** (RN-802): (i) should the privacy notice also name the email provider, which receives
+  the person's address (RN-802 only requires the LLM provider)? And the search provider, which
+  only receives queries without personal data? (ii) If the notice changes (for example, a change of
+  LLM provider), does the person need to accept again before the next analysis? The model only has
+  `consented_at`. Options for (i): (a) only what RN-802 lists; (b) include the email provider. For
+  (ii): (a) single acceptance; (b) store the accepted notice version and ask for a new acceptance
+  when it changes. Blocked tasks: 08.10.
 
-- **Q-08-5** (RN-801, RN-814, RN-101): a demo é pública e o pedido de link manda e-mail para
-  qualquer endereço digitado. Sem limite, o Gradus pode ser usado para mandar e-mails a terceiros e
-  gastar a cota do provedor; a RN-814 limita análises, não pedidos de link. Opções: (a) sem limite;
-  (b) limite por e-mail (por exemplo, N pedidos por hora), com parâmetro novo na seção 13; (c) limite
-  por e-mail e por origem da requisição, contado só em memória. Tarefas bloqueadas: 08.19.
+- **Q-08-5** (RN-801, RN-814, RN-101): the demo is public and the link request sends email to any
+  address typed. Without a limit, Gradus can be used to send emails to third parties and use up
+  the provider's quota; RN-814 limits analyses, not link requests. Options: (a) no limit; (b) a
+  limit per email (for example, N requests per hour), with a new parameter in section 13; (c) a
+  limit per email and per request origin, counted only in memory. Blocked tasks: 08.19.
 
-- **Q-08-6** (RN-801, RN-805, RN-702; decisão do autor, não ambiguidade de RN): qual provedor de
-  e-mail e qual endereço remetente? O adaptador precisa de envio por API, domínio remetente
-  configurado para entrega, e rastreamento de aberturas e de cliques desligado: o rastreamento troca
-  o link por um redirecionamento do provedor, que recebe a URL inteira, inclusive o fragmento com o
-  token, como parâmetro. O plano não sugere nomes. Tarefas bloqueadas: 08.6 (e, por ela, a 09.29).
+- **Q-08-6** (RN-801, RN-805, RN-702; an author decision, not an RN ambiguity): which email
+  provider and which sender address? The adapter needs sending by API, a sender domain configured
+  for delivery, and open and click tracking turned off: tracking replaces the link with a redirect
+  through the provider, which receives the whole URL, including the fragment with the token, as a
+  parameter. The plan does not suggest names. Blocked tasks: 08.6 (and, through it, 09.29).

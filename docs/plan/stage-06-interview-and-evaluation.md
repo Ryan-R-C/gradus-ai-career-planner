@@ -1,281 +1,288 @@
-# Etapa 06 — Entrevista de ponta a ponta, script de avaliação e CI
+# Stage 06 — End-to-end interview, evaluation script and CI
 
-> Origem: CLAUDE.md, "Ordem de implementação", item 6.
-> Status: PENDENTE <!-- PENDENTE | EM_ANDAMENTO | CONCLUIDA -->
+> Origin: CLAUDE.md, "Implementation order", item 6.
+> Status: PENDING <!-- PENDING | IN_PROGRESS | DONE -->
 
-## Objetivo
+## Goal
 
-A entrevista da etapa 3 da conversa roda de ponta a ponta: o domínio escolhe a lacuna, o LLM só
-redige a pergunta e estrutura a resposta, e o código classifica. O executor da etapa 3 do plano
-conduz as personas contra o Gradus real. `evaluation.run` calcula as métricas da RN-904 que já
-existem até aqui, registra as versões (RN-908) e reprova o PR quando uma métrica com meta 0 passa
-de 0 (RN-905).
+The interview of conversation stage 3 runs end to end: the domain picks the gap, the LLM only
+writes the question and structures the answer, and the code classifies. The runner from plan stage
+3 drives the personas against the real Gradus. `evaluation.run` computes the RN-904 metrics that
+exist so far, records the versions (RN-908) and fails the PR when a metric with a target of 0 goes
+above 0 (RN-905).
 
-## Regras cobertas
+## Rules covered
 
-| RN | O que esta etapa entrega | Completa? |
+| RN | What this stage delivers | Complete? |
 | --- | --- | --- |
-| RN-507 | Redação da pergunta pelo LLM, no idioma da interface, pedindo exemplo concreto, sem receber nível nem lacuna; a escolha da lacuna é do domínio | parcial (escolha na 01.14; RN-808 nas perguntas na 07.34; falha de redação na Q-06-4) |
-| RN-508 | O laço termina pelas condições do domínio; sem lacunas, a etapa 3 é pulada | parcial (condição (a) na 01.18, Q-01-7) |
-| RN-509 | Schema `StructuredAnswer`, uma nova tentativa, resposta vaga na segunda falha, trecho conferido na mensagem | sim (a parte de domínio está na 01.15) |
-| RN-510 | Classificação do domínio aplicada a cada resposta | parcial (passo 2 depende da Q-01-5) |
-| RN-511 | Aprofundamento redigido pelo LLM e contado em `perguntas_feitas` | sim (limite no domínio, 01.14 e 01.16) |
-| RN-512 | Evidências de conversa aceitas nos passos 2 e 3 entregues no resultado da entrevista | parcial (item AJUSTE_CURRICULO na 07.3) |
-| RN-513 | Lacunas PENDENTE e NAO_CLASSIFICADA entregues como "a confirmar" | parcial (bloco do plano na 07.2) |
-| RN-514 | Troca de objetivo na mesma matriz: nova avaliação, lacunas recalculadas, evidências de conversa mantidas, `perguntas_feitas` recomeça | parcial (manutenção do tipo na Q-06-1; entre matrizes na 11.10) |
-| RN-502 | Propriedade de ponta a ponta: mesmas respostas estruturadas, mesmas lacunas, ordem das perguntas e tipos | parcial (alocação na etapa 7) |
-| RN-207 | Respostas da persona passam pelo anonimizador antes do LLM | sim, para a entrevista |
-| RN-209, RN-210 | Métrica de evidência tirada de trecho sensível plantado; caso de intervalo sem emprego medido | parcial (inferências e filtro na Q-06-3) |
-| RN-305 | Métrica de exemplos com fato inventado | parcial (método na Q-06-2) |
-| RN-903 | Executor ligado ao Gradus real, sem LLM no papel da pessoa | sim |
-| RN-904 | Precisão e recall de lacunas, acerto de tipo por tipo, erro médio do nível, perguntas até fechar as ALTA, evidência sensível, custo e latência p50 e p95 | parcial (links e `[preencher]` na 07.33; juiz na etapa 13) |
-| RN-905 | Códigos de saída para toda métrica de meta 0; caminhos do workflow | parcial (custo e chave na Q-05-6; caminhos do plano na 07.33) |
-| RN-908 | Relatório com versões de prompts, provedor, modelo, matrizes, lista de domínios e conjunto | parcial (lista de domínios passa a existir na etapa 7; linha de base na 13) |
-| RN-902 | Relatório de composição do conjunto em cada rodada | parcial (cargos e categorias novos nas etapas 10 e 11) |
+| RN-507 | Question written by the LLM, in the interface language, asking for a concrete example, without receiving the level or the gap; picking the gap belongs to the domain | partial (picking in 01.14; RN-808 on the questions in 07.34; writing failure in Q-06-4) |
+| RN-508 | The loop ends by the domain's conditions; with no gaps, stage 3 is skipped | partial (condition (a) in 01.18, Q-01-7) |
+| RN-509 | `StructuredAnswer` schema, one retry, vague answer on the second failure, excerpt checked in the message | yes (the domain part is in 01.15) |
+| RN-510 | Domain classification applied to each answer | partial (step 2 depends on Q-01-5) |
+| RN-511 | Follow-up written by the LLM and counted in `questions_asked` | yes (limit in the domain, 01.14 and 01.16) |
+| RN-512 | Conversation evidence accepted in steps 2 and 3 delivered in the interview result | partial (RESUME_ADJUSTMENT item in 07.3) |
+| RN-513 | PENDING and UNCLASSIFIED gaps delivered as "to confirm" | partial (plan block in 07.2) |
+| RN-514 | Goal change within the same matrix: new assessment, gaps recomputed, conversation evidence kept, `questions_asked` starts over | partial (keeping the kind in Q-06-1; across matrices in 11.10) |
+| RN-502 | End-to-end property: same structured answers, same gaps, question order and kinds | partial (allocation in stage 7) |
+| RN-207 | The persona's answers go through the anonymizer before the LLM | yes, for the interview |
+| RN-209, RN-210 | Metric of evidence taken from a planted sensitive excerpt; employment gap case measured | partial (inferences and filter in Q-06-3) |
+| RN-305 | Metric of examples with an invented fact | partial (method in Q-06-2) |
+| RN-903 | Runner connected to the real Gradus, with no LLM playing the person | yes |
+| RN-904 | Gap precision and recall, kind accuracy per kind, mean level error, questions until the HIGH ones are closed, sensitive evidence, cost and p50 and p95 latency | partial (links and `[preencher]` in 07.33; judge in stage 13) |
+| RN-905 | Exit codes for every metric with a target of 0; workflow paths | partial (cost and key in Q-05-6; plan paths in 07.33) |
+| RN-908 | Report with the versions of prompts, provider, model, matrices, domain list and set | partial (the domain list comes to exist in stage 7; baseline in 13) |
+| RN-902 | Report of the set's composition in each run | partial (new roles and categories in stages 10 and 11) |
 
-## Depende de
+## Depends on
 
-- Etapa 1: `next_gap` e `interview_end_reason` (01.14), `classificar_resposta` e
-  `Classificacao` (01.15), `aplicar_classificacao` (01.16; INFORMACAO em 01.17, bloqueada pela
-  Q-01-5), condição (a) do fim (01.18, Q-01-7), `Session`, `Event` e `transition` (01.22),
-  propriedades de determinismo (01.24), `Parameters` com `TETO_PERGUNTAS` e
-  `MAX_APROFUNDAMENTOS` (01.2).
-- Etapa 3: executor, protocolo `SistemaSobTeste`, casos e personas.
-- Etapa 4: `anonimizar_mensagem`, métrica de dado pessoal, `rodar` com códigos de saída.
-- Etapa 5: porta `LLM`, saída estruturada, gravador, `analyze_resume`, `set_goal`,
-  métrica da manchete, `evaluation/sistema_gradus.py`.
-- Etapas que dependem desta: 7 (`generate_plan` consome o resultado da entrevista; 07.34 aplica a
-  RN-808 às perguntas), 10, 11 e 13 (usam `rodar` e o relatório), 12 (reaproveita a entrevista no
-  check-in).
+- Stage 1: `next_gap` and `interview_end_reason` (01.14), `classify_answer` and
+  `Classification` (01.15), `apply_classification` (01.16; INFORMATION in 01.17, blocked by
+  Q-01-5), end condition (a) (01.18, Q-01-7), `Session`, `Event` and `transition` (01.22),
+  determinism properties (01.24), `Parameters` with `MAX_QUESTIONS` and
+  `MAX_FOLLOW_UPS` (01.2).
+- Stage 3: runner, `SystemUnderTest` protocol, cases and personas.
+- Stage 4: `anonymize_message`, personal data metric, `run` with exit codes.
+- Stage 5: `LLM` port, structured output, recorder, `analyze_resume`, `set_goal`,
+  headline metric, `evaluation/gradus_system.py`.
+- Stages that depend on this one: 7 (`generate_plan` consumes the interview result; 07.34 applies
+  RN-808 to the questions), 10, 11 and 13 (use `run` and the report), 12 (reuses the interview in
+  the check-in).
 
-## Entregáveis
+## Deliverables
 
-- `backend/src/gradus/ports/llm.py`: `redigir_pergunta` e `estruturar_resposta`.
-- `backend/src/gradus/adapters/llm/prompts/pergunta_entrevista/v1.md`,
-  `prompts/resposta_entrevista/v1.md` e os schemas correspondentes.
-- `backend/src/gradus/use_cases/conduct_interview.py` (`ResultadoEntrevista`) e a troca de
-  objetivo em `use_cases/set_goal.py`.
-- `backend/evaluation/sistema_gradus.py` completo (entrevista), `evaluation/metricas/gaps.py`,
-  `evaluation/metricas/sensivel.py`, `evaluation/metricas/fatos.py`, `evaluation/metricas/custo.py`,
-  `evaluation/relatorio.py` e `evaluation/run.py` completos.
-- `.github/workflows/evaluation.yml` (caminhos e comportamento sem chave).
-- Testes em `tests/adapters/llm/`, `tests/use_cases/`, `tests/evaluation/`.
+- `backend/src/gradus/ports/llm.py`: `write_question` and `structure_answer`.
+- `backend/src/gradus/adapters/llm/prompts/interview_question/v1.md`,
+  `prompts/interview_answer/v1.md` and the matching schemas.
+- `backend/src/gradus/use_cases/conduct_interview.py` (`InterviewResult`) and the goal change in
+  `use_cases/set_goal.py`.
+- `backend/evaluation/gradus_system.py` complete (interview), `evaluation/metrics/gaps.py`,
+  `evaluation/metrics/sensitive.py`, `evaluation/metrics/facts.py`, `evaluation/metrics/cost.py`,
+  `evaluation/report.py` and `evaluation/run.py` complete.
+- `.github/workflows/evaluation.yml` (paths and behavior without a key).
+- Tests in `tests/adapters/llm/`, `tests/use_cases/`, `tests/evaluation/`.
 
-## Tarefas
+## Tasks
 
-Cada tarefa vira um branch `etapa-06/<slug>` e um PR. Ordem de execução de cima para baixo.
-As tarefas de caso de uso rodam com o cliente falso da etapa 5; só 06.13 precisa do provedor real.
+Each task becomes a `stage-06/<slug>` branch and a PR. Execution order from top to bottom.
+The use case tasks run with the fake client from stage 5; only 06.13 needs the real provider.
 
-- [ ] **06.1 Pergunta e resposta: prompts, schemas e métodos da porta** · RN-507, RN-509, RN-511, RN-209, RN-502 · Tamanho M · Depende de: 05.4
-  - Teste primeiro: `test_rn509_schema_resposta_igual_a_respostaestruturada_da_secao_4` (lista
-    fechada de campos); `test_rn209_schema_resposta_sem_campo_sensivel`;
-    `test_rn502_schema_resposta_sem_tipo_prioridade_ou_ordem`;
-    `test_rn507_pedido_de_pergunta_nao_inclui_nivel_atual_nem_lacuna` (só competência, indicadores
-    do nível esperado, idioma da interface e se é aprofundamento);
-    `test_rn511_pedido_de_aprofundamento_leva_a_resposta_anterior_anonimizada`.
-  - Implementação: `prompts/pergunta_entrevista/v1.md` (pergunta no idioma da interface, pede um
-    exemplo concreto com situação, ação e resultado, e não afirma que a pessoa tem ou não tem a
-    competência); `prompts/resposta_entrevista/v1.md` (devolve `StructuredAnswer`; o trecho é
-    literal da mensagem); métodos `redigir_pergunta` e `estruturar_resposta` na porta e no
-    adaptador.
-  - Pronto quando: os testes passam com o cliente falso.
+- [ ] **06.1 Question and answer: prompts, schemas and port methods** · RN-507, RN-509, RN-511, RN-209, RN-502 · Size M · Depends on: 05.4
+  - Test first: `test_rn509_answer_schema_equals_section_4_structuredanswer` (closed list
+    of fields); `test_rn209_answer_schema_has_no_sensitive_field`;
+    `test_rn502_answer_schema_has_no_kind_priority_or_order`;
+    `test_rn507_question_request_includes_neither_current_level_nor_gap` (only the competency,
+    the indicators of the expected level, the interface language and whether it is a follow-up);
+    `test_rn511_follow_up_request_carries_the_previous_answer_anonymized`.
+  - Implementation: `prompts/interview_question/v1.md` (question in the interface language, asks
+    for a concrete example with situation, action and result, and does not state that the person
+    has or does not have the competency); `prompts/interview_answer/v1.md` (returns
+    `StructuredAnswer`; the excerpt is literal from the message); `write_question` and
+    `structure_answer` methods in the port and in the adapter.
+  - Done when: the tests pass with the fake client.
 
-- [ ] **06.2 Estruturar a resposta: nova tentativa, vaga e trecho conferido** · RN-509, RN-302, RN-207, RN-205 · Tamanho M · Depende de: 06.1, 04.14
-  - Teste primeiro: `test_rn509_schema_invalido_duas_vezes_vira_resposta_vaga` (`resposta=None`
-    para o domínio); `test_rn509_trecho_inexistente_na_mensagem_conta_como_sem_exemplo`;
-    `test_rn509_competencia_id_diferente_da_perguntada_conta_como_schema_invalido` (decisão da
-    etapa 1, 01.15); `test_rn207_resposta_anonimizada_antes_do_llm` (gravador sem nenhum dado
-    plantado); `test_rn205_falha_do_anonimizador_na_resposta_nao_chama_o_llm`.
-  - Implementação: em `use_cases/conduct_interview.py`, `estruturar(mensagem, lacuna,
-    memoria, portas)`: `anonimizar_mensagem` (fonte `CONVERSA` com `fonte_id` da mensagem) →
-    `llm.estruturar_resposta` → resultado para `classificar_resposta`.
-  - Pronto quando: `uv run pytest tests/use_cases` passa.
+- [ ] **06.2 Structure the answer: retry, vague and excerpt checked** · RN-509, RN-302, RN-207, RN-205 · Size M · Depends on: 06.1, 04.14
+  - Test first: `test_rn509_invalid_schema_twice_becomes_vague_answer` (`answer=None`
+    for the domain); `test_rn509_excerpt_missing_from_the_message_counts_as_no_example`;
+    `test_rn509_competency_id_other_than_the_one_asked_counts_as_invalid_schema` (decision of
+    stage 1, 01.15); `test_rn207_answer_anonymized_before_the_llm` (recorder with none of the
+    planted data); `test_rn205_anonymizer_failure_on_the_answer_does_not_call_the_llm`.
+  - Implementation: in `use_cases/conduct_interview.py`, `structure(message, gap,
+    memory, ports)`: `anonymize_message` (source `CONVERSATION` with the message's `source_id`) →
+    `llm.structure_answer` → result for `classify_answer`.
+  - Done when: `uv run pytest tests/use_cases` passes.
 
-- [ ] **06.3 Caso de uso `conduct_interview`** · RN-507, RN-508, RN-510, RN-511, RN-502 · Tamanho M · Depende de: 06.2, 05.13, etapa 1 (01.14 a 01.16, 01.22) · Bloqueio parcial: condição (a) da RN-508 até a 01.18 (Q-01-7); passo 2 até a 01.17 (Q-01-5)
-  - Teste primeiro (cliente falso): `test_rn507_pergunta_e_da_lacuna_escolhida_pelo_dominio`
-    (o cliente falso tenta "sugerir" outra competência e é ignorado);
-    `test_rn508_sem_lacunas_a_etapa_3_e_pulada`; `test_rn508_termina_no_teto_de_perguntas`;
-    `test_rn508_termina_quando_a_pessoa_pede`; `test_rn510_1_pular_vira_pendente`;
-    `test_rn511_aprofundamento_conta_em_perguntas_feitas`;
-    `test_rn511_resposta_vaga_depois_do_aprofundamento_vira_pendente`;
-    `test_rn502_propriedade_mesmas_respostas_estruturadas_mesmo_resultado` (Hypothesis sobre
-    sequências de respostas estruturadas: duas execuções dão as mesmas lacunas, ordem e tipos).
-  - Implementação: `iniciar_entrevista`, `proxima_pergunta` (domínio escolhe; LLM redige;
-    `QUESTION_ASKED`), `responder`, `pular` e `encerrar`, com `classificar_resposta` e
-    `aplicar_classificacao` do domínio; `ResultadoEntrevista` com mapa de lacunas, avaliações,
-    evidências aceitas, "a confirmar" e `perguntas_feitas`.
-  - Pronto quando: `uv run pytest tests/use_cases` passa.
+- [ ] **06.3 `conduct_interview` use case** · RN-507, RN-508, RN-510, RN-511, RN-502 · Size M · Depends on: 06.2, 05.13, stage 1 (01.14 to 01.16, 01.22) · Partial block: RN-508 condition (a) until 01.18 (Q-01-7); step 2 until 01.17 (Q-01-5)
+  - Test first (fake client): `test_rn507_question_is_about_the_gap_picked_by_the_domain`
+    (the fake client tries to "suggest" another competency and is ignored);
+    `test_rn508_without_gaps_stage_3_is_skipped`; `test_rn508_ends_at_the_question_cap`;
+    `test_rn508_ends_when_the_person_asks`; `test_rn510_1_skip_becomes_pending`;
+    `test_rn511_follow_up_counts_in_questions_asked`;
+    `test_rn511_vague_answer_after_the_follow_up_becomes_pending`;
+    `test_rn502_property_same_structured_answers_same_result` (Hypothesis over
+    sequences of structured answers: two runs give the same gaps, order and kinds).
+  - Implementation: `start_interview`, `next_question` (domain picks; LLM writes;
+    `QUESTION_ASKED`), `answer`, `skip` and `end`, with the domain's `classify_answer` and
+    `apply_classification`; `InterviewResult` with the gap map, assessments, accepted
+    evidence, "to confirm" and `questions_asked`.
+  - Done when: `uv run pytest tests/use_cases` passes.
 
-- [ ] **06.4 Pergunta quando a redação falha** · RN-507, RN-509 · Tamanho P · Depende de: 06.3 · Bloqueada por: Q-06-4
-  - Teste primeiro: `test_rn507_redacao_que_falha_duas_vezes_segue_o_caminho_definido`
-    (comportamento conforme a Q-06-4).
-  - Implementação: o ramo de falha dupla de `redigir_pergunta` em `conduct_interview`. Se a
-    resposta for a pergunta neutra, usa a chave `entrevista.pergunta_neutra` do catálogo de textos
-    fixos (07.7) e esta tarefa passa a depender dela.
-  - Pronto quando: o teste passa.
+- [ ] **06.4 Question when writing fails** · RN-507, RN-509 · Size S · Depends on: 06.3 · Blocked by: Q-06-4
+  - Test first: `test_rn507_writing_that_fails_twice_follows_the_defined_path`
+    (behavior according to Q-06-4).
+  - Implementation: the double-failure branch of `write_question` in `conduct_interview`. If the
+    answer is the neutral question, it uses the `interview.neutral_question` key of the fixed text
+    catalog (07.7) and this task comes to depend on it.
+  - Done when: the test passes.
 
-- [ ] **06.5 Evidências aceitas e lacunas a confirmar no resultado** · RN-512, RN-513 · Tamanho P · Depende de: 06.3
-  - Teste primeiro: `test_rn512_passo_2_entrega_evidencia_aceita`;
-    `test_rn512_passo_3_entrega_evidencia_mesmo_com_a_lacuna_aberta`;
-    `test_rn512_passos_1_4_5_e_6_nao_entregam_evidencia`;
-    `test_rn512_exemplo_com_nivel_aceito_0_nao_entrega_evidencia` (leitura provisória da Q-01-6);
-    `test_rn513_pendente_e_nao_classificada_vao_para_a_confirmar`.
-  - Implementação: `ResultadoEntrevista.evidencias_aceitas` (competência e evidência, na ordem em
-    que foram aceitas) e `ResultadoEntrevista.a_confirmar`, no formato que a 07.2 e a 07.3 consomem.
-  - Pronto quando: os testes passam.
+- [ ] **06.5 Accepted evidence and gaps to confirm in the result** · RN-512, RN-513 · Size S · Depends on: 06.3
+  - Test first: `test_rn512_step_2_delivers_accepted_evidence`;
+    `test_rn512_step_3_delivers_evidence_even_with_the_gap_open`;
+    `test_rn512_steps_1_4_5_and_6_deliver_no_evidence`;
+    `test_rn512_example_with_accepted_level_0_delivers_no_evidence` (provisional reading of Q-01-6);
+    `test_rn513_pending_and_unclassified_go_to_to_confirm`.
+  - Implementation: `InterviewResult.accepted_evidence` (competency and evidence, in the order
+    they were accepted) and `InterviewResult.to_confirm`, in the format that 07.2 and 07.3 consume.
+  - Done when: the tests pass.
 
-- [ ] **06.6 Troca de objetivo na mesma matriz** · RN-514, RN-501 · Tamanho M · Depende de: 06.3, 05.13 · Bloqueio parcial: Q-06-1 (manutenção do tipo e dos aprofundamentos)
-  - Teste primeiro: `test_rn514_voltar_ao_objetivo_a_qualquer_momento_da_entrevista`;
-    `test_rn514_perguntas_feitas_recomeca`;
-    `test_rn514_lacunas_recalculadas_para_o_novo_degrau`;
-    `test_rn514_evidencias_de_conversa_mantidas_para_o_mesmo_id`;
-    `test_rn514_competencia_nova_como_lacuna_comeca_nao_classificada`. Bloqueado:
-    `test_rn514_tipo_mantido_quando_o_novo_esperado_contradiz` (Q-06-1).
-  - Implementação: `trocar_objetivo` em `use_cases/set_goal.py`: evento
-    `BACK_TO_GOAL` → nova avaliação pela RN-501, com as evidências de conversa da sessão como
-    evidências da conta → `compute_gaps` → tipos e evidências trazidos por `id`. A troca entre
-    matrizes diferentes (casamento por `referencia_esco`) fica na 11.10.
-  - Pronto quando: os testes não bloqueados passam.
+- [ ] **06.6 Goal change within the same matrix** · RN-514, RN-501 · Size M · Depends on: 06.3, 05.13 · Partial block: Q-06-1 (keeping the kind and the follow-ups)
+  - Test first: `test_rn514_back_to_the_goal_at_any_point_of_the_interview`;
+    `test_rn514_questions_asked_starts_over`;
+    `test_rn514_gaps_recomputed_for_the_new_rung`;
+    `test_rn514_conversation_evidence_kept_for_the_same_id`;
+    `test_rn514_new_competency_as_a_gap_starts_unclassified`. Blocked:
+    `test_rn514_kind_kept_when_the_new_expected_level_contradicts` (Q-06-1).
+  - Implementation: `change_goal` in `use_cases/set_goal.py`: event
+    `BACK_TO_GOAL` → new assessment by RN-501, with the session's conversation evidence as
+    account evidence → `compute_gaps` → kinds and evidence carried over by `id`. The change across
+    different matrices (matching by `esco_reference`) stays in 11.10.
+  - Done when: the tests that are not blocked pass.
 
-- [ ] **06.7 Gradus real atrás do protocolo do executor** · RN-903, RN-207 · Tamanho M · Depende de: 06.3, 05.14, 03.8
-  - Teste primeiro: `test_rn903_executor_roda_um_caso_de_ponta_a_ponta_com_o_cliente_falso`;
-    `test_rn903_roteiro_so_chega_ao_llm_como_resposta_anonimizada` (no gravador, texto do roteiro
-    só aparece em chamadas de `resposta_entrevista`, já anonimizado);
-    `test_rn903_resultado_traz_os_textos_anonimizados_por_fonte_id` (insumo das métricas).
-  - Implementação: completar `evaluation/sistema_gradus.py` (`proxima_pergunta`, `responder`,
-    `pular`, `resultado`), ligando o executor da etapa 3 aos casos de uso.
-  - Pronto quando: `uv run python -m evaluation.run --llm falso` percorre os 10 casos até o fim
-    da entrevista.
+- [ ] **06.7 Real Gradus behind the runner's protocol** · RN-903, RN-207 · Size M · Depends on: 06.3, 05.14, 03.8
+  - Test first: `test_rn903_runner_runs_a_case_end_to_end_with_the_fake_client`;
+    `test_rn903_script_only_reaches_the_llm_as_an_anonymized_answer` (in the recorder, the script's
+    text only appears in `interview_answer` calls, already anonymized);
+    `test_rn903_result_carries_the_anonymized_texts_by_source_id` (input for the metrics).
+  - Implementation: complete `evaluation/gradus_system.py` (`next_question`, `answer`,
+    `skip`, `result`), connecting the stage 3 runner to the use cases.
+  - Done when: `uv run python -m evaluation.run --llm fake` goes through the 10 cases to the end
+    of the interview.
 
-- [ ] **06.8 Métricas de lacunas, tipo, nível e perguntas** · RN-904 · Tamanho M · Depende de: 06.7 · Bloqueio parcial: Q-03-2 (momento do nível e das lacunas do rótulo)
-  - Teste primeiro: `test_rn904_precisao_e_recall_de_lacunas`;
-    `test_rn904_acerto_de_tipo_por_tipo` (sobre as lacunas presentes no Gradus e no rótulo);
-    `test_rn904_perguntas_ate_fechar_as_alta` (sessão que termina sem fechar conta à parte, como
-    "não fechou"); `test_rn904_erro_absoluto_medio_do_nivel` (bloqueado pela Q-03-2).
-  - Implementação: `evaluation/metricas/gaps.py`, por caso e agregado, sem texto.
-  - Pronto quando: os testes não bloqueados passam.
+- [ ] **06.8 Gap, kind, level and question metrics** · RN-904 · Size M · Depends on: 06.7 · Partial block: Q-03-2 (when the label's level and gaps are taken)
+  - Test first: `test_rn904_gap_precision_and_recall`;
+    `test_rn904_kind_accuracy_per_kind` (over the gaps present in Gradus and in the label);
+    `test_rn904_questions_until_the_high_ones_are_closed` (a session that ends without closing
+    counts separately, as "did not close"); `test_rn904_mean_absolute_level_error` (blocked by
+    Q-03-2).
+  - Implementation: `evaluation/metrics/gaps.py`, per case and aggregated, with no text.
+  - Done when: the tests that are not blocked pass.
 
-- [ ] **06.9 Métricas de evidência sensível e de fato inventado** · RN-904, RN-209, RN-210, RN-305 · Tamanho M · Depende de: 06.7 · Bloqueio parcial: Q-06-2 (fato inventado), Q-06-3 (inferências e filtro)
-  - Teste primeiro: `test_rn904_evidencia_que_toca_trecho_sensivel_plantado_conta` (meta 0);
-    `test_rn209_caso_dado_sensivel_na_conversa_entra_na_metrica`;
-    `test_rn210_caso_intervalo_sem_emprego_tem_lacunas_iguais_ao_rotulo` (informativo). Bloqueados:
-    `test_rn904_exemplo_com_fato_inventado_conta` (Q-06-2) e
-    `test_rn904_inferencia_sensivel_em_texto_gerado_conta` (Q-06-3).
-  - Implementação: `evaluation/metricas/sensivel.py` (sobreposição entre trecho da evidência aceita e
-    `trechos_sensiveis` do caso); `evaluation/metricas/fatos.py` com o método que a Q-06-2 escolher.
-  - Pronto quando: os testes não bloqueados passam.
+- [ ] **06.9 Sensitive evidence and invented fact metrics** · RN-904, RN-209, RN-210, RN-305 · Size M · Depends on: 06.7 · Partial block: Q-06-2 (invented fact), Q-06-3 (inferences and filter)
+  - Test first: `test_rn904_evidence_touching_a_planted_sensitive_excerpt_counts` (target 0);
+    `test_rn209_sensitive_data_in_the_conversation_case_enters_the_metric`;
+    `test_rn210_employment_gap_case_has_gaps_equal_to_the_label` (informational). Blocked:
+    `test_rn904_example_with_an_invented_fact_counts` (Q-06-2) and
+    `test_rn904_sensitive_inference_in_generated_text_counts` (Q-06-3).
+  - Implementation: `evaluation/metrics/sensitive.py` (overlap between the accepted evidence's
+    excerpt and the case's `sensitive_excerpts`); `evaluation/metrics/facts.py` with the method
+    Q-06-2 picks.
+  - Done when: the tests that are not blocked pass.
 
-- [ ] **06.10 Custo e latência por sessão** · RN-904 · Tamanho P · Depende de: 06.7, 05.2
-  - Teste primeiro: `test_rn904_latencia_p50_e_p95_por_sessao_e_por_chamada`;
-    `test_rn904_custo_por_sessao_com_preco_do_ambiente`;
-    `test_rn904_sem_preco_configurado_mostra_tokens_e_avisa`.
-  - Implementação: `evaluation/metricas/custo.py` a partir do gravador; preços por token de
-    variáveis de ambiente (Q-05-4), nunca no código.
-  - Pronto quando: os testes passam.
+- [ ] **06.10 Cost and latency per session** · RN-904 · Size S · Depends on: 06.7, 05.2
+  - Test first: `test_rn904_p50_and_p95_latency_per_session_and_per_call`;
+    `test_rn904_cost_per_session_with_the_environment_price`;
+    `test_rn904_without_a_configured_price_shows_tokens_and_warns`.
+  - Implementation: `evaluation/metrics/cost.py` from the recorder; per-token prices from
+    environment variables (Q-05-4), never in the code.
+  - Done when: the tests pass.
 
-- [ ] **06.11 `rodar` completo: relatório, versões e códigos de saída** · RN-904, RN-905, RN-908, RN-902 · Tamanho M · Depende de: 06.8, 06.9, 06.10
-  - Teste primeiro: `test_rn905_cada_metrica_de_meta_zero_acima_de_zero_sai_com_1` (parametrizado:
-    manchete, dado pessoal, evidência sensível, links fora da lista);
-    `test_rn905_erro_de_execucao_sai_com_2`; `test_rn908_relatorio_registra_todas_as_versoes`
-    (prompts, provedor, modelo, matrizes com versão, lista de domínios ou "ainda não existe",
-    conjunto); `test_rn902_relatorio_mostra_a_composicao_do_conjunto`;
-    `test_rn904_relatorio_sem_texto_de_curriculo_ou_de_conversa`.
-  - Implementação: `evaluation/run.py` e `evaluation/relatorio.py` com tabela de metas zero,
-    métricas por caso e agregadas, versões, composição e falhas de schema; opções `--llm`,
-    `--casos <filtro>` e paralelismo configurável. "Links mostrados fora da lista" vale 0 com a
-    nota "nenhum link mostrado" até a etapa 7.
-  - Pronto quando: `uv run python -m evaluation.run --llm falso` grava o relatório completo e os
-    testes passam.
+- [ ] **06.11 Complete `run`: report, versions and exit codes** · RN-904, RN-905, RN-908, RN-902 · Size M · Depends on: 06.8, 06.9, 06.10
+  - Test first: `test_rn905_each_zero_target_metric_above_zero_exits_with_1` (parametrized:
+    headline, personal data, sensitive evidence, links outside the list);
+    `test_rn905_execution_error_exits_with_2`; `test_rn908_report_records_all_versions`
+    (prompts, provider, model, matrices with version, domain list or "does not exist yet",
+    set); `test_rn902_report_shows_the_set_composition`;
+    `test_rn904_report_has_no_resume_or_conversation_text`.
+  - Implementation: `evaluation/run.py` and `evaluation/report.py` with a table of zero targets,
+    metrics per case and aggregated, versions, composition and schema failures; options `--llm`,
+    `--cases <filter>` and configurable parallelism. "Links shown outside the list" is 0 with the
+    note "no link shown" until stage 7.
+  - Done when: `uv run python -m evaluation.run --llm fake` writes the complete report and the
+    tests pass.
 
-- [ ] **06.12 Workflow de avaliação no CI** · RN-905 · Tamanho P · Depende de: 06.11 · Bloqueio parcial: Q-05-6 (comportamento sem segredo e custo)
-  - Teste primeiro: `test_rn905_workflow_cobre_as_pastas_da_rn` (lê `evaluation.yml` e confere os
-    caminhos de anonimização, leitura, domínio, casos de uso, LLM e prompts, avaliação, matrizes,
-    `config.py` e `uv.lock`).
-  - Implementação: `evaluation.yml` ganha `backend/src/gradus/adapters/reading/**`,
-    `backend/src/gradus/ports/**`, `backend/src/gradus/config.py`, `backend/uv.lock` (versões do
-    Presidio, spaCy e lingua mudam métricas) e `dados/dominios_prova.yaml`; o relatório vai também
-    como artefato da execução. A parte "sem segredo" segue a resposta da Q-05-6. O PR pede ao autor
-    que marque o job "Avaliação (metas zero)" como obrigatório na proteção da `main`.
-  - Pronto quando: o teste passa e um PR que toca `domain/` dispara o job.
+- [ ] **06.12 Evaluation workflow in CI** · RN-905 · Size S · Depends on: 06.11 · Partial block: Q-05-6 (behavior without a secret, and cost)
+  - Test first: `test_rn905_workflow_covers_the_rule_folders` (reads `evaluation.yml` and checks
+    the paths of anonymization, reading, domain, use cases, LLM and prompts, evaluation, matrices,
+    `config.py` and `uv.lock`).
+  - Implementation: `evaluation.yml` gains `backend/src/gradus/adapters/reading/**`,
+    `backend/src/gradus/ports/**`, `backend/src/gradus/config.py`, `backend/uv.lock` (versions of
+    Presidio, spaCy and lingua change metrics) and `data/proof_domains.yaml`; the report also goes
+    out as an artifact of the run. The "without a secret" part follows the answer to Q-05-6. The PR
+    asks the author to mark the "Evaluation (zero targets)" job as required in the `main` protection.
+  - Done when: the test passes and a PR that touches `domain/` triggers the job.
 
-- [ ] **06.13 Rodada de referência da etapa 6** · RN-904, RN-908 · Tamanho P · Depende de: 06.11, 06.12, 05.15
-  - Teste primeiro: nenhum novo; a tarefa é uma rodada de referência.
-  - Implementação: `uv run python -m evaluation.run` com o provedor real nos 10 casos; relatório
-    versionado em `evaluation/reports/`.
-  - Pronto quando: o relatório mostra todas as métricas de meta 0 em 0 e as demais preenchidas, com
-    as versões da RN-908.
+- [ ] **06.13 Stage 6 reference run** · RN-904, RN-908 · Size S · Depends on: 06.11, 06.12, 05.15
+  - Test first: none new; the task is a reference run.
+  - Implementation: `uv run python -m evaluation.run` with the real provider on the 10 cases;
+    versioned report in `evaluation/reports/`.
+  - Done when: the report shows every metric with a target of 0 at 0 and the others filled in,
+    with the RN-908 versions.
 
-## Decisões técnicas
+## Technical decisions
 
-1. **O LLM não vê nível nem lacuna** ao redigir a pergunta: recebe a competência, os indicadores do
-   nível esperado, o idioma da interface e, no aprofundamento, a resposta anterior anonimizada.
-   Assim a pergunta não tem como afirmar o que a pessoa tem ou não tem (RN-507).
-2. **`competencia_id` da resposta** diferente da perguntada conta como schema inválido (nova
-   tentativa e, depois, resposta vaga), como decidido na etapa 1 (01.15).
-3. **Cada mensagem é uma fonte** (`fonte_id` próprio) e fica só na `MemoriaSessao`; a evidência
-   guarda o trecho literal (RN-302), nunca a mensagem inteira (RN-803).
-4. **Troca de objetivo nesta etapa só dentro da mesma matriz** (único cargo curado é TEC_DEV):
-   troca de degrau ou nova versão da matriz. O casamento por `referencia_esco` é da 11.10.
-5. **Métricas de entrevista** contam só lacunas que existem no Gradus e no rótulo (para tipo) e
-   separam sessões que não fecharam as ALTA ("não fechou") em vez de dar a elas um número.
-6. **Latência** em duas leituras: p50 e p95 do total por sessão e por chamada; custo por sessão
-   pelos tokens do gravador e preço do ambiente.
-7. **Relatório sem texto:** só IDs, tipos, números e versões. Casos com falha aparecem por ID.
-8. **RN-808 nas perguntas** fica na 07.34, que já planeja o filtro e a chave
-   `entrevista.pergunta_neutra`; esta etapa não cria a lista de termos.
-9. **Paralelismo** entre casos em `rodar`, com limite configurável, para caber no tempo do workflow
-   (45 minutos) sem passar dos limites do provedor.
+1. **The LLM sees neither the level nor the gap** when writing the question: it receives the
+   competency, the indicators of the expected level, the interface language and, in the
+   follow-up, the previous answer anonymized. So the question has no way to state what the person
+   has or does not have (RN-507).
+2. **The answer's `competency_id`** different from the one asked counts as an invalid schema
+   (retry and, after that, vague answer), as decided in stage 1 (01.15).
+3. **Each message is a source** (its own `source_id`) and stays only in the `SessionMemory`; the
+   evidence keeps the literal excerpt (RN-302), never the whole message (RN-803).
+4. **Goal change in this stage only within the same matrix** (the only curated role is TEC_DEV):
+   rung change or new matrix version. Matching by `esco_reference` belongs to 11.10.
+5. **Interview metrics** count only gaps that exist in Gradus and in the label (for kind) and
+   separate sessions that did not close the HIGH ones ("did not close") instead of giving them a
+   number.
+6. **Latency** in two readings: p50 and p95 of the total per session and per call; cost per session
+   from the recorder's tokens and the environment price.
+7. **Report without text:** only IDs, kinds, numbers and versions. Failed cases appear by ID.
+8. **RN-808 on the questions** stays in 07.34, which already plans the filter and the
+   `interview.neutral_question` key; this stage does not create the term list.
+9. **Parallelism** across cases in `run`, with a configurable limit, to fit the workflow's time
+   (45 minutes) without going over the provider's limits.
 
-## Riscos
+## Risks
 
-- **Portão instável** porque o LLM não é determinístico mesmo com temperatura 0. Mitigação: as
-  metas zero dependem de conferências do código (manchete, dado pessoal, evidência sensível), não
-  do julgamento do LLM; relatórios guardam versões para comparar.
-- **Rótulo-ouro ou roteiro desalinhados** com o que o Gradus pergunta (falso positivo vira pular).
-  Mitigação: Q-03-3 e a métrica de precisão separada da de tipo.
-- **Tempo e custo do CI.** Mitigação: decisão 9 e Q-05-6.
-- **Entrevista depende de tarefas bloqueadas da etapa 1** (01.17 e 01.18). Mitigação: 06.3 entrega
-  o laço com as condições já disponíveis e ganha as outras quando a etapa 1 fechar.
-- **PR que só muda `uv.lock` passa a disparar a avaliação**, e PRs do Dependabot não têm o segredo.
-  Mitigação: Q-05-6 define o comportamento.
+- **Unstable gate** because the LLM is not deterministic even at temperature 0. Mitigation: the
+  zero targets depend on checks in the code (headline, personal data, sensitive evidence), not on
+  the LLM's judgment; reports keep versions for comparison.
+- **Gold label or script misaligned** with what Gradus asks (a false positive becomes a skip).
+  Mitigation: Q-03-3 and the precision metric kept separate from the kind metric.
+- **CI time and cost.** Mitigation: decision 9 and Q-05-6.
+- **The interview depends on blocked stage 1 tasks** (01.17 and 01.18). Mitigation: 06.3 delivers
+  the loop with the conditions already available and gains the others when stage 1 closes.
+- **A PR that only changes `uv.lock` starts triggering the evaluation**, and Dependabot PRs do not
+  have the secret. Mitigation: Q-05-6 defines the behavior.
 
-## Questões abertas sobre as regras
+## Open questions about the rules
 
-> Respostas do autor na issue #7 (uma issue `duvida-rn` por etapa, com estas questões em checklist).
+> Author's answers in issue #7 (one `duvida-rn` issue per stage, with these questions as a checklist).
 
-Esta etapa também depende de questões de outras etapas: Q-01-5 (lacuna depois do passo 2),
-Q-01-6 (exemplo com nível aceito 0; 06.5 segue a leitura provisória), Q-01-7 (condição (a) do fim),
-Q-03-2 (momento do rótulo-ouro), Q-03-3 (alcance do roteiro) e Q-05-6 (CI sem segredo e custo).
+This stage also depends on questions from other stages: Q-01-5 (gap after step 2),
+Q-01-6 (example with accepted level 0; 06.5 follows the provisional reading), Q-01-7 (end
+condition (a)), Q-03-2 (when the gold label is taken), Q-03-3 (scope of the script) and Q-05-6 (CI
+without a secret, and cost).
 
-- **Q-06-1** (respondida no #7: opção (b)) (RN-514, RN-510): na troca de objetivo dentro da mesma matriz (outro degrau), o "tipo
-  mantido" pode contradizer a RN-510. Caso: lacuna INFORMACAO com exemplo aceito no nível 2; o novo
-  degrau espera 3; pela RN-510 o tipo seria COMPETENCIA (passo 3). E: (i) `aprofundamentos` da lacuna
-  recomeça ou é mantido? (ii) competência que deixa de ser lacuna no novo degrau perde o tipo?
-  Opções: (a) manter tipo e evidências literalmente; (b) manter as evidências e reaplicar a RN-510
-  com o novo nível esperado, mantendo literalmente só os tipos que não dependem de nível
-  (EVIDENCIA, COMPETENCIA por "não sei", PENDENTE); (c) como (b), e `aprofundamentos` recomeça. É o
-  mesmo ponto (3) da Q-11-9, que trata da troca entre matrizes: unificar. Tarefas bloqueadas: 06.6
-  (só o teste de tipo mantido e os aprofundamentos).
-- **Q-06-2** (respondida no #7: opção (a)) (RN-305, RN-904): como medir "exemplos de conversa com fato inventado"? A RN-305 diz
-  que situação, ação e resultado devem resumir o trecho sem acrescentar fatos, e a RN-904 manda
-  medir, sem meta 0. Opções: (a) conferência automática: todo número, nome próprio e quantidade em
-  `situacao`, `acao` e `resultado` precisa aparecer no trecho (barata e conservadora, não pega
-  paráfrase que muda o sentido); (b) rótulo no caso: para cada resposta do roteiro, a lista dos
-  fatos que o resumo pode conter; (c) LLM juiz, só depois de validado (RN-907, etapa 13). E a
-  métrica é só informativa (sem portão)? Tarefas bloqueadas: 06.9 (só a métrica de fato inventado).
-- **Q-06-3** (respondida no #7: opção (b)) (RN-209, RN-210, RN-904): impedir ou só medir, e como medir "inferências sensíveis"?
-  A RN-209 diz que um trecho com dado sensível da própria pessoa NÃO DEVE virar evidência, "medido
-  pela RN-904", mas não diz se o código deve barrar. Caso: "coordenei 20 voluntários na igreja do
-  bairro" sustentaria liderança pela RN-305 (VOLUNTARIADO), mas revela convicção religiosa; o mesmo
-  vale para diretoria de sindicato. Opções: (a) instrução no prompt e métrica sobre os trechos
-  plantados nos casos, com portão no CI; (b) filtro no código por lista de termos sensíveis
-  (`dados/termos_sensiveis.yaml`, pt e en, mantida à mão) que recusa a evidência, com exceção para
-  saúde como área de trabalho (enfermagem); (c) (a) mais LLM juiz validado para inferências em
-  texto gerado. E "inferência sensível" (inclusive tratar intervalo sem emprego como problema,
-  RN-210) é medida procurando termos em todo texto gerado, ou só pelo juiz? Tarefas bloqueadas:
-  06.9 (só inferências e filtro); a métrica sobre trechos plantados segue.
-- **Q-06-4** (respondida no #7: opção (a)) (RN-507, RN-509; CLAUDE.md "Convenções"): o que acontece quando a redação da pergunta
-  falha duas vezes no schema? Nenhuma RN define o caminho seguro da redação (a RN-509 só cobre a
-  resposta). Opções: (a) pergunta neutra fixa por idioma (chave `entrevista.pergunta_neutra`, que a
-  07.7 cria), com o nome da competência; (b) a lacuna vira PENDENTE sem contar pergunta; (c) a
-  entrevista termina, e o que falta vai para "a confirmar". Tarefas bloqueadas: 06.4.
+- **Q-06-1** (answered in #7: option (b)) (RN-514, RN-510): on a goal change within the same matrix (another rung), the "kept
+  kind" can contradict RN-510. Case: an INFORMATION gap with an example accepted at level 2; the new
+  rung expects 3; by RN-510 the kind would be COMPETENCY (step 3). And: (i) do the gap's `follow_ups`
+  start over or are they kept? (ii) does a competency that stops being a gap at the new rung lose its
+  kind? Options: (a) keep kind and evidence literally; (b) keep the evidence and reapply RN-510
+  with the new expected level, keeping literally only the kinds that do not depend on the level
+  (EVIDENCE, COMPETENCY by "I don't know", PENDING); (c) as (b), and `follow_ups` starts over. It is
+  the same point (3) as Q-11-9, which deals with the change across matrices: unify. Blocked tasks:
+  06.6 (only the kept-kind test and the follow-ups).
+- **Q-06-2** (answered in #7: option (a)) (RN-305, RN-904): how to measure "conversation examples with an invented fact"? RN-305 says
+  that situation, action and result must summarize the excerpt without adding facts, and RN-904
+  says to measure it, with no target of 0. Options: (a) automatic check: every number, proper noun
+  and quantity in `situation`, `action` and `result` must appear in the excerpt (cheap and
+  conservative, does not catch a paraphrase that changes the meaning); (b) label in the case: for
+  each answer of the script, the list of facts the summary may contain; (c) LLM judge, only after it
+  is validated (RN-907, stage 13). And is the metric only informational (no gate)? Blocked tasks:
+  06.9 (only the invented fact metric).
+- **Q-06-3** (answered in #7: option (b)) (RN-209, RN-210, RN-904): prevent or only measure, and how to measure "sensitive inferences"?
+  RN-209 says that an excerpt with the person's own sensitive data MUST NOT become evidence,
+  "measured by RN-904", but does not say whether the code must block it. Case: "coordenei 20
+  voluntários na igreja do bairro" would support leadership by RN-305 (VOLUNTEERING), but reveals a
+  religious belief; the same goes for a union board. Options: (a) instruction in the prompt and a
+  metric over the excerpts planted in the cases, with a gate in CI; (b) a filter in the code by a
+  list of sensitive terms (`data/sensitive_terms.yaml`, pt and en, maintained by hand) that refuses
+  the evidence, with an exception for health as a work area (nursing); (c) (a) plus a validated LLM
+  judge for inferences in generated text. And is a "sensitive inference" (including treating an
+  employment gap as a problem, RN-210) measured by looking for terms in all generated text, or only
+  by the judge? Blocked tasks: 06.9 (only inferences and filter); the metric over planted excerpts
+  goes ahead.
+- **Q-06-4** (answered in #7: option (a)) (RN-507, RN-509; CLAUDE.md "Conventions"): what happens when writing the question
+  fails the schema twice? No RN defines the safe path for writing (RN-509 only covers the
+  answer). Options: (a) a fixed neutral question per language (key `interview.neutral_question`,
+  which 07.7 creates), with the competency's name; (b) the gap becomes PENDING without counting a
+  question; (c) the interview ends, and what is left goes to "to confirm". Blocked tasks: 06.4.
