@@ -87,7 +87,9 @@
       "Bash(gh api *contents/*)",
       "Bash(gh api *merges*)",
       "Bash(gh repo delete *)",
-      "Bash(gh repo edit *)"
+      "Bash(gh repo edit *)",
+      "Bash(*trama approve*)",
+      "Edit(/.trama/approvals/**)"
     ]
   },
   "env": {
@@ -142,5 +144,17 @@
         ]
       }
     ]
+  },
+  "extraKnownMarketplaces": {
+    "trama": {
+      "source": {
+        "source": "github",
+        "repo": "Ryan-R-C/trama",
+        "ref": "trama-agent-v0.1.1"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "trama-agent@trama": true
   }
 }
