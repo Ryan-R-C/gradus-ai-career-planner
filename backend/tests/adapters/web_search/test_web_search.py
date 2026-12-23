@@ -16,13 +16,7 @@ def test_rn607_provider_chosen_by_environment_variable() -> None:
     assert isinstance(search, FakeWebSearch)
 
 
-def test_rn607_provider_name_ignores_case_and_surrounding_spaces() -> None:
-    search = create_web_search({"WEB_SEARCH_PROVIDER": "  Fake "})
-
-    assert isinstance(search, FakeWebSearch)
-
-
-@pytest.mark.parametrize("provider", ["", "   ", "acme"])
+@pytest.mark.parametrize("provider", ["", "   ", "acme", "Fake", " fake"])
 def test_rn607_unknown_provider_fails_at_startup(provider: str) -> None:
     with pytest.raises(UnknownWebSearchProvider, match="WEB_SEARCH_PROVIDER"):
         create_web_search({"WEB_SEARCH_PROVIDER": provider})
@@ -33,13 +27,21 @@ def test_rn607_missing_provider_fails_at_startup() -> None:
         create_web_search({})
 
 
-def test_rn607_unknown_provider_message_does_not_carry_the_api_key() -> None:
-    environment = {"WEB_SEARCH_PROVIDER": "acme", "WEB_SEARCH_API_KEY": "not-a-real-key"}
-
+@pytest.mark.parametrize(
+    "environment",
+    [
+        {"WEB_SEARCH_PROVIDER": "acme", "WEB_SEARCH_API_KEY": "Not-A-Real-Key"},
+        {"WEB_SEARCH_PROVIDER": "Not-A-Real-Key"},
+        {"WEB_SEARCH_PROVIDER": "Not-A-Real-Key", "WEB_SEARCH_API_KEY": "Not-A-Real-Key"},
+    ],
+)
+def test_rn607_unknown_provider_message_does_not_carry_any_value(
+    environment: dict[str, str],
+) -> None:
     with pytest.raises(UnknownWebSearchProvider) as error:
         create_web_search(environment)
 
-    assert "not-a-real-key" not in str(error.value)
+    assert "not-a-real-key" not in str(error.value).lower()
 
 
 def test_rn607_1_fake_adapter_records_queries_received() -> None:
@@ -61,9 +63,9 @@ def test_rn607_fake_adapter_returns_at_most_max_results() -> None:
     assert search.search("topic", "en", 100) == list(FAKE_RESULTS)
 
 
-def test_rn607_2_fake_results_include_a_host_outside_any_allowed_list() -> None:
-    """The fake adapter returns hosts that no allowed list will hold, so the RN-607 step 2
-    filter can be proven against it."""
+def test_rn607_fake_results_include_a_host_outside_any_allowed_list() -> None:
+    """The fake adapter returns a host that no allowed list will hold, so the domain filter of
+    task 07.18 can be proven against it."""
     hosts = {result.url.split("/")[2] for result in FAKE_RESULTS}
 
     assert any(host.endswith(".invalid") for host in hosts)
