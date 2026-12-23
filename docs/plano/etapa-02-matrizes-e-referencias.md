@@ -156,7 +156,7 @@ comandos rodam em `backend/`. PRs que mudam `dados/` passam pela revisão do res
     assim e uma forma alternativa quebraria as comparações por referência).
   - Pronto quando: `uv run pytest tests/adapters/references -q` passa.
 
-- [ ] **02.6 Comando de validação das matrizes** · RN-404 · Tamanho P · Depende de: 02.2, 02.5
+- [x] **02.6 Comando de validação das matrizes** · RN-404 · Tamanho P · Depende de: 02.2, 02.5
   - Teste primeiro: `test_rn404_comando_sem_matrizes_sai_com_0`;
     `test_rn404_comando_sai_com_1_quando_uma_matriz_curada_e_invalida`;
     `test_rn404_comando_lista_erros_por_arquivo_e_campo`;
