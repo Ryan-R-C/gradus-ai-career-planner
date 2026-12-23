@@ -648,6 +648,129 @@ def test_rn302_stored_excerpt_is_the_source_literal() -> None:
     assert verify_excerpt(SOURCE, stored, start, end)
 
 
+# ---------------------------------------------------------------- anonymizer markers (01.26)
+# Q-01-12 (issue #2), option (b): a marker is text the anonymizer wrote, not the person, so it is
+# not a letter for the letter-or-digit check; and positions that cut a marker are refused.
+
+
+@pytest.mark.parametrize(
+    "excerpt",
+    ["[NOME]", "[NOME] [EMAIL]", "[LINK_1]", "[NOME], [EMAIL]", "[nome]", " [TELEFONE] "],
+)
+def test_rn302_excerpt_of_only_markers_is_invalid(excerpt: str) -> None:
+    source = f"Contato: {excerpt} Python"
+    start, end = _positions(source, excerpt)
+    assert not verify_excerpt(source, excerpt, start, end)
+    assert locate_excerpt(source, excerpt) == ()
+
+
+def test_rn302_excerpt_with_a_marker_and_text_of_the_person_is_valid() -> None:
+    source = "Em 2024 apresentei o projeto a [NOME] e à diretoria."
+    excerpt = "apresentei o projeto a [NOME] e à diretoria"
+    start, end = _positions(source, excerpt)
+    assert verify_excerpt(source, excerpt, start, end)
+    assert locate_excerpt(source, excerpt) == ((start, end),)
+    assert literal_excerpt(source, start, end) == excerpt
+
+
+def test_rn302_marker_stuck_to_letters_is_whole_and_the_excerpt_is_valid() -> None:
+    source = "Projeto dev[NOME]bot em Python"
+    for excerpt in ("dev[NOME]bot", "dev[NOME]", "[NOME]bot"):
+        start, end = _positions(source, excerpt)
+        assert verify_excerpt(source, excerpt, start, end), excerpt
+        assert locate_excerpt(source, excerpt) == ((start, end),), excerpt
+
+
+MARKER_SOURCES = (
+    "Habilidades: Python, Django, SQL, Docker [LINK_1]",
+    "[NOME] [EMAIL] Python Django SQL Docker AWS",
+)
+
+
+@pytest.mark.parametrize(
+    ("source", "excerpt"),
+    [
+        (MARKER_SOURCES[0], "Docker [LINK_1"),
+        (MARKER_SOURCES[0], "Python, Django, SQL, Docker [L"),
+        (MARKER_SOURCES[0], "Habilidades: Python, Django, SQL, Docker [LINK_"),
+        (MARKER_SOURCES[0], "NK_1]"),
+        (MARKER_SOURCES[1], "IL] Python"),
+        (MARKER_SOURCES[1], "ME] [EMAIL] Python Django SQL Docker AWS"),
+        (MARKER_SOURCES[1], "[NOME] [EM"),
+    ],
+)
+def test_rn302_position_that_cuts_a_marker_is_refused(source: str, excerpt: str) -> None:
+    start, end = _positions(source, excerpt)
+    assert not verify_excerpt(source, excerpt, start, end)
+    assert locate_excerpt(source, excerpt) == ()
+    with pytest.raises(ValueError, match="RN-302"):
+        literal_excerpt(source, start, end)
+
+
+def test_rn302_a_cut_marker_written_with_invisibles_or_other_case_is_still_a_marker() -> None:
+    """The marker is found in the normalized source, so the original's case and invisible
+    characters inside it do not hide it."""
+    source = "Python [No\N{ZERO WIDTH SPACE}me] SQL"
+    cut = source.index("me]")
+    assert not verify_excerpt(source, "me] SQL", cut, len(source))
+    assert locate_excerpt(source, "me] SQL") == ()
+    assert verify_excerpt(source, "Python [NOME] SQL", 0, len(source))
+
+
+def test_rn302_positions_at_the_edges_of_a_marker_are_not_a_cut() -> None:
+    source = MARKER_SOURCES[0]
+    start = source.index("Python")
+    marker_start = source.index("[LINK_1]")
+    assert verify_excerpt(source, "Python, Django, SQL, Docker", start, marker_start - 1)
+    assert verify_excerpt(source, "Python, Django, SQL, Docker [LINK_1]", start, len(source))
+
+
+MARKER_PARTS = (
+    "[NOME]",
+    "[EMAIL]",
+    "[TELEFONE]",
+    "[ENDERECO]",
+    "[DOCUMENTO]",
+    "[NASCIMENTO]",
+    "[LINK_7]",
+)
+"""Section 5's markers as the anonymizer writes them (test oracle)."""
+
+
+def _without_markers(text: str) -> str:
+    """Test oracle: the normalized text without the markers."""
+    normalized = normalize_text(text)
+    for marker in MARKER_PARTS:
+        normalized = normalized.replace(marker.lower(), " ")
+    return normalized
+
+
+@given(st.lists(st.one_of(texts, st.sampled_from(MARKER_PARTS)), min_size=1, max_size=6), st.data())
+def test_rn302_property_no_valid_position_cuts_a_marker(
+    parts: list[str], data: st.DataObject
+) -> None:
+    """Whatever the source around the markers, no verified or located position falls strictly
+    inside a marker, and a piece that cuts no marker and has a letter or digit outside the
+    markers verifies."""
+    source = "".join(parts)
+    inside: set[int] = set()
+    offset = 0
+    for part in parts:
+        if part in MARKER_PARTS:
+            inside.update(range(offset + 1, offset + len(part)))
+        offset += len(part)
+    cuts = _cuts_in_the_original(source)
+    pairs = [(i, f) for i in cuts for f in cuts if i < f]
+    for start, end in data.draw(st.lists(st.sampled_from(pairs), max_size=10)) if pairs else []:
+        piece = source[start:end]
+        cuts_a_marker = start in inside or end in inside
+        valid = verify_excerpt(source, piece, start, end)
+        assert valid == (not cuts_a_marker and _has_letter_or_digit(_without_markers(piece)))
+        for i, f in locate_excerpt(source, piece):
+            assert i not in inside
+            assert f not in inside
+
+
 def _variation(piece: str, choice: int) -> str:
     """Variations that normalization should absorb (or not), to draw excerpts."""
     variations = [
@@ -851,21 +974,22 @@ LIST_WITH_LINK = "Habilidades: Python, Django, SQL, Docker [LINK_1]"
 
 
 @pytest.mark.parametrize(
-    ("excerpt", "words"),
+    ("excerpt", "words", "verifies"),
     [
-        ("Python, Django, SQL, Docker [LINK_1]", 4),
-        ("Python, Django, SQL, Docker [LINK_1", 4),  # cuts the "]"
-        ("Python, Django, SQL, Docker [L", 4),
-        ("Habilidades: Python, Django, SQL, Docker [LINK_", 5),
-        ("NK_1]", 0),
+        ("Python, Django, SQL, Docker [LINK_1]", 4, True),
+        ("Python, Django, SQL, Docker [LINK_1", 4, False),  # cuts the "]"
+        ("Python, Django, SQL, Docker [L", 4, False),
+        ("Habilidades: Python, Django, SQL, Docker [LINK_", 5, False),
+        ("NK_1]", 0, False),
     ],
 )
 def test_rn303_marker_piece_at_the_edge_does_not_count_provisional(
-    excerpt: str, words: int
+    excerpt: str, words: int, verifies: bool
 ) -> None:
-    """Q-01-12: verification accepts cutting a marker at the edge; the piece is not a word."""
+    """Q-01-12: verification refuses cutting a marker at the edge (task 01.26); counted on its
+    own, the piece is still not a word."""
     start, end = _positions(LIST_WITH_LINK, excerpt)
-    assert verify_excerpt(LIST_WITH_LINK, excerpt, start, end)
+    assert verify_excerpt(LIST_WITH_LINK, excerpt, start, end) is verifies
     assert count_words(excerpt) == words
     assert short_excerpt_cap([excerpt], min_evidence_words_for_level=5) == (4 if words >= 5 else 1)
 
@@ -874,12 +998,13 @@ def test_rn303_marker_piece_at_the_start_does_not_count_provisional() -> None:
     source = "[NOME] [EMAIL] Python Django SQL Docker AWS"
     excerpt = "ME] [EMAIL] Python Django SQL Docker AWS"
     start, end = _positions(source, excerpt)
-    assert verify_excerpt(source, excerpt, start, end)
+    assert not verify_excerpt(source, excerpt, start, end)  # Q-01-12, task 01.26
     assert count_words(excerpt) == 5
 
 
 def test_rn303_excerpt_of_only_a_marker_caps_at_1_provisional() -> None:
-    """Q-01-12: if an excerpt that is only a marker counts as evidence, it supports at most 1."""
+    """Q-01-12: an excerpt that is only a marker is not valid evidence (task 01.26); counted on
+    its own, it has no word and the cap is 1."""
     assert count_words("[NOME]") == 0
     assert short_excerpt_cap(["[NOME]"], min_evidence_words_for_level=MIN_WORDS) == 1
 
