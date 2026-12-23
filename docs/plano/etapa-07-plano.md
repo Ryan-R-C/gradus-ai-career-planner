@@ -360,7 +360,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
   - Implementação: ajuste de `dominio_permitido` e, se preciso, do schema da lista.
   - Pronto quando: os testes passam.
 
-- [ ] **07.21 Porta BuscaWeb, adaptador falso e escolha do provedor** · RN-607 · Tamanho P · Depende de: —
+- [x] **07.21 Porta BuscaWeb, adaptador falso e escolha do provedor** · RN-607 · Tamanho P · Depende de: —
   - Teste primeiro: `test_rn607_provedor_escolhido_pela_variavel_de_ambiente`;
     `test_rn607_provedor_desconhecido_falha_ao_iniciar`;
     `test_rn607_1_adaptador_falso_registra_as_consultas_recebidas`.
