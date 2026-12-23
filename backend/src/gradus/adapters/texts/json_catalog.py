@@ -50,8 +50,7 @@ class JsonTextCatalog(TextCatalog):
         unknown = sorted(params.keys() - names)
         if missing or unknown:
             raise TextParameterError(
-                f"{key!r} in {language}: missing parameters {missing}, "
-                f"unknown parameters {unknown}"
+                f"{key!r} in {language}: missing parameters {missing}, unknown parameters {unknown}"
             )
         return _PLACEHOLDER.sub(lambda match: str(params[match.group(1)]), template)
 

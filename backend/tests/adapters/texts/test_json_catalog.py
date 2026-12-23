@@ -144,7 +144,7 @@ def test_rn607_7_no_verified_resource_note_is_exact_in_pt_br_and_en(
 
 
 @pytest.mark.parametrize("language", TEXT_LANGUAGES)
-def test_rn605_recognized_certification_text_is_exact_in_pt_br_and_en(
+def test_rn812_rn605_recognized_certification_text_is_exact_in_pt_br_and_en(
     catalog: TextCatalog, language: TextLanguage
 ) -> None:
     expected = _only_quote("RN-605", language)
@@ -169,7 +169,7 @@ def test_rn610_hours_sentence_takes_the_hours_as_already_formatted_text(
     assert rendered == "dedique 2,5 h por semana, nas semanas 1 a 3"
 
 
-def test_rn604_fill_in_marker_is_the_rules_marker_in_pt_br_and_translated_in_en(
+def test_rn812_fill_in_marker_is_rn604s_marker_in_pt_br_and_translated_in_en(
     catalog: TextCatalog,
 ) -> None:
     """Q-07-12 (issue #8): the marker is translated in an English plan."""
@@ -182,7 +182,7 @@ def test_rn604_fill_in_marker_is_the_rules_marker_in_pt_br_and_translated_in_en(
 
 
 @pytest.mark.parametrize("language", TEXT_LANGUAGES)
-def test_rn609_to_confirm_title_is_the_rules_name_with_a_capital_letter(
+def test_rn812_to_confirm_title_is_rn609s_name_with_a_capital_letter(
     catalog: TextCatalog, language: TextLanguage
 ) -> None:
     quoted = _only_quote("RN-609", language)
@@ -191,7 +191,7 @@ def test_rn609_to_confirm_title_is_the_rules_name_with_a_capital_letter(
 
 @pytest.mark.parametrize("language", TEXT_LANGUAGES)
 @pytest.mark.parametrize("section", SECTIONS)
-def test_rn601_section_titles_are_the_rules_names_in_both_languages(
+def test_rn812_section_titles_are_rn601s_names_in_both_languages(
     catalog: TextCatalog, language: TextLanguage, section: str
 ) -> None:
     """Each title is the section's name in RN-601, starting with a capital letter."""
@@ -202,7 +202,7 @@ def test_rn601_section_titles_are_the_rules_names_in_both_languages(
 
 @pytest.mark.parametrize("language", TEXT_LANGUAGES)
 @pytest.mark.parametrize("key", ["export.date", "export.version", "export.matrix_used"])
-def test_rn613_export_labels_are_the_rules_words_in_both_languages(
+def test_rn812_export_labels_are_rn613s_words_in_both_languages(
     catalog: TextCatalog, language: TextLanguage, key: str
 ) -> None:
     label = catalog.text(key, language)
@@ -210,23 +210,31 @@ def test_rn613_export_labels_are_the_rules_words_in_both_languages(
     assert label[0].lower() + label[1:] in _rule_block("RN-613", RULES[language])
 
 
-# ---------------------------------------------------------------- neutral templates (RN-808)
+# ---------------------------------------------------------------- neutral templates (for RN-808)
 
 
+@pytest.mark.parametrize("language", TEXT_LANGUAGES)
 @pytest.mark.parametrize("kind", list(PlanItemType))
-def test_rn808_every_plan_item_type_has_a_neutral_template(kind: PlanItemType) -> None:
-    assert f"plan.neutral_item.{kind.value.lower()}.text" in BACKEND_KEYS
+def test_rn812_every_plan_item_type_has_a_neutral_template(
+    catalog: TextCatalog, language: TextLanguage, kind: PlanItemType
+) -> None:
+    """The neutral text that RN-808 falls back to, for each plan item type."""
+    key = f"plan.neutral_item.{kind.value.lower()}.text"
+    assert catalog.text(key, language, competency=COMPETENCY)
 
 
+@pytest.mark.parametrize("language", TEXT_LANGUAGES)
 @pytest.mark.parametrize("kind", [PlanItemType.PROOF, PlanItemType.STUDY])
-def test_rn808_proof_and_study_neutral_templates_have_a_done_criterion(kind: PlanItemType) -> None:
+def test_rn812_proof_and_study_neutral_templates_have_a_done_criterion(
+    catalog: TextCatalog, language: TextLanguage, kind: PlanItemType
+) -> None:
     """RN-605 and RN-606: proofs and study topics carry a `done_criterion`."""
-    assert f"plan.neutral_item.{kind.value.lower()}.done_criterion" in BACKEND_KEYS
+    assert catalog.text(f"plan.neutral_item.{kind.value.lower()}.done_criterion", language)
 
 
 @pytest.mark.parametrize("language", TEXT_LANGUAGES)
 @pytest.mark.parametrize("key", NEUTRAL_KEYS)
-def test_rn604_neutral_templates_state_no_number(
+def test_rn812_neutral_templates_state_no_number(
     catalog: TextCatalog, language: TextLanguage, key: str
 ) -> None:
     """A neutral text has no excerpt to take a number from."""
@@ -235,7 +243,7 @@ def test_rn604_neutral_templates_state_no_number(
 
 @pytest.mark.parametrize("language", TEXT_LANGUAGES)
 @pytest.mark.parametrize("key", NEUTRAL_KEYS)
-def test_rn607_5_neutral_templates_have_no_url(
+def test_rn812_neutral_templates_have_no_url(
     catalog: TextCatalog, language: TextLanguage, key: str
 ) -> None:
     text = catalog.text(key, language, **BACKEND_KEYS[key])
@@ -244,7 +252,7 @@ def test_rn607_5_neutral_templates_have_no_url(
 
 @pytest.mark.parametrize("language", TEXT_LANGUAGES)
 @pytest.mark.parametrize("key", [k for k in NEUTRAL_KEYS if BACKEND_KEYS[k]])
-def test_rn808_neutral_item_text_names_the_competency(
+def test_rn812_neutral_item_text_names_the_competency(
     catalog: TextCatalog, language: TextLanguage, key: str
 ) -> None:
     assert COMPETENCY in catalog.text(key, language, **BACKEND_KEYS[key])

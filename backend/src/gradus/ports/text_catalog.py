@@ -3,7 +3,9 @@
 from typing import Final, Literal, Protocol
 
 TextLanguage = Literal["pt-BR", "en"]
-"""The interface languages (RN-105), named like the translation files."""
+"""The interface languages (RN-105), named like the translation files. Section 4's
+`Account.interface_language` values map to them as PT_BR -> "pt-BR" and EN -> "en"; the
+caller that holds an account converts."""
 
 TEXT_LANGUAGES: Final[tuple[TextLanguage, ...]] = ("pt-BR", "en")
 
