@@ -2,6 +2,7 @@
 name = "gradus"
 version = "0.0.0"
 description = "Gradus: AI career planning, with every competency backed by evidence."
+license = "MIT"
 requires-python = ">=3.12,<3.13"
 # Runtime dependencies are added with `uv add` in the stage that needs them
 # (FastAPI, SQLAlchemy, Presidio etc.), never before. See docs/adr/0001.

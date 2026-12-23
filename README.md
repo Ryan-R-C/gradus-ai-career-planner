@@ -39,3 +39,8 @@ README, ADRs, glossary and rules exist in both languages.
 docker compose up -d db
 cd backend && uv sync && uv run pytest
 ```
+
+## License
+
+[MIT](LICENSE). The data in `data/` keeps the license of its source; see
+[`docs/adr/0003-esco-and-cbo-sources.md`](docs/adr/0003-esco-and-cbo-sources.md).
