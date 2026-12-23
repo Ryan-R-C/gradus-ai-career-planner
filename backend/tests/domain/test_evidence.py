@@ -7,6 +7,7 @@ in for what a person writes.
 """
 
 import dataclasses
+import re
 import sys
 import unicodedata
 from itertools import pairwise
@@ -737,12 +738,30 @@ MARKER_PARTS = (
 """Section 5's markers as the anonymizer writes them (test oracle)."""
 
 
+MARKER_PATTERN = re.compile(
+    r"\[(?:nome|email|telefone|endereco|documento|nascimento|link_[0-9]+)\]"
+)
+"""Section 5's markers in the normalized text, any link number (test oracle)."""
+
+
 def _without_markers(text: str) -> str:
     """Test oracle: the normalized text without the markers."""
-    normalized = normalize_text(text)
-    for marker in MARKER_PARTS:
-        normalized = normalized.replace(marker.lower(), " ")
-    return normalized
+    return MARKER_PATTERN.sub(" ", normalize_text(text))
+
+
+def _cuts_outside_markers(text: str) -> list[int]:
+    """Test oracle (Q-01-12): the cuts of `_cuts_in_the_original` that fall in no marker.
+
+    A cut is placed in the normalized text by the length of the normalized text before it, and
+    it is inside a marker when it falls strictly between the marker's ends there. A piece that
+    cuts a marker is never valid, so the properties about normalization draw only these cuts.
+    """
+    markers = [(m.start(), m.end()) for m in MARKER_PATTERN.finditer(normalize_text(text))]
+    return [
+        cut
+        for cut in _cuts_in_the_original(text)
+        if not any(start < len(normalize_text(text[:cut])) < end for start, end in markers)
+    ]
 
 
 @given(st.lists(st.one_of(texts, st.sampled_from(MARKER_PARTS)), min_size=1, max_size=6), st.data())
@@ -786,34 +805,38 @@ def _variation(piece: str, choice: int) -> str:
 
 @given(texts, st.data())
 @example("Liderei o time", None)
+@example("[NASCIMENTO]", None)
+@example("Docker [NASCIMENTO] SQL", None)
 @example("a" + ACUTE_ACCENT + "b  c" + SIGMA + "d", None)
 def test_rn302_property_every_source_piece_with_a_letter_is_valid_at_its_positions(
     text: str, data: st.DataObject | None
 ) -> None:
-    cuts = _cuts_in_the_original(text)
+    cuts = _cuts_outside_markers(text)
     pairs = [(i, f) for i in cuts for f in cuts if i < f]
     if data is not None and pairs:
         pairs = [data.draw(st.sampled_from(pairs))]
     for start, end in pairs:
         piece = text[start:end]
-        if _has_letter_or_digit(normalize_text(piece)):
+        if _has_letter_or_digit(_without_markers(piece)):
             assert verify_excerpt(text, piece, start, end)
             assert literal_excerpt(text, start, end) == piece
 
 
 @given(texts, st.data())
 @example("banana", None)
+@example("[NASCIMENTO]", None)
+@example("Docker [NASCIMENTO] SQL", None)
 @example("x  y" + I_WITH_DOT + "z", None)
 def test_rn302_property_a_source_piece_is_always_located(
     text: str, data: st.DataObject | None
 ) -> None:
-    cuts = _cuts_in_the_original(text)
+    cuts = _cuts_outside_markers(text)
     pairs = [(i, f) for i in cuts for f in cuts if i < f]
     if data is not None and pairs:
         pairs = [data.draw(st.sampled_from(pairs))]
     for start, end in pairs:
         excerpt = text[start:end]
-        if _has_letter_or_digit(normalize_text(excerpt)):
+        if _has_letter_or_digit(_without_markers(excerpt)):
             assert _trimmed(text, start, end) in locate_excerpt(text, excerpt)
 
 
