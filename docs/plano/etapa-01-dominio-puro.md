@@ -46,8 +46,8 @@ seguintes chamam estas funções.
 | RN-514 | Voltar a OBJETIVO zera `perguntas_feitas` | parcial (recalcular lacunas mantendo tipo e evidências: etapa da entrevista, 6) |
 | RN-603 | Horizonte em semanas | sim |
 | RN-705, RN-708 | Estados da sessão de check-in (começa em CHECKIN; mudança de objetivo volta a OBJETIVO) | parcial, depois de Q-01-11 (perguntas, teto e caso de uso na etapa 12) |
-| RN-610 | Passos 1, 2, 3 e 5 (pesos, horas proporcionais e saída da última lacuna abaixo do mínimo, com propriedades) | passo 4 na 01.21 (Q-01-9); frase "dedique X h" na etapa 7 |
-| RN-611 | A alocação devolve as competências que saem para a visão geral, na ordem da RN-505 | parcial (bloco do plano na etapa 7) |
+| RN-610 | Passos 1 a 5 (pesos, horas proporcionais, saída da última lacuna abaixo do mínimo e agendamento semanal pela Q-01-9 (B) e pelo #72, com propriedades) | parcial: como mostrar os itens que não começam no horizonte depende de `duvida-rn`; frase "dedique X h" e arredondamento na etapa 7 |
+| RN-611 | A alocação devolve as competências que saem pelo passo 3, e o agendamento os itens que não começam no horizonte, na ordem da RN-505 | parcial (bloco do plano na etapa 7) |
 
 ## Depende de
 
@@ -382,17 +382,49 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     AJUSTE_CURRICULO fora da escolha e do resultado e registra a questão na docstring.
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa.
 
-- [ ] **01.21 Alocação: agendamento semanal** · RN-610 (passos 4 e 5), RN-603 · Tamanho M · Depende de: 01.11, 01.20 · (Q-01-9 respondida no #2: opção (B)) · (bloqueada por #72)
-  - Teste primeiro: `test_rn610_4_itens_agendados_na_ordem_da_rn505`;
-    `test_rn610_4_no_maximo_max_itens_simultaneos_por_semana`;
-    `test_rn610_4_semanas_dentro_do_horizonte`;
-    `test_rn610_5_propriedade_soma_das_horas_agendadas_nunca_passa_do_total` (soma de
-    X × (B − A + 1) ≤ `horas_semana` × `horizonte_semanas`, com X já no valor que o plano vai
-    mostrar); `test_rn610_4_propriedade_carga_de_cada_semana_nunca_passa_de_horas_semana`.
-  - Implementação: em `allocation.py`, `agendar(...) -> tuple[Agendamento(item_id, horas_semana,
-    semana_inicio, semana_fim), ...]`, pela regra que a resposta de Q-01-9 definir. Só os
-    itens de `RECEIVES_HOURS` contam em `MAX_ITENS_SIMULTANEOS`; os AJUSTE_CURRICULO ficam na
-    semana 1 sem horas (RN-604).
+- [x] **01.21 Alocação: agendamento semanal** · RN-610 (passos 4 e 5), RN-611, RN-603 · Tamanho M · Depende de: 01.11, 01.20 · (Q-01-9 respondida no #2: opção (B)) · (#72 respondida pelo autor em 2026-12-22: as horas que sobram não são usadas)
+  - Teste primeiro: `test_rn610_4_items_are_scheduled_in_rn505_order`;
+    `test_rn610_4_at_most_max_concurrent_items_in_every_week` (confere todas as semanas);
+    `test_rn610_4_weeks_inside_the_horizon`;
+    `test_rn610_4_leftover_hours_of_a_finishing_item_are_not_used` (o caso da Q-01-9, em frações
+    exatas: o item 2 termina na semana 9, o item 3 começa na 10 e recebe 10 h das suas 65/6);
+    `test_rn610_4_item_alone_gets_all_the_weekly_hours`;
+    `test_rn610_4_item_left_alone_gets_all_the_weekly_hours`;
+    `test_rn611_items_that_do_not_start_in_the_horizon_are_returned_unscheduled` (11 itens
+    iguais, 20 h por semana, 4 semanas: 8 agendados e 3 em `unscheduled`);
+    `test_rn611_overview_holds_only_the_step_3_exits`;
+    `test_rn611_later_item_that_does_not_start_is_unscheduled_and_earlier_items_keep_hours`;
+    `test_rn604_resume_adjustment_items_stay_in_week_1_without_hours`;
+    `test_rn610_4_result_does_not_depend_on_item_order`; `test_rn610_4_hours_stay_exact_fractions`;
+    e as propriedades (Hypothesis: lacunas, importâncias, distâncias e itens por lacuna variados,
+    horas por semana de 1 a MAX_WEEKLY_HOURS, horizonte de 1 a HORIZON_WEEKS, mínimo de horas,
+    de 1 a 3 itens simultâneos) `test_rn610_5_property_scheduled_hours_never_exceed_the_total`
+    (soma de `total_hours` ≤ `weekly_hours` × `horizon_weeks`, e X × (B − A + 1) = `total_hours`
+    em cada item), `test_rn610_4_property_weekly_load_never_exceeds_weekly_hours` (pela carga real
+    de cada semana em `weekly_breakdown`),
+    `test_rn610_4_property_never_more_than_max_concurrent_items_in_a_week`,
+    `test_rn610_4_property_active_items_split_the_week_in_equal_parts`,
+    `test_rn611_property_every_proof_or_study_item_is_scheduled_unscheduled_or_in_the_overview`
+    (em exatamente um lugar), `test_rn610_4_property_no_week_is_empty_while_an_item_waits`, `test_rn610_4_property_no_item_gets_more_than_its_allocated_hours` e
+    `test_rn610_4_property_result_does_not_depend_on_item_order`.
+  - Implementação: em `allocation.py`, `schedule(items, *, weekly_hours, horizon_weeks,
+    importance_weight, min_item_hours, max_concurrent_items) -> ScheduleResult(entries,
+    unscheduled, overview, resume_adjustments)`, com `entries: tuple[ScheduledItem(item_id, weekly_hours,
+    start_week, end_week, total_hours, allocated_hours, weekly_breakdown), ...]` ordenadas por
+    `start_week` e depois pela RN-505, em frações exatas (arredondamento para exibição na
+    etapa 7). Pela Q-01-9 (B), semana a semana, os primeiros itens não concluídos (até
+    `max_concurrent_items`) dividem `weekly_hours` em partes iguais; `weekly_hours` do item é a
+    média entre a primeira e a última semana. Só os itens de `RECEIVES_HOURS` contam em
+    `MAX_CONCURRENT_ITEMS`; os AJUSTE_CURRICULO ficam na semana 1 sem horas (RN-604) e vêm todos
+    em `resume_adjustments`, sem decidir o #73.
+  - Resposta do autor ao #72 (2026-12-22): quando um item atinge as suas horas no meio da semana,
+    o resto da sua parte naquela semana não é usado (nem pelo outro item, nem pelo próximo).
+    Uma só passada: item que começou e não atinge as horas alocadas até o fim do horizonte fica
+    agendado com o que recebeu (nunca mais que o alocado); item que não começa no horizonte vem
+    em `unscheduled` (ids, ordem da RN-505), e `overview` traz só as saídas do passo 3. Em
+    aberto, para uma `duvida-rn`: como os itens de `unscheduled` aparecem no plano (a
+    competência ficaria na trilha e na visão geral ao mesmo tempo, o conflito da Q-01-8) e se um
+    item cortado pelo fim do horizonte com menos de MIN_ITEM_HOURS é aceitável.
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa, a rastreabilidade
     mostra RN-610 com teste e implementação e as docstrings de `allocation.py` perdem a marca
     `(partial)`.
@@ -616,7 +648,8 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `position_in_group` não se repete numa lacuna. Essas posições ordenam os passos 3 e 4, e
     qualquer divergência é `ValueError`. Posições esparsas são aceitas (itens FEITO e
     DESCARTADO filtrados antes, RN-612);
-  - a docstring cita `RN-610 (partial)`, pela decisão do #38, até a 01.21 completar a regra.
+  - a docstring citava `RN-610 (partial)`, pela decisão do #38, até a 01.21, que completou a regra
+    e tirou a marca.
 - **Integridade da matriz (01.4).** Além dos IDs únicos, a `Matrix` recusa: chave de
   `Rung.expected_level` que não é competência da matriz (a completude de cada degrau é da
   RN-403, etapa 2); indicador com ID `GEN_1` a `GEN_4`, reservados pela seção 2.1; e `ordem` de
@@ -644,9 +677,9 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
 - **Ordem.** `Gap.order` começa em 1 e é recalculada sempre que a distância muda, porque a
   RN-505 ordena pelo estado atual. Nenhuma saída ordenada depende de iterar `set` ou `dict` de
   textos (o `PYTHONHASHSEED` muda essa ordem entre processos); 01.24 confere isso.
-- **Horas em aritmética exata.** `fractions.Fraction` em toda a alocação; arredondamento só na
-  saída do agendamento, pela regra de Q-01-9. Com `float`, a propriedade "nunca passa do total"
-  falharia por erro de arredondamento.
+- **Horas em aritmética exata.** `fractions.Fraction` em toda a alocação, inclusive no
+  agendamento (01.21); o arredondamento para exibição fica na etapa 7. Com `float`, a propriedade
+  "nunca passa do total" falharia por erro de arredondamento.
 - **Alocação desacoplada do plano.** `allocation.py` trabalha com `ItemAlocavel` e devolve horas e
   semanas por ID; a etapa 7 converte para `PlanItem` e filtra itens FEITO e DESCARTADO (RN-612).
 - **Módulo `goal.py`.** A RN-104 e a RN-401 não cabem nos módulos listados na "Estrutura" do
