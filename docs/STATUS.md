@@ -15,6 +15,10 @@ The merge order from the 2026-12-18 review is done: #64, #62, #59, #67 (01.17), 
 
 ## Blockers
 
-- 02.7 waits for 02.13 (CBO origin in the metadata) and for the author to download the CBO from `cbo.mte.gov.br` and the ESCO package; 02.11 depends on 02.7.
+- 02.7 waits for the author to download the CBO from `cbo.mte.gov.br` and the ESCO package; 02.11 depends on 02.7.
 - #73 (whether a removed gap's RESUME_ADJUSTMENT items leave with it) and #77 (how items that never start in the horizon show in the plan, and items cut below the minimum) block no stage 01 task; plan assembly (stage 7) needs them.
 - Translating and renaming the stage files (to `docs/plan/stage-NN-*.md`) waits for the open stage-01 PRs to merge.
+
+## Trama
+
+- Adopted on 2026-12-18 (the `trama-agent` plugin PR). Still open: the owner creates the `trama-agent-v0.1.1` tag on trama, installs the plugin and the CLI from it, and approves the spec in their own terminal with `trama approve spec docs/spec/02-rules.md`.

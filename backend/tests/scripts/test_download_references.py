@@ -230,7 +230,19 @@ def test_rn405_local_origin_does_not_record_the_machine_path(tmp_path: Path) -> 
     esco = (tmp_path / "esco" / "metadata.json").read_text(encoding="utf-8")
     assert str(FIXTURES) not in cbo
     assert str(FIXTURES) not in esco
-    assert json.loads(cbo)["origin"] == f"local files downloaded from {script.CBO_BASE_URL}"
+    assert json.loads(cbo)["origin"] == (
+        f"local files downloaded by the author from {script.CBO_DOWNLOADS_PAGE}"
+    )
+
+
+def test_rn405_cbo_from_a_local_directory_records_cbo_mte_as_origin(tmp_path: Path) -> None:
+    """#18 (2026-12-20): the author downloads the CBO from cbo.mte.gov.br by hand (task 02.13)."""
+    _generate(tmp_path)
+    metadata = json.loads((tmp_path / "cbo" / "metadata.json").read_text(encoding="utf-8"))
+    assert "cbo.mte.gov.br/cbosite/pages/downloads.jsf" in metadata["origin"]
+    assert "gov.br/trabalho-e-emprego" not in metadata["origin"]
+    assert "gov.br" not in metadata["source"]
+    assert str(FIXTURES) not in metadata["origin"]
 
 
 def test_rn405_url_origin_is_recorded(tmp_path: Path) -> None:

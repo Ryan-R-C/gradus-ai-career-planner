@@ -200,7 +200,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
 
 ### Textos fixos e salvaguardas
 
-- [ ] **07.7 Catálogo de textos fixos no backend** · RN-812, RN-807, RN-408, RN-407, RN-607 (passo 7), RN-610, RN-604 · Tamanho M · Depende de: —
+- [x] **07.7 Catálogo de textos fixos no backend** · RN-812, RN-807, RN-408, RN-407, RN-607 (passo 7), RN-610, RN-604 · Tamanho M · Depende de: —
   - Teste primeiro: `test_rn807_aviso_fixo_exato_em_pt_br_e_en` (compara, caractere por caractere,
     com o texto da RN-807); `test_rn408_aviso_de_requisitos_do_rascunho_exato_em_pt_br`;
     `test_rn812_chaves_do_backend_existem_nos_dois_idiomas`;
@@ -360,7 +360,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
   - Implementação: ajuste de `dominio_permitido` e, se preciso, do schema da lista.
   - Pronto quando: os testes passam.
 
-- [ ] **07.21 Porta BuscaWeb, adaptador falso e escolha do provedor** · RN-607 · Tamanho P · Depende de: —
+- [x] **07.21 Porta BuscaWeb, adaptador falso e escolha do provedor** · RN-607 · Tamanho P · Depende de: —
   - Teste primeiro: `test_rn607_provedor_escolhido_pela_variavel_de_ambiente`;
     `test_rn607_provedor_desconhecido_falha_ao_iniciar`;
     `test_rn607_1_adaptador_falso_registra_as_consultas_recebidas`.

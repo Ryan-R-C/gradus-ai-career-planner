@@ -1,0 +1,39 @@
+{
+  "plan": {
+    "draft_matrix_label": "Matriz rascunho, gerada por IA",
+    "draft_formal_requirements_notice": "Este cargo pode exigir formação, registro profissional ou certificação. Confira no conselho ou órgão responsável pela profissão.",
+    "sections": {
+      "formal_requirements": "Requisitos formais",
+      "gap_map": "Mapa de lacunas",
+      "strengths": "Pontos fortes",
+      "resume_adjustments": "Ajustes no currículo",
+      "proofs_to_build": "Provas a construir",
+      "study_track": "Trilha de estudo",
+      "to_confirm": "A confirmar",
+      "overview": "Visão geral"
+    },
+    "hours_per_week": "dedique {{hours}} h por semana, nas semanas {{first_week}} a {{last_week}}",
+    "no_verified_resource": "sem recurso verificado",
+    "recognized_certification": "certificação reconhecida na área",
+    "fill_in": "[preencher]",
+    "neutral_item": {
+      "resume_adjustment": {
+        "text": "Inclua no currículo o exemplo que você deu sobre {{competency}}, usando só os fatos que você contou."
+      },
+      "proof": {
+        "text": "Construa uma prova concreta de {{competency}} que outras pessoas possam ver.",
+        "done_criterion": "A prova está pronta e você consegue mostrá-la."
+      },
+      "study": {
+        "text": "Estude este tópico de {{competency}}.",
+        "done_criterion": "Você consegue explicar ou mostrar o que aprendeu neste tópico."
+      }
+    },
+    "fixed_notice": "Este plano é um ponto de partida para você decidir. Não é uma avaliação oficial nem garantia de promoção."
+  },
+  "export": {
+    "date": "Data",
+    "version": "Versão",
+    "matrix_used": "Matriz usada"
+  }
+}
