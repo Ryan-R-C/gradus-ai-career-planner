@@ -250,6 +250,8 @@ Plano
   a_confirmar: list[competencia_id]
   visao_geral: list[competencia_id]
   matriz_rascunho: bool
+  idioma: PT | EN                         # RN-105: o idioma em que foi gerado
+  versoes_prompts: {prompt: versao}       # RN-908: os prompts que escreveram os textos
 
 ItemPlano
   id
@@ -260,6 +262,8 @@ ItemPlano
   horas_semana: float | None, semana_inicio: int | None, semana_fim: int | None
   recursos: list[Recurso]
   status: NAO_INICIADO | EM_ANDAMENTO | FEITO | DESCARTADO
+  tipo_prova_id: str | None               # só PROVA: o TipoProva.id escolhido (RN-605)
+  texto_neutro: bool                      # o texto é o template neutro do item (RN-808)
 
 Recurso
   url, titulo, dominio, idioma
@@ -276,6 +280,8 @@ Sessao
   etapa: CURRICULO | OBJETIVO | LACUNAS | PLANO | CHECKIN | CONCLUIDA
   perguntas_feitas: int
 ```
+
+`Plano.idioma`, `Plano.versoes_prompts`, `ItemPlano.tipo_prova_id` e `ItemPlano.texto_neutro` registram como o plano foi gerado; nenhum deles guarda texto da pessoa.
 
 ---
 
