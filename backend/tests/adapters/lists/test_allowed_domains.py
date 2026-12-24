@@ -15,6 +15,7 @@ import yaml
 from gradus.adapters.lists import __main__ as command
 from gradus.adapters.lists.allowed_domains import (
     DEFAULT_FILE,
+    AreaValue,
     YamlAllowedDomains,
     read_allowed_domains,
 )
@@ -246,3 +247,42 @@ def test_rn607_2_command_reports_errors_and_fails(
 
 def test_rn607_2_command_checks_the_repository_file_by_default() -> None:
     assert command.main([]) == 0
+
+
+# ---------------------------------------------------------------- Q-07-9 answer (task 07.20)
+
+
+def test_rn607_2_subdomains_key_is_read_and_defaults_to_false(tmp_path: Path) -> None:
+    result = read_allowed_domains(_write(tmp_path, _changed(subdomains=True)))
+
+    assert result.allowed is not None
+    first, second = result.allowed.domains
+    assert first.subdomains is True
+    assert second.subdomains is False
+
+
+@pytest.mark.parametrize("value", ["yes", 1, None])
+def test_rn607_2_subdomains_must_be_a_yaml_boolean(tmp_path: Path, value: object) -> None:
+    codes = _codes(_write(tmp_path, _changed(subdomains=value)))
+
+    assert {path for path, _ in codes} == {("domains", "[0]", "subdomains")}
+
+
+def test_rn607_2_any_area_value_holds_for_every_area(tmp_path: Path) -> None:
+    result = read_allowed_domains(_write(tmp_path, _changed(areas=["ANY"])))
+
+    assert result.allowed is not None
+    first = result.allowed.domains[0]
+    assert first.any_area is True
+    assert first.areas == frozenset()
+    assert result.allowed.domains[1].any_area is False
+
+
+def test_rn607_2_any_area_value_stands_alone(tmp_path: Path) -> None:
+    codes = _codes(_write(tmp_path, _changed(areas=["ANY", "TECHNOLOGY"])))
+
+    assert codes == {(("domains", "[0]", "areas"), "any_area_alone")}
+
+
+def test_section4_file_area_values_are_the_areas_plus_any() -> None:
+    assert {value.value for value in AreaValue} == {area.value for area in Area} | {"ANY"}

@@ -27,6 +27,7 @@ def _entry(
     *,
     areas: frozenset[Area] = frozenset({Area.TECHNOLOGY}),
     languages: frozenset[ContentLanguage] = frozenset({ContentLanguage.PT, ContentLanguage.EN}),
+    any_area: bool = False,
 ) -> AllowedDomain:
     return AllowedDomain(
         domain=domain,
@@ -34,6 +35,7 @@ def _entry(
         languages=languages,
         justification="Reserved name used only in tests.",
         checked_on=CHECKED_ON,
+        any_area=any_area,
     )
 
 
@@ -179,3 +181,118 @@ def test_rn607_2_only_a_listed_host_is_ever_accepted(
     )
 
     assert domain_allowed(host, allowed, area=area, language=language) == (host == "learn.test")
+
+
+# ---------------------------------------------------------------- Q-07-9 answer (task 07.20)
+
+
+@pytest.mark.parametrize(
+    ("host", "accepted"),
+    [
+        ("example.org", True),
+        ("docs.example.org", True),
+        ("a.b.example.org", True),
+        ("DOCS.Example.org", True),
+        ("badexample.org", False),
+        ("example.org.evil.test", False),
+        ("example.net", False),
+    ],
+)
+def test_rn607_2_subdomain_of_a_listed_domain(host: str, accepted: bool) -> None:
+    """Q-07-9 (i), option (c): an entry that accepts subdomains covers any host below it."""
+    allowed = _list(dataclasses.replace(_entry("example.org"), subdomains=True))
+
+    assert (
+        domain_allowed(host, allowed, area=Area.TECHNOLOGY, language=ContentLanguage.PT) is accepted
+    )
+
+
+def test_rn607_2_subdomain_is_refused_when_the_entry_does_not_accept_it() -> None:
+    allowed = _list(_entry("example.org"))
+
+    assert not domain_allowed(
+        "docs.example.org", allowed, area=Area.TECHNOLOGY, language=ContentLanguage.PT
+    )
+    assert _entry("example.org").subdomains is False
+
+
+def test_rn607_2_subdomain_still_needs_the_area_and_language() -> None:
+    allowed = _list(
+        dataclasses.replace(
+            _entry("example.org", languages=frozenset({ContentLanguage.EN})), subdomains=True
+        )
+    )
+
+    assert not domain_allowed(
+        "docs.example.org", allowed, area=Area.TECHNOLOGY, language=ContentLanguage.PT
+    )
+    assert not domain_allowed(
+        "docs.example.org", allowed, area=Area.NURSING, language=ContentLanguage.EN
+    )
+
+
+@given(st.from_regex(r"[a-z0-9]{1,10}(\.[a-z0-9]{1,10}){0,2}", fullmatch=True))
+def test_rn607_2_property_subdomain_match_is_by_whole_labels(prefix: str) -> None:
+    allowed = _list(dataclasses.replace(_entry("example.org"), subdomains=True))
+
+    def allowed_host(host: str) -> bool:
+        return domain_allowed(host, allowed, area=Area.TECHNOLOGY, language=ContentLanguage.PT)
+
+    assert allowed_host(f"{prefix}.example.org")
+    assert not allowed_host(f"{prefix}example.org")
+
+
+@pytest.mark.parametrize("area", list(Area))
+def test_rn607_2_plan_of_area_other(area: Area) -> None:
+    """Q-07-9 (ii), option (b): an entry marked for any area holds for OTHER and every area."""
+    any_area = _entry("learn.test", areas=frozenset(), any_area=True)
+    allowed = _list(_entry("docs.example.org"), any_area)
+
+    assert domain_allowed("learn.test", allowed, area=area, language=ContentLanguage.PT)
+    assert domain_allowed("docs.example.org", allowed, area=area, language=ContentLanguage.PT) is (
+        area is Area.TECHNOLOGY
+    )
+
+
+def test_rn607_2_area_other_entry_holds_only_for_other() -> None:
+    allowed = _list(_entry("learn.test", areas=frozenset({Area.OTHER})))
+
+    assert domain_allowed("learn.test", allowed, area=Area.OTHER, language=ContentLanguage.EN)
+    assert not domain_allowed(
+        "learn.test", allowed, area=Area.TECHNOLOGY, language=ContentLanguage.EN
+    )
+
+
+def test_rn607_2_any_area_excludes_a_list_of_areas() -> None:
+    with pytest.raises(ValueError, match="any area"):
+        dataclasses.replace(_entry(), any_area=True)
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        ".example.org",
+        "..example.org",
+        "evil.test/.example.org",
+        "evil.test:80/.example.org",
+        "https://evil.test/?.example.org",
+        "evil.test#.example.org",
+        "a b.example.org",
+        "*.example.org",
+        "-x.example.org",
+        "x.example.org.",
+    ],
+)
+def test_rn607_2_malformed_host_below_a_subdomain_entry_is_refused(host: str) -> None:
+    allowed = _list(dataclasses.replace(_entry("example.org"), subdomains=True))
+
+    assert not domain_allowed(host, allowed, area=Area.TECHNOLOGY, language=ContentLanguage.PT)
+
+
+@given(st.text(max_size=20))
+def test_rn607_2_property_only_a_valid_host_is_ever_allowed(prefix: str) -> None:
+    allowed = _list(dataclasses.replace(_entry("example.org"), subdomains=True))
+    host = f"{prefix}.example.org"
+
+    if domain_allowed(host, allowed, area=Area.TECHNOLOGY, language=ContentLanguage.PT):
+        assert is_valid_host(host.lower())
