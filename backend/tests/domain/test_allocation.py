@@ -1,9 +1,11 @@
-"""Hour allocation (RN-610; RN-611; tasks 01.19, 01.20 and 01.21).
+"""Hour allocation (RN-610; RN-611; tasks 01.19, 01.20, 01.21 and 01.29).
 
 Weights and proportional hours (steps 1, 2 and 5, task 01.19), the exit of the last gap while
-some item is below the minimum, with the overview (step 3 and RN-611, task 01.20), and the weekly
-schedule (step 4, with step 5 and RN-611 again, task 01.21). The parameters come from section 13
-(`config.py`) and reach the domain as arguments; the competency IDs are fictitious (RN-901).
+some item is below the minimum, with the overview (step 3 and RN-611, task 01.20), the weekly
+schedule (step 4, with step 5 and RN-611 again, task 01.21) and the exit of the last gap while
+some scheduled item does not start or is cut below the minimum (the answer to #77, task 01.29).
+The parameters come from section 13 (`config.py`) and reach the domain as arguments; the
+competency IDs are fictitious (RN-901).
 """
 
 import dataclasses
@@ -725,7 +727,6 @@ def test_rn610_4_leftover_hours_of_a_finishing_item_are_not_used() -> None:
 
     assert _week_hours(first, 9) + _week_hours(second, 9) == Fraction(25, 6)  # 5/6 h unused
     assert sum(entry.total_hours for entry in result.entries) == Fraction(385, 6)  # < 65
-    assert result.unscheduled == ()
     assert result.overview == ()
 
 
@@ -798,60 +799,88 @@ def test_rn610_4_item_left_alone_gets_all_the_weekly_hours() -> None:
     assert entries["item-1-1"].weekly_hours == 3  # the average: 12 h over weeks 1 to 4
 
 
-def test_rn611_items_that_do_not_start_in_the_horizon_are_returned_unscheduled() -> None:
-    """11 equal gaps, 20 h × 4 weeks = 80 h, 80/11 h each (≥ the minimum, so step 3 removes
-    nothing), two at a time: each pair finishes in one week (10 h shares, the rest lost by #72),
-    so 8 items start and the last 3 never do. They come in `unscheduled`, in RN-505 order, and
-    the overview (step 3 only) stays empty. Nothing vanishes."""
+def test_rn610_4_gaps_whose_items_do_not_start_leave_to_the_overview() -> None:
+    """#77, 1 (C): 11 equal gaps, 20 h × 4 weeks, two at a time. First pass: 80/11 h each
+    (≥ the minimum, so step 3 removes nothing), each pair finishes in one week (10 h shares, the
+    rest lost by #72), and the last 3 items never start, so gap 11 leaves and everything is
+    redone. With 10 gaps (8 h each) the last 2 do not start, gap 10 leaves; with 9 gaps (80/9 h
+    each) the last one does not start, gap 9 leaves. With 8 gaps every item gets 10 h, exactly
+    one week each."""
     items = [item for number in range(1, 12) for item in _gap(number)]
     result = _schedule(items, weekly_hours=20, horizon_weeks=4, max_concurrent_items=2)
     assert [entry.item_id for entry in result.entries] == [f"item-{n}-1" for n in range(1, 9)]
     for number, entry in enumerate(result.entries, start=1):
         week = (number + 1) // 2
         assert (entry.start_week, entry.end_week) == (week, week)
-        assert entry.total_hours == entry.allocated_hours == Fraction(80, 11)
-    assert result.unscheduled == ("item-9-1", "item-10-1", "item-11-1")
-    assert result.overview == ()
+        assert entry.total_hours == entry.allocated_hours == 10
+    assert result.overview == ("COMP-FIC-9", "COMP-FIC-10", "COMP-FIC-11")
+    assert _allocate(items, weekly_hours=20, horizon_weeks=4).overview == ()  # none by step 3
 
 
-def test_rn611_overview_holds_only_the_step_3_exits() -> None:
-    """Gap 12 is below the minimum and leaves by step 3, so it is in the overview, as
-    `allocate_hours` returns it; the items of gaps 9 to 11 get hours but do not start (step 4),
-    so they come in `unscheduled`, not in the overview."""
+def test_rn611_overview_holds_step_3_and_loop_exits_in_rn505_order() -> None:
+    """Gap 12 is below the minimum and leaves by step 3; gaps 11, 10 and 9 then leave, one by
+    one, because some of their items do not start (#77, 1 (C)). The overview lists all four
+    once, in RN-505 order (Q-01-10 (A)), not in the order they left."""
     items = [item for number in range(1, 12) for item in _gap(number)]
     items += _gap(12, importance=Importance.DESIRABLE)  # 80 × 1/34 h < 4 h
     result = _schedule(items, weekly_hours=20, horizon_weeks=4)
     assert len(result.entries) == 8
-    assert result.unscheduled == ("item-9-1", "item-10-1", "item-11-1")
-    assert result.overview == ("COMP-FIC-12",)
-    assert result.overview == _allocate(items, weekly_hours=20, horizon_weeks=4).overview
+    assert _allocate(items, weekly_hours=20, horizon_weeks=4).overview == ("COMP-FIC-12",)
+    assert result.overview == ("COMP-FIC-9", "COMP-FIC-10", "COMP-FIC-11", "COMP-FIC-12")
 
 
-def test_rn611_later_item_that_does_not_start_is_unscheduled_and_earlier_items_keep_hours() -> None:
-    """One at a time, 10 h × 3 weeks = 30 h: gap 1 gets 45/4 h, gap 2's two items 45/8 h each
-    and gap 3 15/2 h. One pass: item 1 runs in weeks 1 and 2 (10 h, then the 5/4 h it still
-    needs; the rest of week 2 is lost by #72), gap 2's first item takes week 3, and gap 2's
-    second item and gap 3 never start. Nothing that got a week is removed and no week is left
-    empty."""
+def test_rn610_4_gap_whose_item_does_not_start_leaves_and_everything_is_redone() -> None:
+    """The first case of #77, decided by 1 (C). One at a time, 10 h × 3 weeks = 30 h: gap 1 gets
+    45/4 h, gap 2's two items 45/8 h each and gap 3 15/2 h. Gap 1 runs in weeks 1 and 2, gap 2's
+    first item in week 3, and gap 2's second item and gap 3 never start, so the last gap (3)
+    leaves whole. Redone: 15 h, 15/2 h and 15/2 h; gap 1 in weeks 1 and 2 (the rest of week 2 is
+    lost by #72), gap 2's first item in week 3, its second item never starts, so gap 2 leaves
+    whole too (no gap is in the track and in the overview at once, Q-01-8 (B)). Redone again:
+    gap 1 alone gets the 30 h, 10 h in each week."""
     items = [
         *_gap(1),
         *_gap(2, kinds=(PROOF, STUDY)),
         *_gap(3, importance=Importance.IMPORTANT),
     ]
     result = _schedule(items, weekly_hours=10, horizon_weeks=3, max_concurrent_items=1)
+    (entry,) = result.entries
+    assert entry.item_id == "item-1-1"
+    assert (entry.start_week, entry.end_week) == (1, 3)
+    assert entry.weekly_breakdown == (10, 10, 10)
+    assert entry.total_hours == entry.allocated_hours == 30
+    assert result.overview == ("COMP-FIC-2", "COMP-FIC-3")
+
+
+def test_rn610_4_item_cut_below_the_minimum_moves_the_last_gap_to_the_overview() -> None:
+    """The second case of #77, decided by 2 (B). Two at a time, 7 h × 3 weeks = 21 h, weights 3,
+    4 and 4: 63/11 h, 84/11 h and 84/11 h. Gap 3's item starts only in week 3 and gets 7/2 h,
+    below the minimum of 4 h, so the last gap (3) leaves and everything is redone: 9 h and 12 h,
+    gap 1 in weeks 1 to 3 (7/2, 7/2 and 2 h) and gap 2 in weeks 1 to 3, with 21/2 of its 12 h
+    (the end of the horizon cuts it, but above the minimum)."""
+    items = [
+        *_gap(1),
+        *_gap(2, importance=Importance.IMPORTANT, distance=2),
+        *_gap(3, importance=Importance.IMPORTANT, distance=2),
+    ]
+    result = _schedule(items, weekly_hours=7, horizon_weeks=3, max_concurrent_items=2)
     first, second = result.entries
     assert first.item_id == "item-1-1"
-    assert (first.start_week, first.end_week) == (1, 2)
-    assert first.weekly_breakdown == (10, Fraction(5, 4))
-    assert first.total_hours == first.allocated_hours == Fraction(45, 4)
+    assert first.weekly_breakdown == (Fraction(7, 2), Fraction(7, 2), 2)
+    assert first.total_hours == first.allocated_hours == 9
     assert second.item_id == "item-2-1"
-    assert (second.start_week, second.end_week) == (3, 3)
-    assert second.weekly_breakdown == (Fraction(45, 8),)
-    assert second.total_hours == second.allocated_hours == Fraction(45, 8)
-    assert result.unscheduled == ("item-2-2", "item-3-1")
+    assert second.weekly_breakdown == (Fraction(7, 2),) * 3
+    assert second.total_hours == Fraction(21, 2)
+    assert second.allocated_hours == 12
+    assert result.overview == ("COMP-FIC-3",)
+
+
+def test_rn610_4_item_with_exactly_the_minimum_in_the_horizon_stays() -> None:
+    """2 (B) removes an item cut below `MIN_ITEM_HOURS`; with exactly the minimum it stays.
+    Alone, 4 h × 1 week: the item gets its 4 h, the minimum."""
+    result = _schedule(_gap(1), weekly_hours=4, horizon_weeks=1, min_item_hours=4)
+    (entry,) = result.entries
+    assert entry.total_hours == 4
     assert result.overview == ()
-    for week in range(1, 4):
-        assert _active(result, week)
 
 
 def test_rn604_resume_adjustment_items_stay_in_week_1_without_hours() -> None:
@@ -887,7 +916,6 @@ def test_rn604_resume_adjustment_items_stay_in_week_1_without_hours() -> None:
     assert [entry.item_id for entry in result.entries] == ["a-proof", "c-proof"]
     assert all(_week_hours(entry, 1) == Fraction(1, 2) for entry in result.entries)
     assert result.resume_adjustments == ("a-adjustment", "b-adjustment", "d-adjustment")
-    assert result.unscheduled == ()
     assert result.overview == ("COMP-FIC-4",)
 
 
@@ -906,9 +934,7 @@ def test_rn610_4_hours_stay_exact_fractions() -> None:
 
 
 def test_rn610_4_without_items_nothing_is_scheduled() -> None:
-    assert _schedule(()) == ScheduleResult(
-        entries=(), unscheduled=(), overview=(), resume_adjustments=()
-    )
+    assert _schedule(()) == ScheduleResult(entries=(), overview=(), resume_adjustments=())
 
 
 def test_schedule_result_is_immutable() -> None:
@@ -1048,42 +1074,36 @@ def test_rn610_4_property_active_items_split_the_week_in_equal_parts(
 
 
 @given(**_SCHEDULE_ARGUMENTS)
-def test_rn611_property_every_proof_or_study_item_is_scheduled_unscheduled_or_in_the_overview(
+def test_rn611_property_every_proof_or_study_item_is_an_entry_or_in_the_overview(
     items: list[AllocatableItem],
     weekly_hours: int,
     horizon_weeks: int,
     min_item_hours: int,
     max_concurrent_items: int,
 ) -> None:
-    """Each PROOF or STUDY item is in exactly one place: an entry, `unscheduled` (it got hours
-    but no week, step 4) or a gap of the overview (it left by step 3). The overview is exactly
-    the one `allocate_hours` returns; `unscheduled` keeps RN-505 order and comes after every
-    scheduled item in that order (the items start in RN-505 order); adjustments are never
-    entries and all come in `resume_adjustments`."""
+    """Each PROOF or STUDY item is in exactly one place: an entry or a gap of the overview (its
+    gap left by step 3 or by the loop of #77). The overview lists each gap once, in RN-505
+    order, holds every step 3 exit of `allocate_hours`, and only gaps from the lowest-priority
+    end: every gap that leaves comes after every gap that stays. Adjustments are never entries
+    and all come in `resume_adjustments`."""
     arguments = {
         "weekly_hours": weekly_hours,
         "horizon_weeks": horizon_weeks,
         "min_item_hours": min_item_hours,
     }
     result = _schedule(items, max_concurrent_items=max_concurrent_items, **arguments)
-    assert result.overview == _allocate(items, **arguments).overview
     scheduled = {entry.item_id for entry in result.entries}
-    unscheduled = set(result.unscheduled)
     assert len(scheduled) == len(result.entries)
-    assert len(unscheduled) == len(result.unscheduled)
     receiving = _receiving(items)
     for item in receiving:
-        places = (
-            item.id in scheduled,
-            item.id in unscheduled,
-            item.competency_id in result.overview,
-        )
-        assert sum(places) == 1
-    assert scheduled | unscheduled <= {item.id for item in receiving}
-    order = {item.id: (item.gap_order, item.position_in_group) for item in receiving}
-    keys = [order[item_id] for item_id in result.unscheduled]
-    assert keys == sorted(keys)
-    assert all(order[done] < order[waiting] for done in scheduled for waiting in unscheduled)
+        assert (item.id in scheduled) + (item.competency_id in result.overview) == 1
+    assert scheduled <= {item.id for item in receiving}
+    gap_order = {item.competency_id: item.gap_order for item in receiving}
+    leaving = [gap_order[competency_id] for competency_id in result.overview]
+    assert leaving == sorted(set(leaving))
+    staying = {gap_order[item.competency_id] for item in receiving if item.id in scheduled}
+    assert all(stays < leaves for stays in staying for leaves in leaving)
+    assert set(_allocate(items, **arguments).overview) <= set(result.overview)
     adjustments = sorted(
         (item for item in items if item.kind is ADJUSTMENT),
         key=lambda item: (item.gap_order, item.position_in_group),
@@ -1091,16 +1111,84 @@ def test_rn611_property_every_proof_or_study_item_is_scheduled_unscheduled_or_in
     assert result.resume_adjustments == tuple(item.id for item in adjustments)
 
 
+def _fits_by_hand(
+    items: list[AllocatableItem],
+    hours: dict[str, Fraction],
+    *,
+    weekly_hours: int,
+    horizon_weeks: int,
+    min_item_hours: int,
+    max_concurrent_items: int,
+) -> bool:
+    """Oracle for RN-610 step 4 by Q-01-9 (B) and #72, written apart from the code: week by week,
+    the first unfinished items in RN-505 order (up to `max_concurrent_items`) split
+    `weekly_hours` equally, each using at most what it still needs. True when every item starts
+    and receives at least `min_item_hours` in the horizon (#77)."""
+    ordered = sorted(items, key=lambda item: (item.gap_order, item.position_in_group))
+    remaining = {item.id: hours[item.id] for item in ordered}
+    received = dict.fromkeys(remaining, Fraction(0))
+    for _week in range(horizon_weeks):
+        active = [item for item in ordered if remaining[item.id] > 0][:max_concurrent_items]
+        if not active:
+            break
+        share = Fraction(weekly_hours, len(active))
+        for item in active:
+            used = min(share, remaining[item.id])
+            remaining[item.id] -= used
+            received[item.id] += used
+    return all(value > 0 and value >= min_item_hours for value in received.values())
+
+
 @given(**_SCHEDULE_ARGUMENTS)
-def test_rn610_4_property_no_week_is_empty_while_an_item_waits(
+def test_rn610_4_property_the_loop_stops_as_soon_as_everything_fits(
     items: list[AllocatableItem],
     weekly_hours: int,
     horizon_weeks: int,
     min_item_hours: int,
     max_concurrent_items: int,
 ) -> None:
-    """One pass, items starting in RN-505 order: while some item never starts, every week of
-    the horizon has `MAX_CONCURRENT_ITEMS` active items, each with hours in that week."""
+    """#77: no gap leaves while everything already fits. The gaps that stay fit by the hand
+    oracle, and the highest-priority gap that left could not have stayed: with it back, either
+    step 3 removes it (`allocate_hours`) or the oracle finds an item that does not start or gets
+    less than the minimum."""
+    weekly = {
+        "weekly_hours": weekly_hours,
+        "horizon_weeks": horizon_weeks,
+        "min_item_hours": min_item_hours,
+    }
+    result = _schedule(items, max_concurrent_items=max_concurrent_items, **weekly)
+    receiving = _receiving(items)
+    left = set(result.overview)
+    staying = [item for item in receiving if item.competency_id not in left]
+    staying_hours = _allocate(staying, **weekly).hours_by_item
+    assert _fits_by_hand(
+        staying,
+        dict(staying_hours),
+        max_concurrent_items=max_concurrent_items,
+        **weekly,
+    )
+    if result.overview:
+        first_out = result.overview[0]
+        back = staying + [item for item in receiving if item.competency_id == first_out]
+        allocation = _allocate(back, **weekly)
+        assert allocation.overview or not _fits_by_hand(
+            back,
+            dict(allocation.hours_by_item),
+            max_concurrent_items=max_concurrent_items,
+            **weekly,
+        )
+
+
+@given(**_SCHEDULE_ARGUMENTS)
+def test_rn610_4_property_every_entry_starts_and_gets_at_least_the_minimum(
+    items: list[AllocatableItem],
+    weekly_hours: int,
+    horizon_weeks: int,
+    min_item_hours: int,
+    max_concurrent_items: int,
+) -> None:
+    """#77, 1 (C) and 2 (B): the loop ends only when every item that stays starts in the
+    horizon and receives at least `MIN_ITEM_HOURS` in it (or no item is left)."""
     result = _schedule(
         items,
         weekly_hours=weekly_hours,
@@ -1108,31 +1196,34 @@ def test_rn610_4_property_no_week_is_empty_while_an_item_waits(
         min_item_hours=min_item_hours,
         max_concurrent_items=max_concurrent_items,
     )
-    if not result.unscheduled:
-        return
-    for week in range(1, horizon_weeks + 1):
-        active = _active(result, week)
-        assert len(active) == max_concurrent_items
-        assert all(_week_hours(entry, week) > 0 for entry in active)
+    for entry in result.entries:
+        assert 1 <= entry.start_week <= horizon_weeks
+        assert entry.total_hours >= min_item_hours
 
 
 @given(**_SCHEDULE_ARGUMENTS)
-def test_rn610_4_property_no_item_gets_more_than_its_allocated_hours(
+def test_rn610_4_property_entries_get_the_hours_allocated_to_the_gaps_that_stay(
     items: list[AllocatableItem],
     weekly_hours: int,
     horizon_weeks: int,
     min_item_hours: int,
     max_concurrent_items: int,
 ) -> None:
+    """The allocated hours of each entry are those of steps 1 to 3 over the gaps that stay (the
+    last pass of the loop), where nothing else leaves by step 3; no item gets more than them,
+    and an item that ends before the horizon got all of them."""
     arguments = {
         "weekly_hours": weekly_hours,
         "horizon_weeks": horizon_weeks,
         "min_item_hours": min_item_hours,
     }
-    allocated = _allocate(items, **arguments).hours_by_item
     result = _schedule(items, max_concurrent_items=max_concurrent_items, **arguments)
+    staying = [item for item in items if item.competency_id not in result.overview]
+    allocation = _allocate(staying, **arguments)
+    assert allocation.overview == ()
+    assert set(allocation.hours_by_item) == {entry.item_id for entry in result.entries}
     for entry in result.entries:
-        assert entry.allocated_hours == allocated[entry.item_id]
+        assert entry.allocated_hours == allocation.hours_by_item[entry.item_id]
         assert 0 < entry.total_hours <= entry.allocated_hours
         if entry.end_week < horizon_weeks:
             assert entry.total_hours == entry.allocated_hours  # it stopped because it finished

@@ -46,8 +46,8 @@ the following stages call these functions.
 | RN-514 | Going back to GOAL resets `questions_asked` | partial (recompute gaps keeping type and evidence: interview stage, 6) |
 | RN-603 | Horizon in weeks | yes |
 | RN-705, RN-708 | States of the check-in session (starts at CHECKIN; a goal change goes back to GOAL) | partial, after Q-01-11 (questions, limit and use case in stage 12) |
-| RN-610 | Steps 1 to 5 (weights, proportional hours, removal of the last gap below the minimum and weekly scheduling by Q-01-9 (B) and by #72, with properties) | partial: how to show the items that do not start in the horizon depends on a `duvida-rn`; the "spend X h" sentence and rounding in stage 7 |
-| RN-611 | The allocation returns the competencies removed by step 3, and the scheduling the items that do not start in the horizon, in RN-505 order | partial (plan block in stage 7) |
+| RN-610 | Steps 1 to 5 (weights, proportional hours, removal of the last gap below the minimum, weekly scheduling by Q-01-9 (B) and by #72 and, by #77, removal of the last gap while some item does not start or falls below the minimum in the horizon, with properties) | partial: the "spend X h" sentence and rounding in stage 7 |
+| RN-611 | The scheduling returns the competencies removed by step 3 and by the #77 loop (01.29), in RN-505 order | partial (plan block in stage 7) |
 
 ## Depends on
 
@@ -410,7 +410,7 @@ traceability); below is only the specific criterion. The commands run in `backen
     `test_rn610_4_property_result_does_not_depend_on_item_order`.
   - Implementation: in `allocation.py`, `schedule(items, *, weekly_hours, horizon_weeks,
     importance_weight, min_item_hours, max_concurrent_items) -> ScheduleResult(entries,
-    unscheduled, overview, resume_adjustments)`, with `entries: tuple[ScheduledItem(item_id, weekly_hours,
+    unscheduled, overview, resume_adjustments)` (`unscheduled` removed by 01.29), with `entries: tuple[ScheduledItem(item_id, weekly_hours,
     start_week, end_week, total_hours, allocated_hours, weekly_breakdown), ...]` sorted by
     `start_week` and then by RN-505, in exact fractions (rounding for display in
     stage 7). By Q-01-9 (B), week by week, the first unfinished items (up to
@@ -426,6 +426,18 @@ traceability); below is only the specific criterion. The commands run in `backen
     step 3 exits. Open, for a `duvida-rn`: how the `unscheduled` items appear in the plan (the
     competency would be in the track and in the overview at the same time, the Q-01-8 conflict) and
     whether an item cut by the end of the horizon with fewer than MIN_ITEM_HOURS is acceptable.
+  - Superseded by 01.29 (#77 answered on 2026-12-24: options 1 (C) and 2 (B)): `schedule` is
+    no longer one pass. While some item does not start or receives fewer than MIN_ITEM_HOURS in
+    the horizon, the last gap by RN-505 leaves to the overview and everything is redone;
+    `unscheduled` is gone, and `overview` holds the exits of step 3 and of that loop. 01.29
+    replaced or renamed these 01.21 tests:
+    `test_rn611_items_that_do_not_start_in_the_horizon_are_returned_unscheduled`,
+    `test_rn611_overview_holds_only_the_step_3_exits`,
+    `test_rn611_later_item_that_does_not_start_is_unscheduled_and_earlier_items_keep_hours`,
+    `test_rn611_property_every_proof_or_study_item_is_scheduled_unscheduled_or_in_the_overview`,
+    `test_rn610_4_property_no_week_is_empty_while_an_item_waits` and
+    `test_rn610_4_property_no_item_gets_more_than_its_allocated_hours` (now
+    `test_rn610_4_property_entries_get_the_hours_allocated_to_the_gaps_that_stay`).
   - Done when: `uv run pytest tests/domain/test_allocation.py -q` passes, traceability
     shows RN-610 with a test and an implementation and the docstrings of `allocation.py` lose the
     `(partial)` mark.
@@ -550,6 +562,34 @@ traceability); below is only the specific criterion. The commands run in `backen
     passes. The count is the RN-904 headline measured on the LLM inside Gradus, comparable with the
     baseline (RN-906). If the RN-304 text is to name the reason, that waits for the author's
     request (golden rule 7).
+
+- [x] **01.29 Allocation: gaps whose items do not fit the schedule leave to the overview** · RN-610 (step 4), RN-611 · Size S · Depends on: 01.21 · (#77 answered: options 1 (C) and 2 (B))
+  - Test first, in `tests/domain/test_allocation.py`:
+    `test_rn610_4_gap_whose_item_does_not_start_leaves_and_everything_is_redone` (the first case
+    of #77: 10 h per week, 3 weeks, one item at a time; gaps 3 and 2 leave, gap 1 takes the 30 h);
+    `test_rn610_4_item_cut_below_the_minimum_moves_the_last_gap_to_the_overview` (the second case
+    of #77: 7 h per week, 3 weeks, 2 at a time; gap 3 leaves, gaps 1 and 2 get 9 h and 21/2 h);
+    `test_rn610_4_item_with_exactly_the_minimum_in_the_horizon_stays`;
+    `test_rn610_4_gaps_whose_items_do_not_start_leave_to_the_overview` (the 11 equal gaps of
+    01.21: gaps 11, 10 and 9 leave one by one, 8 items of 10 h stay);
+    `test_rn611_overview_holds_step_3_and_loop_exits_in_rn505_order`; and the properties
+    `test_rn611_property_every_proof_or_study_item_is_an_entry_or_in_the_overview` (in exactly
+    one place; the overview in RN-505 order, with every step 3 exit, and only gaps after every
+    scheduled gap), `test_rn610_4_property_every_entry_starts_and_gets_at_least_the_minimum` and
+    `test_rn610_4_property_entries_get_the_hours_allocated_to_the_gaps_that_stay` (in place of
+    `test_rn610_4_property_no_week_is_empty_while_an_item_waits`, which no longer applies). The
+    01.21 tests that read `unscheduled` now read the overview.
+  - Implementation: in `allocation.py`, `schedule` loops: steps 1 to 3 (`allocate_hours`) and
+    step 4 over the items that stay; while some PROOF or STUDY item gets no week in the horizon
+    (1 (C)) or receives fewer than `MIN_ITEM_HOURS` hours in it (2 (B)), the last gap by RN-505
+    among those that stay leaves whole, as in step 3, and everything is redone. The loop ends when
+    every item that stays starts and receives at least the minimum, or no item is left; each pass
+    removes one gap, so it ends. `ScheduleResult.unscheduled` goes away (it would always be
+    empty), and `overview` holds the competencies that left by step 3 and by the loop, in RN-505
+    order (Q-01-10 (A)), each once: no gap is in the track and in the overview at once (Q-01-8
+    (B)). `resume_adjustments` does not change (#73 still open).
+  - Done when: `uv run pytest tests/domain/test_allocation.py -q` passes. The RN-610 and RN-611
+    texts are updated to the answer to #77 only at the author's request (golden rule 7).
 
 ## Technical decisions
 
