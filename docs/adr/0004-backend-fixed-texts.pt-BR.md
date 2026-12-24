@@ -4,7 +4,7 @@
 
 - Status: proposta. Vale com o merge deste ADR.
 - Data: 23/12/2026
-- Tarefa: 07.7 (`docs/plano/etapa-07-plano.md`)
+- Tarefa: 07.7 (`docs/plan/stage-07-plan.md`)
 
 ## Contexto
 
