@@ -386,6 +386,9 @@ def schedule(
         )
         if _fits(staying, by_item, min_item_hours=min_item_hours):
             break
+        # The item that fails is always in the last gap: items start in RN-505 order, so if one
+        # never starts the last one never does; and an item cut below the minimum is active at a
+        # full share every week to the end, so any later item gets no more than it does.
         last = staying[-1]  # in RN-505 order: the last item belongs to the last gap
         staying = [item for item in staying if item.gap_order != last.gap_order]
 

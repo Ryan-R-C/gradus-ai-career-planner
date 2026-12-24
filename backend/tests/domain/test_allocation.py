@@ -1111,6 +1111,74 @@ def test_rn611_property_every_proof_or_study_item_is_an_entry_or_in_the_overview
     assert result.resume_adjustments == tuple(item.id for item in adjustments)
 
 
+def _fits_by_hand(
+    items: list[AllocatableItem],
+    hours: dict[str, Fraction],
+    *,
+    weekly_hours: int,
+    horizon_weeks: int,
+    min_item_hours: int,
+    max_concurrent_items: int,
+) -> bool:
+    """Oracle for RN-610 step 4 by Q-01-9 (B) and #72, written apart from the code: week by week,
+    the first unfinished items in RN-505 order (up to `max_concurrent_items`) split
+    `weekly_hours` equally, each using at most what it still needs. True when every item starts
+    and receives at least `min_item_hours` in the horizon (#77)."""
+    ordered = sorted(items, key=lambda item: (item.gap_order, item.position_in_group))
+    remaining = {item.id: hours[item.id] for item in ordered}
+    received = dict.fromkeys(remaining, Fraction(0))
+    for _week in range(horizon_weeks):
+        active = [item for item in ordered if remaining[item.id] > 0][:max_concurrent_items]
+        if not active:
+            break
+        share = Fraction(weekly_hours, len(active))
+        for item in active:
+            used = min(share, remaining[item.id])
+            remaining[item.id] -= used
+            received[item.id] += used
+    return all(value > 0 and value >= min_item_hours for value in received.values())
+
+
+@given(**_SCHEDULE_ARGUMENTS)
+def test_rn610_4_property_the_loop_stops_as_soon_as_everything_fits(
+    items: list[AllocatableItem],
+    weekly_hours: int,
+    horizon_weeks: int,
+    min_item_hours: int,
+    max_concurrent_items: int,
+) -> None:
+    """#77: no gap leaves while everything already fits. The gaps that stay fit by the hand
+    oracle, and the highest-priority gap that left could not have stayed: with it back, either
+    step 3 removes it (`allocate_hours`) or the oracle finds an item that does not start or gets
+    less than the minimum."""
+    weekly = {
+        "weekly_hours": weekly_hours,
+        "horizon_weeks": horizon_weeks,
+        "min_item_hours": min_item_hours,
+    }
+    result = _schedule(items, max_concurrent_items=max_concurrent_items, **weekly)
+    receiving = _receiving(items)
+    left = set(result.overview)
+    staying = [item for item in receiving if item.competency_id not in left]
+    staying_hours = _allocate(staying, **weekly).hours_by_item
+    assert _fits_by_hand(
+        staying,
+        dict(staying_hours),
+        max_concurrent_items=max_concurrent_items,
+        **weekly,
+    )
+    if result.overview:
+        first_out = result.overview[0]
+        back = staying + [item for item in receiving if item.competency_id == first_out]
+        allocation = _allocate(back, **weekly)
+        assert allocation.overview or not _fits_by_hand(
+            back,
+            dict(allocation.hours_by_item),
+            max_concurrent_items=max_concurrent_items,
+            **weekly,
+        )
+
+
 @given(**_SCHEDULE_ARGUMENTS)
 def test_rn610_4_property_every_entry_starts_and_gets_at_least_the_minimum(
     items: list[AllocatableItem],

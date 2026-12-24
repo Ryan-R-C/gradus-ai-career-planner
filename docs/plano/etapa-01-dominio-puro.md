@@ -428,9 +428,15 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
   - Superseded by 01.29 (#77 answered on 2026-12-24: options 1 (C) and 2 (B)): `schedule` is
     no longer one pass. While some item does not start or receives fewer than MIN_ITEM_HOURS in
     the horizon, the last gap by RN-505 leaves to the overview and everything is redone;
-    `unscheduled` is gone, and `overview` holds the exits of step 3 and of that loop. The three
-    01.21 tests named after `unscheduled`, and the property
-    `test_rn610_4_property_no_week_is_empty_while_an_item_waits`, were replaced in 01.29.
+    `unscheduled` is gone, and `overview` holds the exits of step 3 and of that loop. 01.29
+    replaced or renamed these 01.21 tests:
+    `test_rn611_items_that_do_not_start_in_the_horizon_are_returned_unscheduled`,
+    `test_rn611_overview_holds_only_the_step_3_exits`,
+    `test_rn611_later_item_that_does_not_start_is_unscheduled_and_earlier_items_keep_hours`,
+    `test_rn611_property_every_proof_or_study_item_is_scheduled_unscheduled_or_in_the_overview`,
+    `test_rn610_4_property_no_week_is_empty_while_an_item_waits` and
+    `test_rn610_4_property_no_item_gets_more_than_its_allocated_hours` (now
+    `test_rn610_4_property_entries_get_the_hours_allocated_to_the_gaps_that_stay`).
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa, a rastreabilidade
     mostra RN-610 com teste e implementação e as docstrings de `allocation.py` perdem a marca
     `(partial)`.
