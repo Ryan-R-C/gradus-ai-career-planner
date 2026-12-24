@@ -361,7 +361,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
   - Done when: the file validates, the test passes and the author approved the PR (the task is
     only ticked after the merge).
 
-- [ ] **07.20 Subdomains and area OTHER** (Q-07-9 answered in #8: (i) option (c), (ii) option (b)) · RN-607 (steps 2 and 3) · Size S · Depends on: 07.18
+- [x] **07.20 Subdomains and area OTHER** (Q-07-9 answered in #8: (i) option (c), (ii) option (b)) · RN-607 (steps 2 and 3) · Size S · Depends on: 07.18
   - Test first: `test_rn607_2_subdomain_of_a_listed_domain` and
     `test_rn607_2_plan_of_area_other` (behavior of the answer).
   - Implementation: adjustment of `domain_allowed` and, if needed, of the list's schema.

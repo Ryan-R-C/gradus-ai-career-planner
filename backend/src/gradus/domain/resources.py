@@ -38,6 +38,10 @@ class AllowedDomain:
 
     `justification` says who maintains the site and why it is trustworthy; `checked_on` is the
     date a person last checked that. Both come from whoever curates the list, never from an LLM.
+
+    Answer to Q-07-9 (issue #8), task 07.20: `subdomains` says whether the entry also covers the
+    hosts below it (option (c) of part (i)); `any_area` marks an entry that holds for every
+    area, OTHER included, in place of a list of areas (option (b) of part (ii)).
     """
 
     domain: str
@@ -45,12 +49,16 @@ class AllowedDomain:
     languages: frozenset[ContentLanguage]
     justification: str
     checked_on: date
+    subdomains: bool = False
+    any_area: bool = False
 
     def __post_init__(self) -> None:
         if not is_valid_host(self.domain):
             raise ValueError("domain must be a lowercase host, without scheme, path or port")
-        if not self.areas:
-            raise ValueError("an allowed domain needs at least one area")
+        if self.any_area and self.areas:
+            raise ValueError("an entry for any area takes no list of areas")
+        if not self.any_area and not self.areas:
+            raise ValueError("an allowed domain needs at least one area, or any area")
         if not self.languages:
             raise ValueError("an allowed domain needs at least one language")
         if not self.justification.strip():
@@ -85,18 +93,27 @@ def domain_allowed(
 ) -> bool:
     """RN-607, steps 2 and 3: the host is listed for the plan's area and language.
 
-    Provisional, strictest reading of Q-07-9 (i) (issue #8): only the identical host counts, so
-    a subdomain is accepted only when listed on its own. Task 07.20 implements the answer (each
-    entry says whether it accepts subdomains) and the rule for area OTHER. Host names are
-    case-insensitive, so an ASCII host is compared in lowercase; anything else (port, trailing
-    dot, path) makes it differ from every entry. A non-ASCII host is refused before lowercasing,
+    The identical host always counts; a host below the entry's domain (whole labels, so
+    `docs.example.org` for `example.org`, never `badexample.org`) counts only when the entry
+    accepts subdomains. An entry for any area holds for the plan's area, whatever it is
+    (Q-07-9, issue #8; task 07.20). Host names are case-insensitive, so an ASCII host is
+    compared in lowercase; a string that is not a valid host once lowercased (port, trailing
+    dot, path, empty label, `*`) is refused. A non-ASCII host is refused before lowercasing,
     because Unicode case folding would turn some letters into ASCII ones (the Kelvin sign
     becomes `k`); the caller passes internationalized names in their ASCII (punycode) form.
     """
     if not host.isascii():
         return False
     normalized = host.lower()
+    if not is_valid_host(normalized):
+        return False
     return any(
-        entry.domain == normalized and area in entry.areas and language in entry.languages
+        _covers(entry, normalized)
+        and (entry.any_area or area in entry.areas)
+        and language in entry.languages
         for entry in allowed.domains
     )
+
+
+def _covers(entry: AllowedDomain, host: str) -> bool:
+    return host == entry.domain or (entry.subdomains and host.endswith("." + entry.domain))

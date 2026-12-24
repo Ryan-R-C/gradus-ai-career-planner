@@ -3,14 +3,17 @@
 `read_allowed_domains` never raises because of the file's content: every problem becomes a
 `ListFileError` with the file, the field path, a code and, for YAML errors, the line. It returns
 the list only when there is no error at all. Keys are the code's names (`version`, `domains`,
-`domain`, `areas`, `languages`, `justification`, `checked_on`); unknown keys are refused, texts
-must be YAML strings and `checked_on` a YAML date. The YAML is read with a `yaml.SafeLoader`
+`domain`, `areas`, `languages`, `justification`, `checked_on`, and the optional `subdomains`, a
+YAML boolean that defaults to false); unknown keys are refused, texts must be YAML strings and
+`checked_on` a YAML date. `areas: [ANY]` marks an entry for any area and stands alone
+(Q-07-9, issue #8; task 07.20). The YAML is read with a `yaml.SafeLoader`
 subclass that also refuses a repeated key and the merge key `<<`.
 """
 
 import datetime
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any, Final
 
@@ -21,6 +24,7 @@ from pydantic import (
     ConfigDict,
     Field,
     Strict,
+    StrictBool,
     StrictStr,
     ValidationError,
 )
@@ -79,6 +83,22 @@ def _distinct[T](values: list[T]) -> list[T]:
     return values
 
 
+class AreaValue(StrEnum):
+    """A value of `areas` in the file: an `Area`, or ANY for an entry that holds for every area
+    (Q-07-9 (ii), option (b)). Kept equal to `Area` plus ANY by a test."""
+
+    TECHNOLOGY = "TECHNOLOGY"
+    NURSING = "NURSING"
+    OTHER = "OTHER"
+    ANY = "ANY"
+
+
+def _any_area_alone(values: list[AreaValue]) -> list[AreaValue]:
+    if AreaValue.ANY in values and len(values) > 1:
+        raise PydanticCustomError("any_area_alone", "ANY takes no other area")
+    return values
+
+
 _Text = Annotated[StrictStr, AfterValidator(_non_blank)]
 
 
@@ -86,10 +106,16 @@ class _Entry(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     domain: Annotated[StrictStr, AfterValidator(_host)]
-    areas: Annotated[list[Area], Field(min_length=1), AfterValidator(_distinct)]
+    areas: Annotated[
+        list[AreaValue],
+        Field(min_length=1),
+        AfterValidator(_distinct),
+        AfterValidator(_any_area_alone),
+    ]
     languages: Annotated[list[ContentLanguage], Field(min_length=1), AfterValidator(_distinct)]
     justification: _Text
     checked_on: Annotated[datetime.date, Strict()]
+    subdomains: StrictBool = False
 
 
 class _Document(BaseModel):
@@ -198,10 +224,12 @@ def read_allowed_domains(path: Path) -> AllowedDomainsResult:
         domains=tuple(
             AllowedDomain(
                 domain=entry.domain,
-                areas=frozenset(entry.areas),
+                areas=frozenset(Area(area) for area in entry.areas if area is not AreaValue.ANY),
                 languages=frozenset(entry.languages),
                 justification=entry.justification,
                 checked_on=entry.checked_on,
+                subdomains=entry.subdomains,
+                any_area=AreaValue.ANY in entry.areas,
             )
             for entry in document.domains
         ),
