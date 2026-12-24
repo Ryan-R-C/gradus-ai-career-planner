@@ -4,7 +4,7 @@
 
 - Status: proposed. It takes effect when this ADR is merged.
 - Date: 2026-12-23
-- Task: 07.7 (`docs/plano/etapa-07-plano.md`)
+- Task: 07.7 (`docs/plan/stage-07-plan.md`)
 
 ## Context
 

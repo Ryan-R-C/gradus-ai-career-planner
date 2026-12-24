@@ -7,7 +7,7 @@ argument-hint: "RN-xxx [RN-yyy ...]"
 # /implement-rule $ARGUMENTS
 
 1. Read in `docs/business-rules.md` the full text of each requested rule, the rules it cites and
-   the section 13 parameters it uses. Find in `docs/plano/` the task that cites the rule and note
+   the section 13 parameters it uses. Find in `docs/plan/` the task that cites the rule and note
    its id (e.g.: `01.9`) and its stage (`NN`). Check, as in step 1 of `/next-task`, that its
    dependencies are on `main` and that it has no open PR (if it has one, continue on that PR's
    branch). If no plan task covers the rule, stop and say so: no plan task, no code.
