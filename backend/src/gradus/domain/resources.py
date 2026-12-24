@@ -6,30 +6,14 @@ holds the list's entities, their invariants and the match of a result's host aga
 Reading and validating the file is the job of `adapters/lists/`. Standard library only.
 """
 
-import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 
-from gradus.domain.models import Area, ContentLanguage
+from gradus.domain.models import Area, ContentLanguage, is_valid_host
 
-_LABEL: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
-_MAX_HOST_LENGTH: Final = 253
-
-
-def is_valid_host(text: str) -> bool:
-    """RN-607, step 2: a bare host name in lowercase, as an entry of the list must be written.
-
-    At least two labels of letters, digits and hyphens (no leading or trailing hyphen, up to 63
-    characters each), separated by single dots. No scheme, path, port, wildcard, trailing dot,
-    space or uppercase letter.
-    """
-    if not text or len(text) > _MAX_HOST_LENGTH:
-        return False
-    labels = text.split(".")
-    return len(labels) >= 2 and all(_LABEL.fullmatch(label) for label in labels)
+__all__ = ["AllowedDomain", "AllowedDomainList", "domain_allowed", "is_valid_host"]
 
 
 @dataclass(frozen=True, kw_only=True)

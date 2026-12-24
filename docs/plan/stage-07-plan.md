@@ -112,7 +112,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
 
 ### Plan structure (domain)
 
-- [ ] **07.1 Plan entities** · Section 4, RN-602, RN-410, RN-604 · Size S · Depends on: stage 1 (01.4)
+- [ ] **07.1 Plan entities** (blocked by #93 for the five extensions; the entities without them are done) · Section 4, RN-602, RN-410, RN-604 · Size S · Depends on: stage 1 (01.4)
   - Test first: `test_rn602_item_without_competency_id_is_invalid`;
     `test_rn410_plan_requires_matrix_id_matrix_version_and_profile_version`;
     `test_rn604_adjustment_item_stays_in_week_1_without_hours` (invariant of `PlanItem`);
