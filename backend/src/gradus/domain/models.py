@@ -5,10 +5,12 @@ maps each one to the name used in the rules. Each member's value is its own name
 to JSON, the database and LLM schemas is the same text. Standard library only.
 """
 
+import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from enum import StrEnum
+from fractions import Fraction
 from types import MappingProxyType
 from typing import Final, assert_never
 
@@ -155,6 +157,24 @@ class PlanItemType(StrEnum):
     RESUME_ADJUSTMENT = "RESUME_ADJUSTMENT"
     PROOF = "PROOF"
     STUDY = "STUDY"
+
+
+class PlanItemStatus(StrEnum):
+    """Section 4 (`PlanItem.status`)."""
+
+    NOT_STARTED = "NOT_STARTED"
+    IN_PROGRESS = "IN_PROGRESS"
+    DONE = "DONE"
+    DISCARDED = "DISCARDED"
+
+
+class RequirementStatus(StrEnum):
+    """Section 4 (`PlanRequirement.status`), RN-608: without an answer, NOT_PROVIDED."""
+
+    HAVE = "HAVE"
+    DO_NOT_HAVE = "DO_NOT_HAVE"
+    IN_PROGRESS = "IN_PROGRESS"
+    NOT_PROVIDED = "NOT_PROVIDED"
 
 
 # ---------------------------------------------------------------- rules on the enums
@@ -816,3 +836,203 @@ class Gap:
                     f"{self.kind} gap needs an expected level higher than the current one and "
                     f"distance = expected - current ({expected}); got {self.distance}"
                 )
+
+
+# ---------------------------------------------------------------- plan (section 4; task 07.1)
+
+_LABEL: Final = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_MAX_HOST_LENGTH: Final = 253
+
+
+def is_valid_host(text: str) -> bool:
+    """RN-607, step 2: a bare host name in lowercase, as an entry of the list must be written.
+
+    At least two labels of letters, digits and hyphens (no leading or trailing hyphen, up to 63
+    characters each), separated by single dots. No scheme, path, port, wildcard, trailing dot,
+    space or uppercase letter.
+    """
+    if not text or len(text) > _MAX_HOST_LENGTH:
+        return False
+    labels = text.split(".")
+    return len(labels) >= 2 and all(_LABEL.fullmatch(label) for label in labels)
+
+
+def _url_host(url: str) -> str:
+    """The host part of an http(s) URL already checked by `_require_url`, in lowercase."""
+    rest = url.split("://", 1)[1]
+    authority = re.split(r"[/?#]", rest, maxsplit=1)[0]
+    return authority.rsplit("@", 1)[-1].split(":", 1)[0].lower()
+
+
+@dataclass(frozen=True, kw_only=True)
+class Resource:
+    """Section 4, RN-607 step 4: a link accepted by the search, with title, domain and date.
+
+    The entity checks the shape: an http(s) URL without spaces, a valid lowercase host as the
+    domain, equal to the URL's host (so the domain shown is the link's), and a date (not a
+    datetime). Whether the domain is allowed and the page checks out is RN-607 steps 2 and 3
+    (`domain/resources.py` and the link checker).
+    """
+
+    url: str
+    title: str
+    domain: str
+    language: ContentLanguage
+    accessed_on: date
+
+    def __post_init__(self) -> None:
+        _require_url("url", self.url)
+        _require_text("title", self.title)
+        if not isinstance(self.domain, str) or not is_valid_host(self.domain):
+            raise ValueError(f"domain must be a lowercase host: {self.domain!r}")
+        if _url_host(self.url) != self.domain:
+            raise ValueError(f"domain {self.domain!r} is not the host of url {self.url!r}")
+        object.__setattr__(self, "language", ContentLanguage(self.language))
+        if isinstance(self.accessed_on, datetime) or not isinstance(self.accessed_on, date):
+            raise ValueError(f"accessed_on must be a date: {self.accessed_on!r}")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Topic:
+    """RN-606: one study topic of a COMPETENCY gap.
+
+    By the answers to Q-07-1 (c) and Q-07-2 (c) (issue #8), the code derives each topic from a
+    matrix indicator, in matrix order (`position` from 1), and the indicator's words make the
+    search query and the key terms. The derivation is task 07.17.
+    """
+
+    competency_id: str
+    indicator_id: str
+    position: int
+
+    def __post_init__(self) -> None:
+        _require_text("competency_id", self.competency_id)
+        _require_text("indicator_id", self.indicator_id)
+        _require_min_int("position", self.position, 1)
+
+
+@dataclass(frozen=True, kw_only=True)
+class PlanItem:
+    """Section 4. One plan item, always tied to a competency (RN-602).
+
+    A RESUME_ADJUSTMENT gets no hours and stays in week 1 (RN-604). Any other item is either
+    scheduled, with positive hours in `Fraction` (like the allocation) and weeks from 1 with
+    start <= end, or has all three empty: whether such an item stays in `Plan.items` is left to
+    plan assembly (open question #77). The extensions the plan names
+    (`proof_type_id`, `neutral_text`) wait for section 4 to name them (golden rule 7).
+    """
+
+    id: str
+    kind: PlanItemType
+    competency_id: str
+    evidence_ids: tuple[str, ...]
+    text: str
+    done_criterion: str | None
+    weekly_hours: Fraction | None
+    start_week: int | None
+    end_week: int | None
+    resources: tuple[Resource, ...]
+    status: PlanItemStatus
+
+    def __post_init__(self) -> None:
+        _require_text("id", self.id)
+        object.__setattr__(self, "kind", PlanItemType(self.kind))
+        _require_text("competency_id (RN-602)", self.competency_id)
+        object.__setattr__(self, "evidence_ids", _id_tuple("evidence_ids", self.evidence_ids))
+        _require_text("text", self.text)
+        _require_optional_text("done_criterion", self.done_criterion)
+        resources = tuple(self.resources)
+        if not all(isinstance(resource, Resource) for resource in resources):
+            raise ValueError("resources must be Resource entities")
+        object.__setattr__(self, "resources", resources)
+        object.__setattr__(self, "status", PlanItemStatus(self.status))
+        if self.kind is PlanItemType.RESUME_ADJUSTMENT:
+            if not (
+                self.weekly_hours is None
+                and _is_int(self.start_week)
+                and _is_int(self.end_week)
+                and self.start_week == self.end_week == 1
+            ):
+                raise ValueError(
+                    "RN-604: a RESUME_ADJUSTMENT item has no hours and stays in week 1"
+                )
+            return
+        if self.weekly_hours is None and self.start_week is None and self.end_week is None:
+            return
+        if not isinstance(self.weekly_hours, Fraction) or self.weekly_hours <= 0:
+            raise ValueError(f"weekly_hours must be a positive Fraction: {self.weekly_hours!r}")
+        _require_min_int("start_week", self.start_week, 1)
+        _require_min_int("end_week", self.end_week, 1)
+        if self.end_week < self.start_week:  # type: ignore[operator]
+            raise ValueError(f"end_week {self.end_week} is before start_week {self.start_week}")
+
+
+@dataclass(frozen=True, kw_only=True)
+class PlanRequirement:
+    """Section 4 (`Plan.requirements`), RN-608: a formal requirement and the person's answer."""
+
+    requirement_id: str
+    status: RequirementStatus = RequirementStatus.NOT_PROVIDED
+
+    def __post_init__(self) -> None:
+        _require_text("requirement_id", self.requirement_id)
+        object.__setattr__(self, "status", RequirementStatus(self.status))
+
+
+@dataclass(frozen=True, kw_only=True)
+class Plan:
+    """Section 4. A version of the 90-day plan.
+
+    Records the matrix and profile it came from (RN-410). Invariants: item IDs unique, no
+    repeated ID in the competency lists and every scheduled item inside the horizon (RN-603).
+    The extensions the plan names (`language`, `prompt_versions`, `items_outside_horizon`) wait
+    for section 4 to name them (golden rule 7; the last one also for #77).
+    """
+
+    id: str
+    account_id: str
+    version: int
+    created_at: datetime
+    goal: Goal
+    matrix_id: str
+    matrix_version: str
+    profile_version: int
+    horizon_weeks: int
+    requirements: tuple[PlanRequirement, ...]
+    strengths: tuple[str, ...]
+    items: tuple[PlanItem, ...]
+    to_confirm: tuple[str, ...]
+    overview: tuple[str, ...]
+    draft_matrix: bool
+
+    def __post_init__(self) -> None:
+        _require_text("id", self.id)
+        _require_text("account_id", self.account_id)
+        _require_min_int("version", self.version, 1)
+        if not isinstance(self.created_at, datetime):
+            raise ValueError(f"created_at must be a datetime: {self.created_at!r}")
+        if not isinstance(self.goal, Goal):
+            raise ValueError("goal must be a Goal")
+        _require_text("matrix_id (RN-410)", self.matrix_id)
+        _require_text("matrix_version (RN-410)", self.matrix_version)
+        _require_min_int("profile_version (RN-410)", self.profile_version, 1)
+        _require_min_int("horizon_weeks", self.horizon_weeks, 1)
+        requirements = tuple(self.requirements)
+        if not all(isinstance(item, PlanRequirement) for item in requirements):
+            raise ValueError("requirements must be PlanRequirement entities")
+        object.__setattr__(self, "requirements", requirements)
+        for name in ("strengths", "to_confirm", "overview"):
+            object.__setattr__(self, name, _id_tuple(name, getattr(self, name)))
+        items = tuple(self.items)
+        if not all(isinstance(item, PlanItem) for item in items):
+            raise ValueError("items must be PlanItem entities")
+        if len({item.id for item in items}) != len(items):
+            raise ValueError("plan item IDs must be unique")
+        for item in items:
+            if item.end_week is not None and item.end_week > self.horizon_weeks:
+                raise ValueError(
+                    f"RN-603: item {item.id} ends in week {item.end_week}, after the horizon "
+                    f"of {self.horizon_weeks} weeks"
+                )
+        object.__setattr__(self, "items", items)
+        _require_bool("draft_matrix", self.draft_matrix)

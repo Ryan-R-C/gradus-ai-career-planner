@@ -6,6 +6,7 @@ import pickle
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from enum import StrEnum
+from fractions import Fraction
 
 import pytest
 from hypothesis import given
@@ -17,6 +18,7 @@ from gradus.domain.models import (
     Area,
     BilingualText,
     CompetencyAssessment,
+    ContentLanguage,
     Curation,
     CurrentRole,
     Evidence,
@@ -32,15 +34,22 @@ from gradus.domain.models import (
     KnowledgeClaim,
     MatrixSource,
     ObservedCompetency,
+    Plan,
+    PlanItem,
+    PlanItemStatus,
     PlanItemType,
+    PlanRequirement,
     Priority,
     ProofType,
     ReferenceSystem,
+    RequirementStatus,
     RequirementType,
+    Resource,
     Rung,
     SelfPerception,
     SessionStage,
     StructuredAnswer,
+    Topic,
     TransitionType,
     context_supports_level,
     generic_indicator_level,
@@ -808,3 +817,243 @@ def test_section4_collection_that_is_not_a_collection_gives_value_error(
 def test_section4_goal_accepts_deadline_and_hours_equal_to_1() -> None:
     goal = _goal(deadline_months=1, weekly_hours=1)
     assert (goal.deadline_months, goal.weekly_hours) == (1, 1)
+
+
+# ---------------------------------------------------------------- plan entities (task 07.1)
+
+ACCESSED_ON = date(2026, 12, 20)
+
+
+def _resource(**changes: object) -> Resource:
+    values: dict[str, object] = {
+        "url": "https://docs.example.org/guide",
+        "title": "Guide",
+        "domain": "docs.example.org",
+        "language": ContentLanguage.EN,
+        "accessed_on": ACCESSED_ON,
+    }
+    values.update(changes)
+    return Resource(**values)  # type: ignore[arg-type]
+
+
+def _item(**changes: object) -> PlanItem:
+    values: dict[str, object] = {
+        "id": "item-1",
+        "kind": PlanItemType.STUDY,
+        "competency_id": "C1",
+        "evidence_ids": (),
+        "text": "Study topic.",
+        "done_criterion": "Explains the topic with an example.",
+        "weekly_hours": Fraction(5, 2),
+        "start_week": 1,
+        "end_week": 4,
+        "resources": (),
+        "status": PlanItemStatus.NOT_STARTED,
+    }
+    values.update(changes)
+    return PlanItem(**values)  # type: ignore[arg-type]
+
+
+def _adjustment(**changes: object) -> PlanItem:
+    values: dict[str, object] = {
+        "id": "adj-1",
+        "kind": PlanItemType.RESUME_ADJUSTMENT,
+        "evidence_ids": ("ev-1",),
+        "done_criterion": None,
+        "weekly_hours": None,
+        "start_week": 1,
+        "end_week": 1,
+    }
+    values.update(changes)
+    return _item(**values)
+
+
+def _plan_goal() -> Goal:
+    return Goal(
+        matrix_id="TEC_DEV",
+        matrix_version="1.0",
+        rung_id="R2",
+        deadline_months=3,
+        weekly_hours=5,
+        company_type=None,
+        transition_type=TransitionType.LEVEL_UP,
+    )
+
+
+def _plan(**changes: object) -> Plan:
+    values: dict[str, object] = {
+        "id": "plan-1",
+        "account_id": "account-1",
+        "version": 1,
+        "created_at": datetime(2026, 12, 20, tzinfo=UTC),
+        "goal": _plan_goal(),
+        "matrix_id": "TEC_DEV",
+        "matrix_version": "1.0",
+        "profile_version": 1,
+        "horizon_weeks": 12,
+        "requirements": (),
+        "strengths": (),
+        "items": (_adjustment(), _item()),
+        "to_confirm": (),
+        "overview": (),
+        "draft_matrix": False,
+    }
+    values.update(changes)
+    return Plan(**values)  # type: ignore[arg-type]
+
+
+def test_rn602_item_without_competency_id_is_invalid() -> None:
+    for missing in ("", "  ", None):
+        with pytest.raises(ValueError, match="competency_id"):
+            _item(competency_id=missing)
+
+
+def test_rn602_item_points_to_its_evidence() -> None:
+    assert _adjustment().evidence_ids == ("ev-1",)
+    with pytest.raises(ValueError, match="evidence_ids"):
+        _item(evidence_ids=("ev-1", "ev-1"))
+
+
+def test_rn410_plan_requires_matrix_id_matrix_version_and_profile_version() -> None:
+    assert (_plan().matrix_id, _plan().matrix_version, _plan().profile_version) == (
+        "TEC_DEV",
+        "1.0",
+        1,
+    )
+    for field_name, value in (("matrix_id", ""), ("matrix_version", " "), ("profile_version", 0)):
+        with pytest.raises(ValueError, match=field_name):
+            _plan(**{field_name: value})
+    with pytest.raises(ValueError, match="profile_version"):
+        _plan(profile_version=True)
+
+
+def test_rn604_adjustment_item_stays_in_week_1_without_hours() -> None:
+    adjustment = _adjustment()
+    assert (adjustment.weekly_hours, adjustment.start_week, adjustment.end_week) == (None, 1, 1)
+    for changes in (
+        {"weekly_hours": Fraction(1)},
+        {"start_week": 2, "end_week": 2},
+        {"end_week": 2},
+        {"start_week": None, "end_week": None},
+        {"start_week": True},
+        {"end_week": 1.0},
+    ):
+        with pytest.raises(ValueError, match="RESUME_ADJUSTMENT"):
+            _adjustment(**changes)
+
+
+def test_section4_scheduled_item_has_hours_and_ordered_weeks() -> None:
+    assert _item().weekly_hours == Fraction(5, 2)
+    for changes in (
+        {"weekly_hours": Fraction(0)},
+        {"weekly_hours": 2.5},
+        {"start_week": 0},
+        {"start_week": 5, "end_week": 4},
+        {"weekly_hours": None},
+    ):
+        with pytest.raises(ValueError, match=r"weekly_hours|start_week|end_week"):
+            _item(**changes)
+
+
+def test_section4_item_without_schedule_has_no_hours_and_no_weeks() -> None:
+    """Whether such an item stays in the plan is open question #77."""
+    item = _item(weekly_hours=None, start_week=None, end_week=None)
+    assert (item.weekly_hours, item.start_week, item.end_week) == (None, None, None)
+
+
+def test_rn607_resource_has_url_title_domain_language_and_date() -> None:
+    resource = _resource()
+    assert (resource.url, resource.title, resource.domain) == (
+        "https://docs.example.org/guide",
+        "Guide",
+        "docs.example.org",
+    )
+    assert resource.language is ContentLanguage.EN
+    assert resource.accessed_on == ACCESSED_ON
+    assert _resource(url="https://DOCS.example.org:443/x?q=1").domain == "docs.example.org"
+    for changes in (
+        {"url": ""},
+        {"url": "docs.example.org/guide"},
+        {"url": "ftp://docs.example.org/guide"},
+        {"title": " "},
+        {"domain": ""},
+        {"domain": "Docs.Example.org"},
+        {"domain": "a b/c"},
+        {"url": "https://"},
+        {"url": "https://docs.example.org/a guide"},
+        {"url": "https://other.example.org/guide"},
+        {"language": "FR"},
+        {"accessed_on": datetime(2026, 12, 20, tzinfo=UTC)},
+    ):
+        with pytest.raises(ValueError, match=r"url|title|domain|ContentLanguage|accessed_on"):
+            _resource(**changes)
+
+
+def test_section4_item_keeps_its_resources() -> None:
+    assert _item(resources=(_resource(),)).resources == (_resource(),)
+    with pytest.raises(ValueError, match="resources"):
+        _item(resources=("https://docs.example.org",))
+
+
+def test_section4_plan_enums_have_the_rules_values() -> None:
+    assert [status.value for status in PlanItemStatus] == [
+        "NOT_STARTED",
+        "IN_PROGRESS",
+        "DONE",
+        "DISCARDED",
+    ]
+    assert [status.value for status in RequirementStatus] == [
+        "HAVE",
+        "DO_NOT_HAVE",
+        "IN_PROGRESS",
+        "NOT_PROVIDED",
+    ]
+
+
+def test_rn608_requirement_status_defaults_to_not_provided() -> None:
+    assert PlanRequirement(requirement_id="REQ_1").status is RequirementStatus.NOT_PROVIDED
+    with pytest.raises(ValueError, match="requirement_id"):
+        PlanRequirement(requirement_id="", status=RequirementStatus.HAVE)
+
+
+def test_section4_plan_keeps_its_fields() -> None:
+    plan = _plan(requirements=(PlanRequirement(requirement_id="REQ_1"),), strengths=("C2",))
+    assert plan.items[0].kind is PlanItemType.RESUME_ADJUSTMENT
+    assert plan.requirements[0].status is RequirementStatus.NOT_PROVIDED
+    assert plan.strengths == ("C2",)
+    assert plan.goal.matrix_id == "TEC_DEV"
+
+
+def test_section4_plan_item_ids_are_unique_and_weeks_fit_the_horizon() -> None:
+    with pytest.raises(ValueError, match="item"):
+        _plan(items=(_item(), _item()))
+    with pytest.raises(ValueError, match="horizon"):
+        _plan(horizon_weeks=3)
+
+
+def test_section4_plan_ids_lists_refuse_repetition() -> None:
+    for field_name in ("strengths", "to_confirm", "overview"):
+        with pytest.raises(ValueError, match=field_name):
+            _plan(**{field_name: ("C1", "C1")})
+
+
+def test_section4_plan_version_and_horizon_start_at_1() -> None:
+    for changes in ({"version": 0}, {"horizon_weeks": 0}, {"draft_matrix": "no"}):
+        with pytest.raises(ValueError, match=r"version|horizon_weeks|draft_matrix"):
+            _plan(**changes)
+
+
+def test_section4_topic_points_to_competency_indicator_and_position() -> None:
+    """Q-07-1 (c) and Q-07-2 (c), issue #8: a topic comes from a matrix indicator."""
+    topic = Topic(competency_id="C1", indicator_id="C1_3", position=1)
+    assert (topic.competency_id, topic.indicator_id, topic.position) == ("C1", "C1_3", 1)
+    for changes in ({"competency_id": ""}, {"indicator_id": " "}, {"position": 0}):
+        values = {"competency_id": "C1", "indicator_id": "C1_3", "position": 1, **changes}
+        with pytest.raises(ValueError, match=r"competency_id|indicator_id|position"):
+            Topic(**values)  # type: ignore[arg-type]
+
+
+def test_section4_plan_entities_survive_copy_and_pickle() -> None:
+    plan = _plan()
+    assert copy.deepcopy(plan) == plan
+    assert pickle.loads(pickle.dumps(plan)) == plan
