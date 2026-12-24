@@ -12,7 +12,4 @@ recorded source, and changes go in their own PR.
 | `default_proof_types.yaml` | Proof types for draft matrices | By hand, in its own PR | RN-605 |
 | `forbidden_terms.yaml` | Forbidden terms in generated text (pt and en) | By hand, in its own PR | RN-808 |
 
-The `.yaml` files are created in the plan stages that need them. The Portuguese stage files in
-`docs/plano/` still call this folder `dados/` and use the old file names (`matrizes/`,
-`referencias/`, `curadoria/`, `dominios_permitidos.yaml`, `dominios_prova.yaml`,
-`tipos_prova_padrao.yaml`, `termos_proibidos.yaml`); `CLAUDE.md`, "The plan", maps them.
+The `.yaml` files are created in the plan stages that need them (`docs/plan/`).

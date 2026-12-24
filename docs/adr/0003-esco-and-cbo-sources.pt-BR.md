@@ -5,7 +5,7 @@
 - Status: proposta. A escolha da fonte é do autor e vale com o merge deste ADR. A forma de
   obter a ESCO depende da resposta à Q-02-1 (issue #3).
 - Data: 02/12/2026
-- Tarefa: 02.3 (`docs/plano/etapa-02-matrizes-e-referencias.md`)
+- Tarefa: 02.3 (`docs/plan/stage-02-matrices-and-references.md`)
 
 ## Contexto
 

@@ -27,10 +27,10 @@ echo "- Current branch: $branch"
 echo "- Status (docs/STATUS.md):"
 head -n 40 docs/STATUS.md 2>/dev/null | sed '/^$/d; s/^/  /'
 
-if [ ! -f docs/plano/README.md ]; then
-  echo "- There is no development plan in docs/plano/ yet. Before writing code, run /plan."
+if [ ! -f docs/plan/README.md ]; then
+  echo "- There is no development plan in docs/plan/ yet. Before writing code, run /plan."
 else
-  echo "- Development plan: docs/plano/README.md. To go on by yourself, use /next-task."
+  echo "- Development plan: docs/plan/README.md. To go on by yourself, use /next-task."
 fi
 
 if command -v gh >/dev/null 2>&1; then

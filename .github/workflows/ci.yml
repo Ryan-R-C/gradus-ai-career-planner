@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Every RN is in some stage of the plan
-        if: hashFiles('docs/plano/README.md') != ''
+        if: hashFiles('docs/plan/README.md') != ''
         run: python3 scripts/rn_traceability.py
       - name: RN with test and implementation (informational)
         run: python3 scripts/rn_traceability.py --code >> "$GITHUB_STEP_SUMMARY"

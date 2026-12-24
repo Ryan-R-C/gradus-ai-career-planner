@@ -13,7 +13,7 @@ without evidence**, compared with an LLM on its own.
 | What | Where |
 | --- | --- |
 | Current state and next steps (read first) | [`docs/STATUS.md`](docs/STATUS.md) |
-| Development plan, one file per stage, tasks with ids such as `01.9` (stage files still in Portuguese) | [`docs/plano/`](docs/plano/README.md) |
+| Development plan, one file per stage, tasks with ids such as `01.9` | [`docs/plan/`](docs/plan/README.md) |
 | Business rules (`RN-xxx`), the source of truth | [`docs/business-rules.md`](docs/business-rules.md) |
 | Portuguese translation of the rules (the English version wins) | [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) |
 | Portuguese rule names ↔ code names | [`docs/glossary.md`](docs/glossary.md) |
@@ -51,7 +51,7 @@ variables; secrets live only in `.env`; never edit `data/references/` by hand (R
 
 ## Workflow
 
-- **No plan, no code.** Work only on a task from `docs/plano/` whose dependencies are already on
+- **No plan, no code.** Work only on a task from `docs/plan/` whose dependencies are already on
   `main` (a task with an open, unmerged PR does not count) and that is not blocked by an open
   `duvida-rn` issue. Check open PRs first and continue on an existing branch instead of
   reimplementing a task.
@@ -72,9 +72,7 @@ variables; secrets live only in `.env`; never edit `data/references/` by hand (R
   `docs/business-rules.md`, which `docs/glossary.md` maps to the Portuguese translation's names.
   Exceptions: user-facing product text (`frontend/src/i18n/`, pt-BR and en), test data that
   imitates what people write, the `.pt-BR.md` copies of bilingual docs and
-  `docs/regras-de-negocio.md`, the GitHub labels (`duvida-rn`, `etapa-NN`, ...), and the stage
-  files in `docs/plano/`, which stay in Portuguese until a follow-up translates them (`CLAUDE.md`,
-  "The plan", maps their old names to the new ones).
+  `docs/regras-de-negocio.md`, and the GitHub labels (`duvida-rn`, `etapa-NN`, ...).
 - **Commits:** `type(scope): summary (RN-xxx)`, entirely in English, for example
   `feat(domain): accepted level by the lowest ceiling (RN-304)`.
 - **GitHub only through `gh api` (REST).** GraphQL is unavailable in cloud sessions, so
@@ -93,7 +91,7 @@ the "Trama" section of `CLAUDE.md`).
 - `docs/spec/02-rules.md` indexes the rule sources with their sha256. If you change a listed
   source (only when asked, see rule 7), update its hash in the same commit; that reopens the spec
   gate on purpose.
-- The project plan stays in `docs/plano/`; `docs/plans/` only receives the approved slice. Do not
+- The project plan stays in `docs/plan/`; `docs/plans/` only receives the approved slice. Do not
   replan the project, do not use `trama-agent:implement` (implement with the workflow above), and
   if `uv run trama` is unavailable, follow `CLAUDE.md` as before and tell the owner.
 

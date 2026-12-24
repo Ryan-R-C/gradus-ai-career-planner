@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Creates or redoes the Gradus development plan in docs/plano/, with stage-planner subagents working in parallel in a worktree, and opens a PR with the plan. Use when docs/plano/README.md does not exist, when the author asks for replanning or after a large change in the rules.
+description: Creates or redoes the Gradus development plan in docs/plan/, with stage-planner subagents working in parallel in a worktree, and opens a PR with the plan. Use when docs/plan/README.md does not exist, when the author asks for replanning or after a large change in the rules.
 argument-hint: "[stages to (re)plan, e.g.: 7-9; empty = all pending ones]"
 ---
 
@@ -10,9 +10,7 @@ Plan the stages requested in `$ARGUMENTS` (empty: every stage of the "Implementa
 CLAUDE.md that is not done yet). The plan is executed later by `/next-task`, without you
 around, so it has to be concrete.
 
-New and replanned stage files are written in English (`docs/plano/_modelo.md` is the template).
-The existing stage files are still in Portuguese; `CLAUDE.md`, "The plan", says how they will be
-translated. Do not translate a stage you were not asked to replan.
+New and replanned stage files are written in English (`docs/plan/_template.md` is the template).
 
 ## 1. Prepare the worktree
 
@@ -22,12 +20,12 @@ DATE=$(date +%Y-%m-%d)
 git worktree add .worktrees/plan-$DATE -b plan/$DATE origin/main
 ```
 
-Every plan file is written in `.worktrees/plan-$DATE/docs/plano/`. The worktree isolates the
+Every plan file is written in `.worktrees/plan-$DATE/docs/plan/`. The worktree isolates the
 planning from whatever is in progress in the main checkout.
 
 ## 2. Read the context
 
-Read `CLAUDE.md`, `docs/business-rules.md`, `docs/plano/_modelo.md`, the current plan (if any),
+Read `CLAUDE.md`, `docs/business-rules.md`, `docs/plan/_template.md`, the current plan (if any),
 `docs/adr/` and the `duvida-rn` issues (open and closed: the author's answers in the comments
 count as decisions; do not contradict them):
 
@@ -54,7 +52,7 @@ When they all return:
 
 1. Read each stage file and fix inconsistencies between batches (dependencies, file names,
    duplicated or orphan tasks).
-2. Write `docs/plano/README.md` with: how the plan is executed (the `/next-task` flow), the table
+2. Write `docs/plan/README.md` with: how the plan is executed (the `/next-task` flow), the table
    of stages (number, title, status, dependencies, file), the critical path, and the
    consolidated list of open questions.
 3. Run `python3 scripts/rn_traceability.py` in the worktree. Every RN must appear in some stage;
@@ -69,7 +67,7 @@ under "Left out", the open questions that block the start (stage 1's first).
 
 ```bash
 cd .worktrees/plan-$DATE
-git add docs/plano && git commit -m "docs(plan): development plan ($DATE)"
+git add docs/plan && git commit -m "docs(plan): development plan ($DATE)"
 git push -u origin plan/$DATE
 gh api repos/{owner}/{repo}/pulls -f title="Development plan ($DATE)" \
   -f head=plan/$DATE -f base=main -F body=@/tmp/plan-summary.md
