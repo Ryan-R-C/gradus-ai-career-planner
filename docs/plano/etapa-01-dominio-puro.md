@@ -46,8 +46,8 @@ seguintes chamam estas funções.
 | RN-514 | Voltar a OBJETIVO zera `perguntas_feitas` | parcial (recalcular lacunas mantendo tipo e evidências: etapa da entrevista, 6) |
 | RN-603 | Horizonte em semanas | sim |
 | RN-705, RN-708 | Estados da sessão de check-in (começa em CHECKIN; mudança de objetivo volta a OBJETIVO) | parcial, depois de Q-01-11 (perguntas, teto e caso de uso na etapa 12) |
-| RN-610 | Passos 1 a 5 (pesos, horas proporcionais, saída da última lacuna abaixo do mínimo e agendamento semanal pela Q-01-9 (B) e pelo #72, com propriedades) | parcial: como mostrar os itens que não começam no horizonte depende de `duvida-rn`; frase "dedique X h" e arredondamento na etapa 7 |
-| RN-611 | A alocação devolve as competências que saem pelo passo 3, e o agendamento os itens que não começam no horizonte, na ordem da RN-505 | parcial (bloco do plano na etapa 7) |
+| RN-610 | Passos 1 a 5 (pesos, horas proporcionais, saída da última lacuna abaixo do mínimo, agendamento semanal pela Q-01-9 (B) e pelo #72 e, pelo #77, saída da última lacuna enquanto algum item não começa ou fica abaixo do mínimo no horizonte, com propriedades) | parcial: frase "dedique X h" e arredondamento na etapa 7 |
+| RN-611 | O agendamento devolve as competências que saem pelo passo 3 e pelo laço do #77 (01.29), na ordem da RN-505 | parcial (bloco do plano na etapa 7) |
 
 ## Depende de
 
@@ -409,7 +409,7 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     `test_rn610_4_property_result_does_not_depend_on_item_order`.
   - Implementação: em `allocation.py`, `schedule(items, *, weekly_hours, horizon_weeks,
     importance_weight, min_item_hours, max_concurrent_items) -> ScheduleResult(entries,
-    unscheduled, overview, resume_adjustments)`, com `entries: tuple[ScheduledItem(item_id, weekly_hours,
+    unscheduled, overview, resume_adjustments)` (`unscheduled` removed by 01.29), com `entries: tuple[ScheduledItem(item_id, weekly_hours,
     start_week, end_week, total_hours, allocated_hours, weekly_breakdown), ...]` ordenadas por
     `start_week` e depois pela RN-505, em frações exatas (arredondamento para exibição na
     etapa 7). Pela Q-01-9 (B), semana a semana, os primeiros itens não concluídos (até
@@ -425,6 +425,12 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     aberto, para uma `duvida-rn`: como os itens de `unscheduled` aparecem no plano (a
     competência ficaria na trilha e na visão geral ao mesmo tempo, o conflito da Q-01-8) e se um
     item cortado pelo fim do horizonte com menos de MIN_ITEM_HOURS é aceitável.
+  - Superseded by 01.29 (#77 answered on 2026-12-24: options 1 (C) and 2 (B)): `schedule` is
+    no longer one pass. While some item does not start or receives fewer than MIN_ITEM_HOURS in
+    the horizon, the last gap by RN-505 leaves to the overview and everything is redone;
+    `unscheduled` is gone, and `overview` holds the exits of step 3 and of that loop. The three
+    01.21 tests named after `unscheduled`, and the property
+    `test_rn610_4_property_no_week_is_empty_while_an_item_waits`, were replaced in 01.29.
   - Pronto quando: `uv run pytest tests/domain/test_allocation.py -q` passa, a rastreabilidade
     mostra RN-610 com teste e implementação e as docstrings de `allocation.py` perdem a marca
     `(partial)`.
@@ -548,6 +554,34 @@ rastreabilidade); abaixo fica só o critério específico. Os comandos rodam em 
     passes. The count is the RN-904 headline measured on the LLM inside Gradus, comparable with the
     baseline (RN-906). If the RN-304 text is to name the reason, that waits for the author's
     request (golden rule 7).
+
+- [x] **01.29 Allocation: gaps whose items do not fit the schedule leave to the overview** · RN-610 (step 4), RN-611 · Size S · Depends on: 01.21 · (#77 answered: options 1 (C) and 2 (B))
+  - Test first, in `tests/domain/test_allocation.py`:
+    `test_rn610_4_gap_whose_item_does_not_start_leaves_and_everything_is_redone` (the first case
+    of #77: 10 h per week, 3 weeks, one item at a time; gaps 3 and 2 leave, gap 1 takes the 30 h);
+    `test_rn610_4_item_cut_below_the_minimum_moves_the_last_gap_to_the_overview` (the second case
+    of #77: 7 h per week, 3 weeks, 2 at a time; gap 3 leaves, gaps 1 and 2 get 9 h and 21/2 h);
+    `test_rn610_4_item_with_exactly_the_minimum_in_the_horizon_stays`;
+    `test_rn610_4_gaps_whose_items_do_not_start_leave_to_the_overview` (the 11 equal gaps of
+    01.21: gaps 11, 10 and 9 leave one by one, 8 items of 10 h stay);
+    `test_rn611_overview_holds_step_3_and_loop_exits_in_rn505_order`; and the properties
+    `test_rn611_property_every_proof_or_study_item_is_an_entry_or_in_the_overview` (in exactly
+    one place; the overview in RN-505 order, with every step 3 exit, and only gaps after every
+    scheduled gap), `test_rn610_4_property_every_entry_starts_and_gets_at_least_the_minimum` and
+    `test_rn610_4_property_entries_get_the_hours_allocated_to_the_gaps_that_stay` (in place of
+    `test_rn610_4_property_no_week_is_empty_while_an_item_waits`, which no longer applies). The
+    01.21 tests that read `unscheduled` now read the overview.
+  - Implementation: in `allocation.py`, `schedule` loops: steps 1 to 3 (`allocate_hours`) and
+    step 4 over the items that stay; while some PROOF or STUDY item gets no week in the horizon
+    (1 (C)) or receives fewer than `MIN_ITEM_HOURS` hours in it (2 (B)), the last gap by RN-505
+    among those that stay leaves whole, as in step 3, and everything is redone. The loop ends when
+    every item that stays starts and receives at least the minimum, or no item is left; each pass
+    removes one gap, so it ends. `ScheduleResult.unscheduled` goes away (it would always be
+    empty), and `overview` holds the competencies that left by step 3 and by the loop, in RN-505
+    order (Q-01-10 (A)), each once: no gap is in the track and in the overview at once (Q-01-8
+    (B)). `resume_adjustments` does not change (#73 still open).
+  - Done when: `uv run pytest tests/domain/test_allocation.py -q` passes. The RN-610 and RN-611
+    texts are updated to the answer to #77 only at the author's request (golden rule 7).
 
 ## Decisões técnicas
 
