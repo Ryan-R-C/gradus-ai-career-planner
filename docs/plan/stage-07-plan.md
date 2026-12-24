@@ -351,7 +351,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
   - Done when: the tests pass and `uv run python -m gradus.adapters.lists` validates both
     files in CI.
 
-- [ ] **07.19 Domain list: proposal for TECHNOLOGY** · RN-607 (step 2) · Size S · Depends on: 07.18
+- [x] **07.19 Domain list: proposal for TECHNOLOGY** · RN-607 (step 2) · Size S · Depends on: 07.18
   - Test first: `test_rn607_2_technology_area_has_domains_in_pt_and_en`.
   - Implementation: the agent researches with WebSearch and WebFetch and opens each candidate
     domain: checks who maintains it, whether it publishes open study material, in which languages
