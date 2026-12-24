@@ -250,6 +250,8 @@ Plan
   to_confirm: list[competency_id]
   overview: list[competency_id]
   draft_matrix: bool
+  language: PT | EN                       # RN-105: the language it was generated in
+  prompt_versions: {prompt: version}      # RN-908: the prompts that wrote its texts
 
 PlanItem
   id
@@ -260,6 +262,8 @@ PlanItem
   weekly_hours: float | None, start_week: int | None, end_week: int | None
   resources: list[Resource]
   status: NOT_STARTED | IN_PROGRESS | DONE | DISCARDED
+  proof_type_id: str | None               # PROOF only: the chosen ProofType.id (RN-605)
+  neutral_text: bool                      # the text is the item's neutral template (RN-808)
 
 Resource
   url, title, domain, language
@@ -276,6 +280,8 @@ Session
   stage: RESUME | GOAL | GAPS | PLAN | CHECKIN | COMPLETED
   questions_asked: int
 ```
+
+`Plan.language`, `Plan.prompt_versions`, `PlanItem.proof_type_id` and `PlanItem.neutral_text` record how the plan was generated; none of them keeps the person's text.
 
 ---
 

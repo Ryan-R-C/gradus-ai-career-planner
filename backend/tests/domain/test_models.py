@@ -849,6 +849,8 @@ def _item(**changes: object) -> PlanItem:
         "end_week": 4,
         "resources": (),
         "status": PlanItemStatus.NOT_STARTED,
+        "proof_type_id": None,
+        "neutral_text": False,
     }
     values.update(changes)
     return PlanItem(**values)  # type: ignore[arg-type]
@@ -897,6 +899,8 @@ def _plan(**changes: object) -> Plan:
         "to_confirm": (),
         "overview": (),
         "draft_matrix": False,
+        "language": ContentLanguage.PT,
+        "prompt_versions": {},
     }
     values.update(changes)
     return Plan(**values)  # type: ignore[arg-type]
@@ -956,7 +960,7 @@ def test_section4_scheduled_item_has_hours_and_ordered_weeks() -> None:
 
 
 def test_section4_item_without_schedule_has_no_hours_and_no_weeks() -> None:
-    """Whether such an item stays in the plan is open question #77."""
+    """An item before scheduling (07.3); by #77 (01.29), one that does not fit leaves the plan."""
     item = _item(weekly_hours=None, start_week=None, end_week=None)
     assert (item.weekly_hours, item.start_week, item.end_week) == (None, None, None)
 
@@ -1054,6 +1058,65 @@ def test_section4_topic_points_to_competency_indicator_and_position() -> None:
 
 
 def test_section4_plan_entities_survive_copy_and_pickle() -> None:
-    plan = _plan()
+    plan = _plan(prompt_versions={"write_proof": "v1"})
     assert copy.deepcopy(plan) == plan
     assert pickle.loads(pickle.dumps(plan)) == plan
+    assert hash(copy.copy(plan)) == hash(plan)
+
+
+# ---------------------------------------------------------------- extensions named by #93
+
+
+def test_section4_plan_language_is_the_language_it_was_generated_in() -> None:
+    """RN-105 and Q-07-8 (a): the plan records its language, Portuguese or English."""
+    assert _plan().language is ContentLanguage.PT
+    assert _plan(language="EN").language is ContentLanguage.EN
+    for language in ("PT_BR", "FR", "", None):
+        with pytest.raises(ValueError, match="ContentLanguage"):
+            _plan(language=language)
+
+
+def test_section4_plan_prompt_versions_map_each_prompt_to_its_version() -> None:
+    """RN-908: the versions of the prompts that wrote the plan, recorded in the result."""
+    received = {"write_resume_adjustment": "v1", "write_proof": "v2"}
+    plan = _plan(prompt_versions=received)
+    received["write_proof"] = "v3"
+    assert dict(plan.prompt_versions) == {"write_proof": "v2", "write_resume_adjustment": "v1"}
+    assert list(plan.prompt_versions) == ["write_proof", "write_resume_adjustment"]
+    with pytest.raises(TypeError):
+        plan.prompt_versions["write_proof"] = "v3"  # type: ignore[index]
+    assert dict(_plan().prompt_versions) == {}  # a plan assembled before any writing
+    for prompt_versions in (
+        (("write_proof", "v1"),),
+        {"": "v1"},
+        {"write_proof": " "},
+        {"write_proof": 1},
+        {1: "v1"},
+    ):
+        with pytest.raises(ValueError, match="prompt_versions"):
+            _plan(prompt_versions=prompt_versions)
+
+
+def test_section4_plan_item_proof_type_id_only_in_proof_items() -> None:
+    """RN-605: the proof type the code checked against the matrix; None before writing."""
+    proof = _item(id="proof-1", kind=PlanItemType.PROOF, proof_type_id="PT_REPOSITORY")
+    assert proof.proof_type_id == "PT_REPOSITORY"
+    assert _item(kind=PlanItemType.PROOF).proof_type_id is None
+    assert _item().proof_type_id is None
+    for item in (
+        lambda: _item(proof_type_id="PT_REPOSITORY"),
+        lambda: _adjustment(proof_type_id="PT_REPOSITORY"),
+        lambda: _item(kind=PlanItemType.PROOF, proof_type_id=" "),
+        lambda: _item(kind=PlanItemType.PROOF, proof_type_id=1),
+    ):
+        with pytest.raises(ValueError, match="proof_type_id"):
+            item()
+
+
+def test_section4_plan_item_neutral_text_marks_the_neutral_template() -> None:
+    """RN-808: true when the item's text fell to its neutral template (a metric, no text)."""
+    assert _item().neutral_text is False
+    assert _item(neutral_text=True).neutral_text is True
+    for value in (None, 1, "no"):
+        with pytest.raises(ValueError, match="neutral_text"):
+            _item(neutral_text=value)

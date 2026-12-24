@@ -112,7 +112,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
 
 ### Plan structure (domain)
 
-- [ ] **07.1 Plan entities** (blocked by #93 for the five extensions; the entities without them are done) · Section 4, RN-602, RN-410, RN-604 · Size S · Depends on: stage 1 (01.4)
+- [x] **07.1 Plan entities** (#93 answered: option A with four fields) · Section 4, RN-602, RN-410, RN-604 · Size S · Depends on: stage 1 (01.4)
   - Test first: `test_rn602_item_without_competency_id_is_invalid`;
     `test_rn410_plan_requires_matrix_id_matrix_version_and_profile_version`;
     `test_rn604_adjustment_item_stays_in_week_1_without_hours` (invariant of `PlanItem`);
@@ -120,9 +120,11 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
   - Implementation: in `domain/models.py`, `Plan`, `PlanItem`, `Resource` (section 4) and `Topic`
     (competency, position and the fields that Q-07-1 and Q-07-2 settle), as frozen dataclasses
     with the enums `PlanItemType` (RESUME_ADJUSTMENT, PROOF, STUDY), `PlanItemStatus` and
-    `RequirementStatus`; extensions: `Plan.language`, `Plan.prompt_versions`,
-    `Plan.items_outside_horizon`, `PlanItem.proof_type_id`, `PlanItem.neutral_text`. Hours in
-    `Fraction`, like the allocation.
+    `RequirementStatus`; extensions, named in section 4 by the answer to #93: `Plan.language`
+    (`ContentLanguage`), `Plan.prompt_versions` (read-only `{prompt: version}` mapping),
+    `PlanItem.proof_type_id` (PROOF items only, None until the writing) and
+    `PlanItem.neutral_text` (bool). No `Plan.items_outside_horizon`: by #77 (01.29), a gap that
+    does not fit leaves whole to `Plan.overview`. Hours in `Fraction`, like the allocation.
   - Done when: `uv run pytest tests/domain/test_models.py -q` and `uv run mypy src` pass.
 
 - [ ] **07.2 "To confirm", strengths and formal requirements** · RN-609, RN-513, RN-506, RN-608, RN-408 · Size M · Depends on: 07.1, stage 2
@@ -174,7 +176,8 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
   - Implementation: in `domain/plan.py`, `to_allocatable_items(items, gap_map)` (converts
     to `AllocatableItem`) and `schedule_items(items, *, weekly_hours, horizon_weeks, ...)`, which
     calls `allocate_hours` and `schedule` from stage 1 and fills in `weekly_hours`, `start_week`
-    and `end_week`; the items that leave go to `Plan.items_outside_horizon`.
+    and `end_week`; by #77 (01.29), the gaps that do not fit leave whole, with their items, to
+    `Plan.overview` (the `overview` of `ScheduleResult`).
   - Done when: `uv run pytest tests/domain/test_plan.py -q` passes.
 
 - [ ] **07.5 Plan assembly by template** · RN-601, RN-602, RN-410, RN-407, RN-408, RN-502, RN-807 · Size M · Depends on: 07.2, 07.3
@@ -196,9 +199,8 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
   - Test first: `test_rn611_overview_lists_what_left_the_horizon_by_priority`;
     `test_rn611_partial_exit_of_a_gap` (behavior defined by Q-01-8);
     `test_rn609_to_confirm_tie_break`; `test_rn506_order_of_the_strengths` (Q-01-10).
-  - Implementation: fill in `Plan.overview` from `items_outside_horizon` and sort the
-    three lists as the answers define; adjust the type of `overview` in `models.py` if
-    Q-01-8 changes the contract.
+  - Implementation: fill in `Plan.overview` from the `overview` that `schedule` returns (the
+    step 3 and #77 loop exits, 01.29) and sort the three lists as the answers define.
   - Done when: the tests pass.
 
 ### Fixed texts and safeguards
@@ -533,11 +535,13 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
 - **Structure first, text after.** The domain assembles the whole `Plan` (items, order, hours,
   sections) without any port; the use case only fills in text fields and resources. The LLM never
   receives a URL, never picks an item, never sees hours.
-- **Extensions of the minimum contract of section 4:** `Plan.language` (language it was generated
-  in; see Q-07-8), `Plan.prompt_versions` (convention "the version is recorded in the result"),
-  `Plan.items_outside_horizon` (provisional until Q-01-8), `PlanItem.proof_type_id` (so the code
-  can check the choice and keep it in the review) and `PlanItem.neutral_text` (metric). None of
-  this keeps text of the person.
+- **Extensions of the minimum contract of section 4** (named in section 4 by the answer to #93,
+  option A with four fields): `Plan.language` (language it was generated in; see Q-07-8),
+  `Plan.prompt_versions` (convention "the version is recorded in the result"),
+  `PlanItem.proof_type_id` (so the code can check the choice and keep it in the review) and
+  `PlanItem.neutral_text` (metric). None of this keeps text of the person. There is no
+  `Plan.items_outside_horizon`: by #77 (01.29), a gap that does not fit leaves whole to
+  `Plan.overview`, so a separate list would repeat it.
 - **Backend fixed texts** (export, neutral templates, stage 8 emails) come from the same source
   as the interface, `frontend/src/i18n/{pt-BR,en}.json`, read through the `TextCatalog` port. A
   single source avoids two diverging RN-807 texts; the cost is that the backend deployment carries
