@@ -1,0 +1,388 @@
+# Stage 04 — Resume reading and anonymization
+
+> Origin: CLAUDE.md, "Implementation order", item 4.
+> Status: PENDING <!-- PENDING | IN_PROGRESS | DONE -->
+
+## Goal
+
+The resume (PDF with text, DOCX or pasted text) is read in memory, rejected when it falls outside
+the format, the size or the language, and anonymized without an LLM with the markers of RN-204;
+links become `[LINK_n]` with the map only in the session; messages go through the same anonymizer.
+At the end of the stage, `uv run python -m evaluation.run` measures, on the stage 3 cases, the
+personal data that would reach the LLM port (target 0) and exits with a non-zero code if any does.
+
+## Rules covered
+
+| RN | What this stage delivers | Complete? |
+| --- | --- | --- |
+| RN-201 | Reading of PDF with text (pypdf), DOCX (python-docx) and pasted text, in memory; format by content; PDF without text rejected with its own reason | partial (message in the interface in stage 9; threshold for a partially scanned PDF in Q-04-5) |
+| RN-202 | Limits on pages and on characters of the extracted text, parameters in `config.py` | partial (pages of DOCX and of pasted text in Q-04-4) |
+| RN-203 | Detection with lingua; pt and en go on; another language or confidence below `MIN_LANGUAGE_CONFIDENCE` rejects | yes (message in the interface in stage 9) |
+| RN-204 | Anonymizer with Presidio, spaCy (pt and en) and custom recognizers; exact markers of the table; companies, institutions, roles, cities and dates stay; images discarded | partial (third-party names in Q-04-1; isolated parts of the name in Q-04-2) |
+| RN-205 | Anonymizer failure becomes an error without text; `AnonymizedText` is only created in the anonymizer; final check of the output | partial (proof of "zero calls to the LLM" in stage 5, when the LLM port exists) |
+| RN-206 | URL becomes a numbered `[LINK_n]`; map `n → url` only in the session context, in memory; kind by domain with `data/proof_domains.yaml` | partial (confirmation by the person in stage 5; what stays in the account in stage 8) |
+| RN-207 | Messages through the same anonymizer, with the session context (name learned from the resume, link numbering) | partial (use in the interview in stage 6; messages outside the resume session in Q-04-3) |
+| RN-208 | File read in memory; nothing written to disk (architecture and runtime test) | partial (discarding the anonymized text when generating the plan in stages 7 and 8) |
+| RN-803 | Marker map and name parts only in memory, never in a persistable object | partial (persistence in stage 8) |
+| RN-804 | Reading and anonymization without logs; `repr` of the types with text does not show content | partial (application logs in stage 8) |
+| RN-904 | Metric "personal data that reached the LLM" over the data planted in the cases | partial (over the full text of the calls from stage 5 on) |
+| RN-905 | `evaluation.run` exists and exits with a non-zero code when the metric goes above 0 | partial (full gate in stage 6) |
+| RN-908 | Report records the test set version | partial (prompts and model in stage 5) |
+| RN-901 | The stage's tests use only data from the stage 3 generator | yes, for this stage |
+
+## Depends on
+
+- Stage 3 (synthetic data generator, cases and list of planted data: the base of the property
+  tests and of the metric).
+- Stage 1 (conventions of `domain/models.py` and the `Parameters`/`load_parameters()` pattern of
+  `config.py`, task 01.2: the domain receives parameters as keyword arguments). The
+  `ContentLanguage` and `InterfaceLanguage` enums come from task 03.2; the section 4 enum of the
+  public proof kind is not in stage 1 and comes in 04.10.
+- Stage 2 (adopted YAML library, used to read `data/proof_domains.yaml`).
+
+## Deliverables
+
+- `backend/src/gradus/ports/resume_reader.py`, `ports/language_detector.py`,
+  `ports/anonymizer.py` (`AnonymizedText`, `AnonymizationContext`, `AnonymizationFailure`).
+- `backend/src/gradus/domain/resume.py` (RN-201 to RN-203: rejection reasons and pure decisions).
+- `backend/src/gradus/domain/proofs.py` (classification of the link by domain, RN-206).
+- `backend/src/gradus/adapters/reading/` (`text_reader.py`, `docx_reader.py`,
+  `pdf_reader.py`, dispatch by format).
+- `backend/src/gradus/adapters/language/` (detector with lingua).
+- `backend/src/gradus/adapters/anonymization/` (Presidio, custom recognizers, name, links).
+- `backend/src/gradus/use_cases/analyze_resume.py` (`prepare_resume`) and
+  `use_cases/session_memory.py` (`SessionMemory`, `anonymize_message`).
+- `backend/src/gradus/config.py`: `MAX_RESUME_PAGES`, `MAX_RESUME_CHARACTERS`,
+  `MIN_LANGUAGE_CONFIDENCE`.
+- `data/proof_domains.yaml` (schema in this stage; content with human review in 04.11).
+- `backend/evaluation/metrics/personal_data.py`, `backend/evaluation/run.py`,
+  `backend/evaluation/report.py`.
+- `backend/tests/architecture/test_privacy.py`, `backend/tests/domain/test_resume.py`,
+  `backend/tests/adapters/reading/`, `tests/adapters/anonymization/`,
+  `tests/use_cases/`, `tests/evaluation/`.
+- `docs/adr/NNNN-anonymization-presidio-spacy.md` (next free number).
+- `pyproject.toml`/`uv.lock`: `pypdf`, `python-docx`, `lingua-language-detector`,
+  `presidio-analyzer`, `presidio-anonymizer`, `spacy` and the spaCy pt and en models.
+
+## Tasks
+
+Each task becomes a `stage-04/<slug>` branch and a PR. Execution order from top to bottom.
+After 04.1, the reading track (04.3 to 04.6) and the anonymization track (04.7 to 04.12) can move
+in parallel.
+
+- [ ] **04.1 Ports and types for reading, language and anonymization** · RN-201, RN-203, RN-204, RN-205, RN-804 · Size S · Depends on: stage 1
+  - Test first: `test_rn804_anonymized_text_repr_does_not_show_content`;
+    `test_rn804_context_repr_does_not_show_name_or_url`;
+    `test_rn204_marker_types_are_the_ones_in_the_table` (NOME, EMAIL, TELEFONE, ENDERECO,
+    DOCUMENTO, NASCIMENTO, LINK).
+  - Implementation: `ResumeReader.read(input: ResumeInput) -> ExtractedText` (text and
+    number of pages, `None` when the format has no pages); `LanguageDetector.detect(text)
+    -> LanguageDetection` (language code and confidence); `Anonymizer.anonymize(text, context)
+    -> AnonymizationResult` (`AnonymizedText`, new `AnonymizationContext`, count per marker
+    type); `AnonymizationFailure`. Enum `RejectionReason` in `domain/resume.py`
+    (`FORMATO_NAO_ACEITO`, `PDF_SEM_TEXTO`, `PAGINAS_DEMAIS`, `CARACTERES_DEMAIS`,
+    `IDIOMA_NAO_ACEITO`, `IDIOMA_INCERTO`).
+  - Done when: `uv run pytest`, `uv run mypy src` (strict in ports and domain) and
+    `uv run lint-imports` pass.
+
+- [ ] **04.2 Privacy architecture guards** · RN-205, RN-208, RN-804 · Size S · Depends on: 04.1
+  - Test first: `test_rn208_reading_anonymization_and_use_cases_do_not_write_to_disk` (AST: no
+    `open` in write mode, `tempfile`, `write_text`, `write_bytes`, `shutil`, `pickle.dump` in
+    `adapters/reading`, `adapters/anonymization`, `adapters/language` and `use_cases`);
+    `test_rn804_reading_and_anonymization_do_not_use_logging_or_print`;
+    `test_rn205_anonymized_text_is_only_built_in_the_anonymizer` (AST: calls to
+    `AnonymizedText(` only in `adapters/anonymization`).
+  - Implementation: `tests/architecture/test_privacy.py`. The tests pass empty now and
+    protect the following tasks; stage 5 extends the list of folders to `adapters/llm`.
+  - Done when: `uv run pytest tests/architecture` passes.
+
+- [ ] **04.3 Rejection rules in the domain and parameters** · RN-201, RN-202, RN-203 · Size S · Depends on: 04.1
+  - Test first: `test_rn202_exactly_max_pages_accepts`;
+    `test_rn202_one_page_above_rejects`; `test_rn202_characters_above_maximum_rejects`;
+    `test_rn202_property_rejects_if_and_only_if_a_limit_is_exceeded` (Hypothesis);
+    `test_rn203_language_outside_pt_and_en_rejects`; `test_rn203_confidence_below_minimum_rejects`;
+    `test_rn203_confidence_equal_to_minimum_accepts`; `test_rn201_text_without_visible_character_rejects`.
+  - Implementation: in `domain/resume.py`, `check_extractable_text(text)`,
+    `check_size(pages, characters, max_pages, max_characters)` (pages `None` is not
+    checked until Q-04-4) and `decide_language(detection, *, min_confidence) -> ContentLanguage |
+    RejectionReason`; parameters `MAX_RESUME_PAGES` (6), `MAX_RESUME_CHARACTERS` (30,000) and
+    `MIN_LANGUAGE_CONFIDENCE` (0.8) in `Parameters` (`config.py`), following the pattern of task
+    01.2, with override by environment variable.
+  - Done when: `uv run pytest tests/domain/test_resume.py` and `uv run mypy src` pass.
+
+- [ ] **04.4 Reading pasted text and DOCX in memory** · RN-201, RN-202, RN-204, RN-208 · Size M · Depends on: 04.1, 04.3 · Partial block: Q-04-4 (pages of DOCX and text)
+  - Test first: `test_rn201_pasted_text_accepted`; `test_rn201_docx_read_in_memory` (DOCX
+    built in the test with python-docx from a synthetic case: paragraphs, tables,
+    header and footer in document order); `test_rn204_docx_discards_images` (minimal PNG image
+    generated in the test); `test_rn201_format_not_accepted_rejects` (bytes that are neither PDF
+    nor DOCX); `test_rn208_docx_reader_does_not_touch_the_disk` (monkeypatch of `open` and
+    `tempfile` that fails if called during reading).
+  - Implementation: `uv add python-docx`; `adapters/reading/text_reader.py`,
+    `docx_reader.py` and `__init__.py` with `DefaultResumeReader`, which identifies the format by
+    the content's signature (not by the extension) and only receives bytes or text, never a file
+    path.
+  - Done when: `uv run pytest tests/adapters/reading` passes.
+
+- [ ] **04.5 Reading PDF with a text layer** · RN-201, RN-202, RN-208 · Size M · Depends on: 04.4 · Partial block: Q-04-5 (threshold for a partially scanned PDF)
+  - Test first: `test_rn201_pdf_with_text_extracts_the_text`;
+    `test_rn201_pdf_without_text_rejects_asking_for_docx_or_text` (blank page generated with
+    pypdf in the test); `test_rn202_pdf_reports_number_of_pages`;
+    `test_rn201_protected_or_corrupted_pdf_rejects`; `test_rn208_pdf_reader_does_not_touch_the_disk`.
+  - Implementation: `uv add pypdf`; `adapters/reading/pdf_reader.py`. PDF with text for the
+    tests built by a helper using only the standard library
+    (`tests/adapters/reading/synthetic_pdf.py`), from text of the synthetic cases.
+  - Done when: `uv run pytest tests/adapters/reading` passes.
+
+- [ ] **04.6 Language detector with lingua** · RN-203 · Size S · Depends on: 04.3
+  - Test first: `test_rn203_pt_resumes_in_the_set_detected_as_pt`;
+    `test_rn203_en_resumes_in_the_set_detected_as_en`;
+    `test_rn203_all_cases_pass_the_confidence_threshold` (calibration of
+    `MIN_LANGUAGE_CONFIDENCE` on the set, as section 13 asks);
+    `test_rn203_other_language_rejected` (synthetic Spanish text written in the test).
+  - Implementation: `uv add lingua-language-detector`; `adapters/language/lingua_detector.py`,
+    built with a set of languages larger than pt and en (so that "another language" is
+    detectable), recorded in the docstring; loaded once per process.
+  - Done when: the tests pass and the load time and memory are noted in the PR.
+
+- [ ] **04.7 Anonymizer base: Presidio, spaCy pt and en, email and final check** · RN-204, RN-205, RN-901 · Size M · Depends on: 04.1
+  - Test first: `test_rn204_email_becomes_marker`;
+    `test_rn204_company_institution_role_city_and_dates_stay` (pieces of the synthetic cases);
+    `test_rn204_same_input_same_output` (determinism, base of the RN-501 cache);
+    `test_rn205_missing_spacy_model_becomes_anonymization_failure`;
+    `test_rn205_unexpected_presidio_error_becomes_anonymization_failure`;
+    `test_rn205_leftover_email_or_url_in_output_becomes_failure` (final check).
+  - Implementation: ADR "Anonymization with Presidio and spaCy" (pt and en models, name and size
+    checked in the spaCy documentation, installation through uv with the version locked in
+    `uv.lock`); `uv add presidio-analyzer presidio-anonymizer spacy` and the models;
+    `adapters/anonymization/presidio_anonymizer.py` with the engine by detected language,
+    replacement order and overlap resolution (decision 7) and final check by regular
+    expression (decision 8).
+  - Done when: `uv sync --locked` installs the models from scratch (as in CI) and
+    `uv run pytest tests/adapters/anonymization` passes.
+
+- [ ] **04.8 Phone number and documents** · RN-204 · Size M · Depends on: 04.7
+  - Test first: `test_rn204_phone_in_several_formats_becomes_marker`;
+    `test_rn204_cpf_with_and_without_punctuation_becomes_document`;
+    `test_rn204_rg_cnh_passport_and_professional_registration_become_document`;
+    `test_rn204_experience_numbers_stay` (periods, versions, team size);
+    `test_rn204_property_generated_phone_and_document_never_survive` (Hypothesis: data from the
+    stage 3 generator, with random seeds and positions, inside texts of the cases; comparison
+    by digits only).
+  - Implementation: custom recognizers for CPF, RG and phone number (stack) and patterns with a
+    context word for CNH, passport and professional registration number, in
+    `adapters/anonymization/recognizers.py`.
+  - Done when: the tests pass, including the property with Hypothesis's default number of
+    examples.
+
+- [ ] **04.9 Address, CEP, birth date and age** · RN-204, RN-210 · Size M · Depends on: 04.7
+  - Test first: `test_rn204_street_number_and_cep_become_address_and_city_stays`;
+    `test_rn204_english_address_becomes_marker`; `test_rn204_birth_date_becomes_marker`;
+    `test_rn204_age_becomes_marker`; `test_rn204_years_of_experience_are_not_age`
+    (e.g.: "5 anos de experiência" stays); `test_rn204_education_dates_stay`.
+  - Implementation: custom CEP recognizer and patterns for street (pt and en), for birth date
+    and for age by context word, in `recognizers.py`.
+  - Done when: the tests pass.
+
+- [ ] **04.10 Links: `[LINK_n]`, session map and kind by domain** · RN-206, RN-204, RN-803 · Size M · Depends on: 04.7
+  - Test first: `test_rn206_each_url_becomes_link_numbered_in_order_of_appearance`;
+    `test_rn206_same_url_same_number`; `test_rn206_url_without_scheme_also_becomes_link`
+    (`www.` and `domain.tld/path`); `test_rn204_name_inside_link_disappears_with_the_link`;
+    `test_rn206_map_stays_only_in_the_session_context` (no field of `AnonymizedText` or of
+    the use case result has the URL); `test_rn206_kind_by_domain_per_table`;
+    `test_rn206_subdomain_of_listed_domain_inherits_the_kind`;
+    `test_rn206_domain_outside_the_table_is_other`; `test_rn206_proof_domains_validates_schema`.
+  - Implementation: `adapters/anonymization/links.py`; pure function
+    `classify_link(host, table) -> PublicProofKind` in `domain/proofs.py`, with the enum
+    `PublicProofKind` (REPOSITORY, PUBLICATION, ACADEMIC_CV, PORTFOLIO, OTHER, section 4)
+    created here; reading of
+    `data/proof_domains.yaml` (schema: version and list of `{domain, kind, source, checked_on}`)
+    in the adapter, created with an empty list in this task.
+  - Done when: the tests pass.
+
+- [ ] **04.11 Initial content of `data/proof_domains.yaml`** · RN-206 · Size S · Depends on: 04.10
+  - Test first: `test_rn206_proof_domains_validates_schema` (already exists) and
+    `test_rn206_proof_link_case_classified_outside_other` (the stage 3 `LINK_PROVA_PUBLICA`
+    case starts using a host from the table).
+  - Implementation: data-only PR. Each domain goes in with its kind, its source (a page of the
+    service itself that shows what it hosts) and the date it was checked; no domain from memory.
+    Updates the stage 3 generator to use a repository host from the table in the proof links.
+  - Done when: the tests pass and the author approves the PR (human review required).
+
+- [ ] **04.12 The person's name anywhere in the text** · RN-204, RN-803 · Size M · Depends on: 04.7, 04.10 · Partial block: Q-04-1 (third-party names), Q-04-2 (isolated parts, homonyms, initials and handles)
+  - Test first: `test_rn204_name_in_header_becomes_marker`;
+    `test_rn204_name_in_uppercase_or_without_accents_becomes_marker`;
+    `test_rn204_full_name_repeated_in_body_becomes_marker`;
+    `test_rn204_first_name_alone_in_body_becomes_marker`;
+    `test_rn204_resume_without_name_does_not_fail`;
+    `test_rn204_name_parts_stay_only_in_the_session_context`;
+    `test_rn204_property_generated_name_never_survives` (Hypothesis, full name and first
+    name). Blocked: `test_rn204_surname_homonymous_with_city` (Q-04-2) and
+    `test_rn204_third_party_name` (Q-04-1).
+  - Implementation: `adapters/anonymization/name.py`: identifies the person's name at the start of
+    the resume (spaCy PERSON entity before the first section, confirmed by the email when there
+    is one), generates variants (uppercase, without accents, English possessive) and replaces the
+    occurrences in the whole text; keeps the name parts only in the `AnonymizationContext`.
+  - Done when: the unblocked tests pass and the blocked ones are marked `skip` with the
+    question ID.
+
+- [ ] **04.13 Use case `prepare_resume`, with no path to the original text** · RN-201, RN-202, RN-203, RN-205, RN-208 · Size M · Depends on: 04.3 to 04.10
+  - Test first (fake ports): `test_rn201_rejection_stops_before_anonymizing`;
+    `test_rn203_language_detected_in_the_extracted_text`;
+    `test_rn205_anonymizer_failure_becomes_error_without_text` (the result only has the error
+    code); `test_rn205_any_anonymizer_exception_becomes_failure` (Hypothesis over exception
+    types); `test_rn208_result_does_not_keep_the_original_text`;
+    `test_rn204_prepared_resume_only_has_anonymized_text`.
+  - Implementation: `use_cases/analyze_resume.py` with `prepare_resume(input,
+    ports) -> PreparedResume | Rejection | AnonymizationError` (read → extractable text → size →
+    language → anonymize); `use_cases/session_memory.py` with `SessionMemory` (anonymized text
+    of the resume with its `source_id`, anonymization context), only in memory.
+  - Done when: `uv run pytest tests/use_cases` and `uv run lint-imports` pass.
+
+- [ ] **04.14 Messages through the same anonymizer** · RN-207, RN-205, RN-206 · Size S · Depends on: 04.12, 04.13
+  - Test first: `test_rn207_message_with_name_learned_from_resume_becomes_marker`;
+    `test_rn207_message_with_email_and_phone_becomes_marker`;
+    `test_rn207_link_in_message_continues_the_session_numbering`;
+    `test_rn207_failure_in_message_does_not_return_text`.
+  - Implementation: `anonymize_message(text, memory) -> AnonymizedMessage | AnonymizationError`
+    in `use_cases/session_memory.py`; each message gets a `source_id` (evidence source with
+    origin CONVERSATION, RN-302).
+  - Done when: the tests pass.
+
+- [ ] **04.15 Metric of personal data that reaches the LLM** · RN-904, RN-901, RN-804 · Size M · Depends on: 03.2, 04.13, 04.14 · Partial block: Q-04-1, Q-04-2 (counting third-party names and isolated parts of the name)
+  - Test first: `test_rn904_cpf_without_punctuation_counts_as_leak`;
+    `test_rn904_phone_with_other_separators_counts`;
+    `test_rn904_name_in_uppercase_without_accents_counts`; `test_rn904_planted_url_counts`;
+    `test_rn904_marker_does_not_count`;
+    `test_rn904_result_only_has_ids_types_and_counts` (no planted value in the result).
+  - Implementation: `evaluation/metrics/personal_data.py` with `count_leaks(sent_texts,
+    planted) -> PersonalDataResult` (per case and per marker type), independent of where the
+    texts come from: in this stage, every `AnonymizedText` handed to the LLM port; from stage 5
+    on, the full text of each call, through the recorder.
+  - Done when: the tests pass.
+
+- [ ] **04.16 Minimal `evaluation.run`: privacy metric and exit code** · RN-904, RN-905, RN-908 · Size M · Depends on: 04.15
+  - Test first: `test_rn905_run_exits_with_1_when_zero_target_goes_above_zero` (fake
+    anonymizer that lets a CPF through); `test_rn905_run_exits_with_0_when_zero_targets_are_met`;
+    `test_rn905_run_exits_with_2_when_the_set_is_invalid`;
+    `test_rn904_report_records_personal_data_by_type`;
+    `test_rn908_report_records_set_version`;
+    `test_rn904_report_without_resume_or_conversation_text`.
+  - Implementation: `evaluation/run.py` (`python -m evaluation.run`): loads the cases, runs
+    `prepare_resume` with the real adapters (text, lingua, Presidio) and
+    `anonymize_message` on every answer of the script, measures the metric and writes
+    `evaluation/reports/YYYY-MM-DD.md` through `evaluation/report.py` (set version, versions
+    of the anonymizer's components, table of zero targets, only IDs, types and numbers). It does
+    not need an LLM key in this stage.
+  - Done when: `cd backend && uv run python -m evaluation.run` exits with 0 and the report shows
+    "personal data that reached the LLM: 0" on the 10 cases; the "Evaluation (zero targets)" job
+    of the `evaluation.yml` workflow runs green on the PR.
+
+## Technical decisions
+
+1. **Format by content.** PDF and DOCX are identified by the signature of the bytes, not by the
+   extension; the reader receives bytes or text, never a file path.
+2. **pypdf** (the stack allows pypdf or pdfplumber; only one stays). A password-protected or
+   corrupted PDF is rejected with the same reason as a PDF without text (the message already asks
+   for DOCX or text).
+3. **DOCX:** body, tables, headers and footers, in document order. Text boxes may be left out
+   (see risks).
+4. **Fixtures generated in the test.** DOCX with python-docx; PDF with text through a helper using
+   only the standard library; PDF without text with a blank page from pypdf. None of this is
+   versioned, although `.gitignore` allows it.
+5. **Language on the extracted text**, before anonymization (it is code, without an LLM), with a
+   set of languages larger than pt and en in the detector.
+6. **Anonymizer:** Presidio with spaCy pt and en, engine chosen by the detected language;
+   custom recognizers for CPF, RG, phone number and CEP (stack) and patterns with a context word
+   for CNH, passport, professional registration, street, birth date and age. spaCy models and
+   installation in an ADR.
+7. **Order and overlap:** URL and email are replaced whole first (a name inside them disappears
+   with them); then documents, phone numbers, address, birth date and name. On overlap, the
+   longer span wins.
+8. **Final check:** regular expressions for email, URL, CPF and phone number run on the output; if
+   anything matches, `AnonymizationFailure` and nothing goes on (RN-205).
+9. **Determinism:** the same input and the same context give the same output (the RN-501 cache
+   depends on it).
+10. **`[LINK_n]`:** numbering per session, in order of appearance, continuing in the messages;
+    same URL, same number. Kind: host equal to or a subdomain of a domain in the table; outside
+    it, OTHER. The classification is a pure function in the domain; reading the YAML stays in the
+    anonymization adapter, with no new port.
+11. **Session memory** (`SessionMemory`, `AnonymizationContext`) only in memory, with a `repr` that
+    hides the content. How it crosses requests without being "stored" (RN-803) is a decision of
+    stage 8.
+12. **Metric:** each planted datum is searched for with normalization (lowercase, without
+    accents); numbers are compared by their digits, with any separators between them.
+13. **Report and exit of `run`:** `evaluation/reports/YYYY-MM-DD.md` (a run on the same day
+    overwrites it); code 0 (zero targets met), 1 (some zero target above 0), 2 (execution
+    error, invalid set or incomplete evaluation).
+
+## Risks
+
+- **Name not recognized** by spaCy leaks to the LLM. Mitigation: the name is learned from the
+  header and searched for in the whole text; property with generated names; metric with a gate in
+  CI.
+- **False positive** (company, city or role becomes a marker) removes context from the
+  competencies. Mitigation: "stay" tests with texts from the cases; questions Q-04-1 and Q-04-2
+  decide the limit.
+- **spaCy models in CI** do not come from PyPI. Mitigation: installation locked in `uv.lock` and
+  described in the ADR; 04.7 only closes if `uv sync --locked` works from scratch.
+- **Load time and memory** of Presidio, spaCy and lingua. Mitigation: load once per process;
+  numbers noted in the PRs.
+- **PDF helper without accents** may not cover every character. Mitigation: accents tested in
+  DOCX and text; the PDF tests extraction and pages.
+- **DOCX text boxes** may be lost (content, not privacy). Mitigation: recorded as a limitation;
+  future test case if it shows up.
+- **The evaluation workflow starts running from 04.16 on** (`evaluation.yml` runs when
+  `evaluation/run.py` exists), before stage 6, including on PRs that only touch `domain/`.
+  Mitigation: in this stage `run` does not need an LLM key and only measures personal data; the
+  behavior without a key from stage 5 on depends on Q-05-6.
+
+## Open questions about the rules
+
+> Author's answers in issue #5 (one `duvida-rn` issue per stage, with these questions as a
+> checklist).
+
+- **Q-04-1** (answered in #5: option (b)) (RN-204, RN-904): only the person's name or every person's name? The table says "The person's
+  name", but resumes carry third-party names (references with contact details, managers,
+  advisor) and institutions with a person's name (e.g.: "Escola Estadual Fulano de Tal"), which by
+  RN-204 stay. Options: (a) replace only the name of the person who owns the resume; third parties
+  and institutions stay, and the LLM receives third-party names; (b) replace every recognized
+  person's name, including inside an institution's name (loses context and contradicts "educational
+  institutions stay"); (c) replace a person's name outside an organization or institution name
+  (depends on organization recognition, which is fragile). And: does a third-party name count in
+  the metric "personal data that reached the LLM"? Blocked tasks: 04.12 (third parties only) and
+  04.15 (only the counting of third parties).
+- **Q-04-2** (answered in #5: option (c)) (RN-204): how far does "anywhere in the text" go? Concrete cases: a surname that is
+  also a city or company (surname "Santos" and the city of Santos, which by RN-204 stays);
+  a first name that is a city ("Vitória"); parts that are common words ("Rosa", "Paz");
+  initials ("F. de Tal"); a handle without a link ("@fulanodetal"); a joined-up name. Options:
+  (a) replace every occurrence of each part of the name, accepting the loss of the homonymous city
+  or company; (b) replace the full name, the first name and sequences of parts; an isolated part
+  only when entity recognition marks a person; (c) option (b) plus handles and joined-up forms
+  derived from the name. And does the metric count an isolated part of the name as a leak? Blocked
+  tasks: 04.12 (isolated parts, homonyms, initials and handles) and 04.15 (counting of isolated
+  parts).
+- **Q-04-3** (answered in #5: options (a) and (c)) (RN-207, RN-803): how to recognize the person's name in messages when the resume
+  is no longer in the session (interview resumed later, check-in)? The anonymizer learns the name
+  from the resume, and the marker map cannot be stored. Options: (a) outside the resume session,
+  only entity recognition (a first name alone may slip through); (b) store in the account a
+  non-reversible form of the name parts (e.g.: salted hash) to recognize them, which requires
+  changing RN-803; (c) a notice for the person not to write their own name, plus the metric.
+  Blocked tasks: none in stages 4 to 6 (everything happens in one session); affects stages 8
+  and 12.
+- **Q-04-4** (answered in #5: option (a)) (RN-202): how to count pages of DOCX and of pasted text? DOCX has no reliable
+  pagination without rendering, and pasted text has no pages. Options: (a) page limit only for
+  PDF; DOCX and text only by the character limit; (b) estimate pages from the characters; (c) use
+  the number of pages recorded in the DOCX metadata (may be missing or out of date). Blocked
+  tasks: 04.4 (only the page check of DOCX and text).
+- **Q-04-5** (answered in #5: option (b)) (RN-201): what is a "PDF without extractable text"? Options: (a) no visible
+  character in the document; (b) fewer than N characters per page (new parameter in section 13);
+  (c) any page without text already rejects (partial scanning). Blocked tasks: 04.5 (only the
+  threshold; a PDF without any character is rejected under any reading).
+- **Q-04-6** (answered in #5: option (b)) (RN-204, RN-209): marital status, children, nationality, gender, disability and
+  religion often appear in the header of resumes (e.g.: "brasileira, casada, 2
+  filhos"), are not in the RN-204 table and would reach the LLM. RN-209 forbids asking about or
+  inferring this data, but does not say whether the text should reach the LLM. Options: (a) the
+  table is closed: they stay in the text, and the protection is only through schemas without such
+  fields and through the prompt; (b) a new marker for this data (a change in RN-204); (c) discard
+  the personal data block of the header. Does this data count in the metric? Blocked tasks: none
+  (the plan follows the current table); options (b) and (c) become a new task.

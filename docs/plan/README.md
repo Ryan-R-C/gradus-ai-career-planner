@@ -7,11 +7,9 @@ specification (`python3 scripts/rn_traceability.py` exits with code 0).
 
 **233 tasks · 92 open questions in 13 `duvida-rn` issues.**
 
-> **Language.** This README and the [template](_modelo.md) are in English, and new stage files
-> are written in English. The stage files below are still in Portuguese and remain the valid
-> plan; they will be translated, and renamed to `docs/plan/stage-NN-*.md`, in a follow-up once
-> the open stage-01 PRs are merged. They still use the old names of skills, subagents, paths,
-> branches and rules: `CLAUDE.md`, "The plan", maps each one to its current name.
+> **Language.** The plan is in English. The stage files were translated from Portuguese on
+> 2026-12-23 and moved from `docs/plano/etapa-NN-*.md`; branches opened before 2026-12-19 keep
+> their `etapa-NN/<id>-<slug>` names.
 
 ## How the plan is executed
 
@@ -23,44 +21,39 @@ specification (`python3 scripts/rn_traceability.py` exits with code 0).
    `rule-reviewer` subagent and, when relevant, `privacy-guardian` for a review.
 3. The PR ticks the task `- [x]` in the stage file. The author reviews and merges.
 4. A new question about a rule becomes a `duvida-rn` issue, and the task is marked
-   `(blocked by #N)` (`(bloqueada por #N)` in the older Portuguese files). The agent moves on
+   `(blocked by #N)`. The agent moves on
    with another independent task.
-5. When a stage ends, its status changes to done (`CONCLUIDA` in a Portuguese stage file, `DONE`
-   in an English one) and `docs/STATUS.md` is updated.
+5. When a stage ends, its status changes to `DONE` and `docs/STATUS.md` is updated.
 
 To replan (after many answers to the questions or a change in the RN), run `/plan <stages>`.
 
 ## Names in the code
 
 The code is in English (`CLAUDE.md`, "Conventions") and uses the names of the source of the rules,
-`docs/business-rules.md`. The Portuguese stage files use the names of the Portuguese translation,
-such as `Lacuna.tipo`, `NAO_CLASSIFICADA` and `TETO_PERGUNTAS`; the [glossary](../glossary.md)
-gives each one's name in the code (`Gap.kind`, `UNCLASSIFIED`, `MAX_QUESTIONS`). Paths and names
-of what already exists in the code were updated to English. Future files, functions and tests
-that the plan still names in Portuguese (for example `domain/recursos.py` or
-`test_rn901_carregar_recusa_caso_sem_sintetico_true`) describe the intent: when implementing,
-use the English equivalent and keep the `test_rnXXX_` prefix.
+`docs/business-rules.md`; the [glossary](../glossary.md) maps them to the names of the Portuguese
+translation. Future files, functions and tests that the plan names describe the intent: when
+implementing, keep the `test_rnXXX_` prefix and the step number.
 
 ## Stages
 
 | Stage | File | Tasks | Questions | Depends on | Status |
 | --- | --- | ---: | ---: | --- | --- |
-| 01 Pure domain and tests | [etapa-01](etapa-01-dominio-puro.md) | 28 | 11 · #2 | — | PENDING |
-| 02 Matrices and references | [etapa-02](etapa-02-matrizes-e-referencias.md) | 12 | 5 · #3 | 01 (01.1, 01.2, 01.4) | PENDING |
-| 03 Test set, personas and runner | [etapa-03](etapa-03-conjunto-de-teste.md) | 9 | 3 · #4 | 01, 02 | PENDING |
-| 04 Resume reading and anonymization | [etapa-04](etapa-04-leitura-e-anonimizacao.md) | 16 | 6 · #5 | 01, 03 | PENDING |
-| 05 LLM adapter | [etapa-05](etapa-05-adaptador-llm.md) | 15 | 6 · #6 | 01 to 04 | PENDING |
-| 06 Interview, evaluation and CI | [etapa-06](etapa-06-entrevista-e-avaliacao.md) | 13 | 4 · #7 | 01, 03 to 05 | PENDING |
-| 07 Plan and web search | [etapa-07](etapa-07-plano.md) | 34 | 12 · #8 | 01 to 06 | PENDING |
-| 08 Persistence and account | [etapa-08](etapa-08-persistencia-e-conta.md) | 19 | 6 · #9 | 01, 03 to 07 | PENDING |
-| 09 API and frontend | [etapa-09](etapa-09-api-e-frontend.md) | 29 | 4 · #10 | 01 to 04, 07, 08 | PENDING |
-| 10 The other five curated matrices | [etapa-10](etapa-10-matrizes-curadas.md) | 16 | 9 · #11 | 02 to 04, 06, 07, 09 | PENDING |
-| 11 Draft matrix and area change | [etapa-11](etapa-11-matriz-rascunho.md) | 15 | 12 · #12 | 02, 04 to 10 | PENDING |
-| 12 Check-ins and reminder | [etapa-12](etapa-12-checkins.md) | 14 | 7 · #13 | 01, 04, 06 to 09, 11 | PENDING |
-| 13 Baseline and judge | [etapa-13](etapa-13-linha-de-base-e-juiz.md) | 11 | 7 · #14 | 04 to 07, 10, 11 | PENDING |
-| 14 Portfolio README | [etapa-14](etapa-14-readme-portfolio.md) | 5 | inherits #14 | 06, 07, 10, 11, 13 | PENDING |
+| 01 Pure domain and tests | [stage-01](stage-01-pure-domain.md) | 28 | 11 · #2 | — | PENDING |
+| 02 Matrices and references | [stage-02](stage-02-matrices-and-references.md) | 12 | 5 · #3 | 01 (01.1, 01.2, 01.4) | PENDING |
+| 03 Test set, personas and runner | [stage-03](stage-03-test-set.md) | 9 | 3 · #4 | 01, 02 | PENDING |
+| 04 Resume reading and anonymization | [stage-04](stage-04-reading-and-anonymization.md) | 16 | 6 · #5 | 01, 03 | PENDING |
+| 05 LLM adapter | [stage-05](stage-05-llm-adapter.md) | 15 | 6 · #6 | 01 to 04 | PENDING |
+| 06 Interview, evaluation and CI | [stage-06](stage-06-interview-and-evaluation.md) | 13 | 4 · #7 | 01, 03 to 05 | PENDING |
+| 07 Plan and web search | [stage-07](stage-07-plan.md) | 34 | 12 · #8 | 01 to 06 | PENDING |
+| 08 Persistence and account | [stage-08](stage-08-persistence-and-account.md) | 19 | 6 · #9 | 01, 03 to 07 | PENDING |
+| 09 API and frontend | [stage-09](stage-09-api-and-frontend.md) | 29 | 4 · #10 | 01 to 04, 07, 08 | PENDING |
+| 10 The other five curated matrices | [stage-10](stage-10-curated-matrices.md) | 16 | 9 · #11 | 02 to 04, 06, 07, 09 | PENDING |
+| 11 Draft matrix and area change | [stage-11](stage-11-draft-matrix.md) | 15 | 12 · #12 | 02, 04 to 10 | PENDING |
+| 12 Check-ins and reminder | [stage-12](stage-12-checkins.md) | 14 | 7 · #13 | 01, 04, 06 to 09, 11 | PENDING |
+| 13 Baseline and judge | [stage-13](stage-13-baseline-and-judge.md) | 11 | 7 · #14 | 04 to 07, 10, 11 | PENDING |
+| 14 Portfolio README | [stage-14](stage-14-portfolio-readme.md) | 5 | inherits #14 | 06, 07, 10, 11, 13 | PENDING |
 
-The template of each file is in [`_modelo.md`](_modelo.md).
+The template of each file is in [`_template.md`](_template.md).
 
 ## Critical path and parallelism
 

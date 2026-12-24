@@ -5,7 +5,7 @@
 - Status: proposed. The choice of source is the author's and takes effect when this ADR is
   merged. How ESCO is obtained depends on the answer to Q-02-1 (issue #3).
 - Date: 2026-12-02
-- Task: 02.3 (`docs/plano/etapa-02-matrizes-e-referencias.md`)
+- Task: 02.3 (`docs/plan/stage-02-matrices-and-references.md`)
 
 ## Context
 

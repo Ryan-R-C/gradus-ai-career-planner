@@ -4,7 +4,7 @@
 
 ## Plan and rules
 
-- Plan task: <!-- e.g.: 01.3 (docs/plano/etapa-01-...md) -->
+- Plan task: <!-- e.g.: 01.3 (docs/plan/stage-01-...md) -->
 - Rules implemented: <!-- e.g.: RN-304, RN-303 -->
 - Issues: <!-- Closes #N / Related to #N -->
 

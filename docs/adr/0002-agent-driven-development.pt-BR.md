@@ -12,7 +12,7 @@ precisa trabalhar sozinho por longos períodos sem quebrar as regras de ouro do 
 
 ## Decisão
 
-1. **Plano versionado.** `docs/plano/` guarda o plano por etapa, com tarefas pequenas, RN
+1. **Plano versionado.** `docs/plan/` guarda o plano por etapa, com tarefas pequenas, RN
    citadas e critério de pronto. É gerado por `/plan`, com subagentes em paralelo numa
    worktree, e revisado pelo autor em PR.
 2. **Uma tarefa, um branch, um PR.** `/next-task` escolhe a próxima tarefa livre,
