@@ -219,7 +219,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     (Q-07-12 and Q-11-11).
   - Done when: the tests pass; both JSON files are valid; the ADR is in the PR.
 
-- [ ] **07.8 Pure safeguards for generated text** · RN-604, RN-607 (step 5), RN-808, RN-605, RN-610 · Size M · Depends on: 07.1
+- [x] **07.8 Pure safeguards for generated text** · RN-604, RN-607 (step 5), RN-808, RN-605, RN-610 · Size M · Depends on: 07.1
   - Test first: `test_rn604_number_missing_from_the_excerpt_becomes_fill_in`;
     `test_rn604_number_present_in_the_excerpt_stays` ("30%", "1.200", "2023" literal in the
     excerpt); `test_rn604_property_no_number_outside_the_excerpt_remains` (Hypothesis);
