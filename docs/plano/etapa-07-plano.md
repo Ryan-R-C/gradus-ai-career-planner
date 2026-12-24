@@ -354,7 +354,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
   - Pronto quando: o arquivo valida, o teste passa e o autor aprovou o PR (a tarefa só é marcada
     depois do merge).
 
-- [ ] **07.20 Subdomínios e área OUTRA** (Q-07-9 respondida no #8: (i) opção (c), (ii) opção (b)) · RN-607 (passos 2 e 3) · Tamanho P · Depende de: 07.18
+- [x] **07.20 Subdomínios e área OUTRA** (Q-07-9 respondida no #8: (i) opção (c), (ii) opção (b)) · RN-607 (passos 2 e 3) · Tamanho P · Depende de: 07.18
   - Teste primeiro: `test_rn607_2_subdominio_de_dominio_listado` e
     `test_rn607_2_plano_de_area_outra` (comportamento da resposta).
   - Implementação: ajuste de `dominio_permitido` e, se preciso, do schema da lista.
