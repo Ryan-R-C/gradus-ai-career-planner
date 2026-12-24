@@ -344,7 +344,7 @@ Cada tarefa vira um branch `etapa-07/<id>-<slug>` e um PR. Ordem de execução d
   - Pronto quando: os testes passam e `uv run python -m gradus.adapters.listas` valida os dois
     arquivos no CI.
 
-- [ ] **07.19 Lista de domínios: proposta para TECNOLOGIA** · RN-607 (passo 2) · Tamanho P · Depende de: 07.18
+- [x] **07.19 Lista de domínios: proposta para TECNOLOGIA** · RN-607 (passo 2) · Tamanho P · Depende de: 07.18
   - Teste primeiro: `test_rn607_2_area_tecnologia_tem_dominios_em_pt_e_en`.
   - Implementação: o agente pesquisa com WebSearch e WebFetch e abre cada domínio candidato: confere
     quem mantém, se publica material de estudo aberto, em quais idiomas (em páginas reais) e por que é
