@@ -149,7 +149,8 @@ def check_numbers(text: str, excerpt: str, *, fill_in: str) -> tuple[str, int]:
     "30", "R$ 99" gives "99", "1.200" and "2,5" stay whole) and characters with a numeric value
     ("½", "²"), compared literally as normalized tokens. Digits inside a word count too ("S3"
     holds the number "3"), so no numeric character the excerpt does not hold remains. Numbers
-    written out in words are task 07.16.
+    written out in words ("três", "ten") are not numbers and stay as written (Q-07-7 (a),
+    task 07.16).
 
     Returns the new text and the number of replacements. `fill_in` comes from the text catalog
     in the plan's language and must not contain numeric characters.

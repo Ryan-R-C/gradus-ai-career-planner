@@ -52,6 +52,21 @@ def _violations(
 # RN-604: numbers in the suggested text
 
 
+def test_rn604_number_in_words_outside_the_excerpt() -> None:
+    """Q-07-7 (a): only digits are numbers; a number written out in words stays as written."""
+    excerpt = "Reduzi o tempo de deploy da equipe."
+    for text in (
+        "Reduzi em três semanas o tempo de deploy.",
+        "Led ten engineers through the migration.",
+        "Atendi mil clientes por mês.",
+    ):
+        assert check_numbers(text, excerpt, fill_in=FILL_IN) == (text, 0)
+    assert check_numbers("Liderei três equipes em 2023.", excerpt, fill_in=FILL_IN) == (
+        f"Liderei três equipes em {FILL_IN}.",
+        1,
+    )
+
+
 def test_rn604_number_missing_from_the_excerpt_becomes_fill_in() -> None:
     excerpt = "Cut the deploy time of the team's services."
     text = "Cut the deploy time by 40% across 12 services."

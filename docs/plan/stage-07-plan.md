@@ -319,7 +319,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
   - Implementation: the language choice the answer defines, in `generate_plan`.
   - Done when: the test passes.
 
-- [ ] **07.16 Numbers written out in words in the adjustment** (Q-07-7 answered in #8: option (a)) · RN-604, RN-904 · Size S · Depends on: 07.8
+- [ ] **07.16 Numbers written out in words in the adjustment** (Q-07-7 answered in #8: option (a); the test is in; the `evaluation.run` count waits for 04.16) · RN-604, RN-904 · Size S · Depends on: 07.8
   - Test first: `test_rn604_number_in_words_outside_the_excerpt` (behavior of the answer).
   - Implementation: extension of `check_numbers` in `domain/safeguards.py`.
   - Done when: the test passes and `evaluation.run` counts the new swaps.
