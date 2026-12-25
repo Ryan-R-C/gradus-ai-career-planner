@@ -250,6 +250,8 @@ Plano
   a_confirmar: list[competencia_id]
   visao_geral: list[competencia_id]
   matriz_rascunho: bool
+  idioma: PT | EN                         # idioma em que o plano foi redigido (RN-105)
+  versoes_prompt: {prompt: versao}        # os prompts que o redigiram (RN-908)
 
 ItemPlano
   id
@@ -260,6 +262,8 @@ ItemPlano
   horas_semana: float | None, semana_inicio: int | None, semana_fim: int | None
   recursos: list[Recurso]
   status: NAO_INICIADO | EM_ANDAMENTO | FEITO | DESCARTADO
+  tipo_prova_id: str | None               # só PROVA: o tipo de prova escolhido (RN-605)
+  texto_neutro: bool                      # o texto é o template neutro do item (RN-808)
 
 Recurso
   url, titulo, dominio, idioma

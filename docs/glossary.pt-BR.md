@@ -176,6 +176,8 @@ As tabelas de identificadores são iguais nas duas versões deste arquivo, e os 
 | `Plano.a_confirmar` | `Plan.to_confirm` |
 | `Plano.visao_geral` | `Plan.overview` |
 | `Plano.matriz_rascunho` | `Plan.draft_matrix` |
+| `Plano.idioma` | `Plan.language` |
+| `Plano.versoes_prompt` | `Plan.prompt_versions` |
 | `ItemPlano` | `PlanItem` |
 | `ItemPlano.tipo` | `PlanItem.kind` |
 | `ItemPlano.competencia_id` | `PlanItem.competency_id` |
@@ -187,6 +189,8 @@ As tabelas de identificadores são iguais nas duas versões deste arquivo, e os 
 | `ItemPlano.semana_fim` | `PlanItem.end_week` |
 | `ItemPlano.recursos` | `PlanItem.resources` |
 | `ItemPlano.status` | `PlanItem.status` |
+| `ItemPlano.tipo_prova_id` | `PlanItem.proof_type_id` |
+| `ItemPlano.texto_neutro` | `PlanItem.neutral_text` |
 | `Recurso` | `Resource` |
 | `Recurso.titulo` | `Resource.title` |
 | `Recurso.dominio` | `Resource.domain` |

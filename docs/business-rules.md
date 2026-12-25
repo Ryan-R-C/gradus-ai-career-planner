@@ -250,6 +250,8 @@ Plan
   to_confirm: list[competency_id]
   overview: list[competency_id]
   draft_matrix: bool
+  language: PT | EN                       # the language the plan was written in (RN-105)
+  prompt_versions: {prompt: version}      # the prompts that wrote it (RN-908)
 
 PlanItem
   id
@@ -260,6 +262,8 @@ PlanItem
   weekly_hours: float | None, start_week: int | None, end_week: int | None
   resources: list[Resource]
   status: NOT_STARTED | IN_PROGRESS | DONE | DISCARDED
+  proof_type_id: str | None               # PROOF only: the proof type chosen (RN-605)
+  neutral_text: bool                      # the text is the item's neutral template (RN-808)
 
 Resource
   url, title, domain, language
