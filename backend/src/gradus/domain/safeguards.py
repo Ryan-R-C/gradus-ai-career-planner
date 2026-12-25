@@ -9,6 +9,9 @@ Checks applied by the code to every text the LLM writes for the plan, before it 
   never the matched text. The forbidden terms and the patterns come from
   `data/forbidden_terms.yaml` (tasks 07.9 and 07.10) as arguments; this module holds no list
   content.
+- `ForbiddenTermList` and `ForbiddenTermSet` (task 07.9): the loaded list, with its version and,
+  per language, the `terms` and `patterns` that `violations` takes. `term_pattern` turns a
+  literal term into a `TextPattern` that keeps its kind.
 
 When in doubt, the checks err on the safe side: a false positive costs one regeneration (and at
 worst the neutral template), a false negative lets a forbidden text through.
@@ -18,16 +21,22 @@ Standard library only; no I/O.
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from types import MappingProxyType
+
+from gradus.domain.models import ContentLanguage
 
 __all__ = [
     "PATTERN_KINDS",
+    "ForbiddenTermList",
+    "ForbiddenTermSet",
     "TextPattern",
     "ViolationType",
     "check_numbers",
     "number_tokens",
+    "term_pattern",
     "violations",
 ]
 
@@ -264,3 +273,66 @@ def violations(
             found.add(item.kind)
             break
     return tuple(sorted(found))
+
+
+# RN-808, RN-607 step 5, RN-605, RN-610: the loaded list (task 07.9).
+
+
+_NOT_BLANK_WORD = re.compile(r"[^\W_]")
+"""A letter or a digit: a term made only of spaces, hyphens or punctuation is blank."""
+
+
+def term_pattern(kind: ViolationType, term: str) -> TextPattern:
+    """RN-607 step 5, RN-605, RN-610: a literal term of the list as a pattern of `kind`.
+
+    For the categories whose violation is not FORBIDDEN_TERM, a `term` entry of the list keeps its
+    kind by becoming a pattern: the term's words, escaped, as whole words (the same word boundary
+    as `violations`), split by spaces or hyphens, ignoring case. Unlike a FORBIDDEN_TERM term,
+    accents count, because patterns are applied to the text without folding.
+    """
+    words = [word for word in re.split(r"[\s\-]+", term) if word]
+    if not words or not any(_NOT_BLANK_WORD.search(word) for word in words):
+        raise ValueError("a forbidden term must not be blank")
+    body = r"[\s\-]+".join(map(re.escape, words))
+    compiled = re.compile(_NOT_AFTER_WORD + body + _NOT_BEFORE_WORD, re.IGNORECASE)
+    return TextPattern(kind=kind, pattern=compiled)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ForbiddenTermSet:
+    """RN-808, RN-607 step 5, RN-605, RN-610: the list of one language, as `violations` takes it.
+
+    `terms` are the FORBIDDEN_TERM phrases (compared as whole words, ignoring case and accents);
+    `patterns` hold the list's patterns and the terms of the other categories (`term_pattern`).
+    """
+
+    terms: tuple[str, ...]
+    patterns: tuple[TextPattern, ...]
+
+    def __post_init__(self) -> None:
+        for term in self.terms:
+            if not _NOT_BLANK_WORD.search(_fold(term)):
+                raise ValueError("a forbidden term must not be blank")
+
+
+@dataclass(frozen=True, kw_only=True)
+class ForbiddenTermList:
+    """RN-808 and RN-908: the list of `data/forbidden_terms.yaml`, with its version, for pt and en.
+
+    Every `ContentLanguage` has a set (it may be empty): no generated text goes unchecked because
+    its language is missing from the list.
+    """
+
+    version: str
+    by_language: Mapping[ContentLanguage, ForbiddenTermSet]
+
+    def __post_init__(self) -> None:
+        if not self.version.strip():
+            raise ValueError("the list needs a version")
+        if set(self.by_language) != set(ContentLanguage):
+            raise ValueError("the list needs exactly one set per content language")
+        object.__setattr__(self, "by_language", MappingProxyType(dict(self.by_language)))
+
+    def for_language(self, language: ContentLanguage) -> ForbiddenTermSet:
+        """RN-808: the terms and patterns applied to a text in `language`."""
+        return self.by_language[language]

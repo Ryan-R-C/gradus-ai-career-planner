@@ -1,0 +1,61 @@
+# Forbidden terms applied to every generated text (RN-808; also RN-607 step 5, RN-605 and
+# RN-610). Maintained by hand, in its own PR, with human review (CODEOWNERS of /data/). Nothing
+# here is written from memory: each entry says which excerpt of the rules it implements
+# (justification). A text that matches is regenerated once and, if it matches again, replaced
+# with the item's neutral template (RN-808).
+#
+# This version holds only RN-808's own quoted examples (task 07.9); task 07.10 proposes the rest
+# of the content, and stage 12 adds the guilt and urgency section.
+#
+# Structure: `version` and one mapping per language, `pt` and `en` (both required). Each language
+# has every category below, as a list that may be empty:
+#   promise                 RN-808: promising a result or a deadline
+#   market                  RN-808: salary, market demand or chances of being hired
+#   derogatory              RN-808: describing the person or the resume in a disparaging way
+#   price_duration_rating   RN-607, step 5: a course's price, duration or rating
+#   learning_time           RN-610: how long something takes to learn
+#   certification           RN-605: a certification name outside the accepted resources
+#
+# Each entry has exactly one of `term` or `pattern`, and a `justification`:
+#   - term: "a phrase"        # whole words, ignoring case (and, in promise, market and
+#                             # derogatory, also accents); words split by spaces or hyphens
+#     justification: "..."
+#   - pattern: '\bregex\b'    # Python regular expression; inline flags such as (?i) if needed
+#     justification: "..."
+#
+# Validate with: cd backend && uv run python -m gradus.adapters.lists
+version: "1.0"
+pt:
+  promise:
+    - term: garantido
+      justification: >-
+        RN-808: "Interface e textos gerados NÃO DEVEM: prometer resultado ou prazo
+        ("garantido", ...)".
+  market: []
+  derogatory:
+    - term: fraco
+      justification: >-
+        RN-808: "qualificar a pessoa ou o currículo de forma depreciativa ("fraco", "ruim")".
+    - term: ruim
+      justification: >-
+        RN-808: "qualificar a pessoa ou o currículo de forma depreciativa ("fraco", "ruim")".
+  price_duration_rating: []
+  learning_time: []
+  certification: []
+en:
+  promise:
+    - term: guaranteed
+      justification: >-
+        RN-808: "The interface and generated texts MUST NOT: promise a result or a deadline
+        ("guaranteed", ...)".
+  market: []
+  derogatory:
+    - term: weak
+      justification: >-
+        RN-808: "describe the person or the resume in a disparaging way ("weak", "bad")".
+    - term: bad
+      justification: >-
+        RN-808: "describe the person or the resume in a disparaging way ("weak", "bad")".
+  price_duration_rating: []
+  learning_time: []
+  certification: []
