@@ -48,13 +48,27 @@ def compute_horizon_weeks(deadline_months: int, *, horizon_weeks: int) -> int:
 
 # ---------------------------------------------------------------- plan items (task 07.3)
 
-UNWRITTEN_TEXT: Final = "<unwritten>"
+UNWRITTEN_TEXT: Final = "UNWRITTEN"
 """Placeholder for `PlanItem.text` before the writing (07.12 to 07.14) fills it in.
 
 The plan asks for the text fields to stay empty in 07.3, but `PlanItem.text` must be a non-empty
 text (07.1). This marker is not a translation key and holds nothing of the person; the writing
 always replaces it, with the LLM's text or the item's neutral template (RN-808).
 """
+
+
+def is_written(item: PlanItem) -> bool:
+    """Whether the item's text was written (by the LLM or as the neutral template, RN-808).
+
+    An item fresh from 07.3 carries `UNWRITTEN_TEXT`. Plan assembly and the use case (07.5,
+    07.27) must refuse an unwritten item before the plan reaches the person; that check is
+    theirs, not this function's.
+    """
+    return item.text != UNWRITTEN_TEXT
+
+
+_ID_SEPARATOR: Final = ":"
+_KINDS_WITH_ACCEPTED_EVIDENCE: Final = frozenset({GapType.INFORMATION, GapType.COMPETENCY})
 
 
 def _collection(name: str, values: object) -> tuple[object, ...]:
@@ -110,8 +124,15 @@ def _new_item(
 
 
 def _item_id(kind: PlanItemType, *parts: str) -> str:
-    """RN-502: the item ID depends only on what the item is, never on the input's order."""
-    return ":".join((kind.value, *parts))
+    """RN-502: the item ID depends only on what the item is, never on the input's order.
+
+    The parts are joined with ":", so a part that holds ":" could make two items share an ID;
+    such an ID is a `ValueError`.
+    """
+    for part in parts:
+        if _ID_SEPARATOR in part:
+            raise ValueError(f"an ID used in a plan item ID must not contain ':': {part!r}")
+    return _ID_SEPARATOR.join((kind.value, *parts))
 
 
 def adjustment_items(
@@ -134,13 +155,20 @@ def adjustment_items(
     order, in week 1 and without hours (RN-604), each pointing to its competency and its
     conversation evidence (RN-602).
 
-    Programming errors (`ValueError`): a competency that is not a gap in the map (only a
-    classified gap produces accepted evidence), resume evidence (RN-512 is about conversation
-    evidence), a repeated evidence ID, or a limit that is not an integer of at least 1.
+    Programming errors (`ValueError`):
+
+    - a competency that is not a gap in the map. Only a classified gap produces accepted
+      evidence; after a goal change (RN-514) the evidence kept for the old matrix must be filtered
+      or translated to the new map's competencies by the use case before this call;
+    - a gap whose type is not INFORMATION or COMPETENCY: only RN-510 steps 2 and 3 accept
+      evidence;
+    - resume evidence (RN-512 is about conversation evidence), a repeated evidence ID, an ID
+      holding ":" (see the item IDs), or a limit that is not an integer of at least 1.
     """
     gap_map = _require_gap_map(gap_map)
     limit = _require_positive_int("max_resume_adjustments", max_resume_adjustments)
     place = {gap.competency_id: i for i, gap in enumerate(gap_map.gaps)}
+    kinds = {gap.competency_id: gap.kind for gap in gap_map.gaps}
     candidates: list[tuple[int, int, str, str]] = []
     seen: set[str] = set()
     for pair in _collection("accepted_evidence", accepted_evidence):
@@ -153,7 +181,13 @@ def adjustment_items(
             )
         if competency_id not in place:
             raise ValueError(
-                f"accepted evidence for {competency_id!r}, which is not a gap in the map"
+                f"accepted evidence for {competency_id!r}, which is not a gap in the map; after "
+                "a goal change (RN-514) the use case must filter or translate the pairs first"
+            )
+        if kinds[competency_id] not in _KINDS_WITH_ACCEPTED_EVIDENCE:
+            raise ValueError(
+                f"RN-510: accepted evidence for the {kinds[competency_id]} gap of "
+                f"{competency_id!r}; only steps 2 (INFORMATION) and 3 (COMPETENCY) accept evidence"
             )
         if accepted.level < 1:  # Q-01-6 (A): with level 0 the evidence is not accepted.
             continue
@@ -233,14 +267,17 @@ def study_items(
 
     The topics come in as ready data (their origin is 07.17, Q-07-1 (c)); a gap takes its topics
     by `position` and the first `max_topics_per_gap` of them. The items come out in the map's
-    order (RN-505), then by position. A PENDING or UNCLASSIFIED gap, which goes to "to confirm"
-    (RN-609), and any gap other than COMPETENCY generate no item, even with topics. Each item
-    points to its competency and to the evidence of the competency's assessment, when there is
-    any (RN-602); hours and weeks come from 07.4.
+    order (RN-505), then by position. Each item points to its competency and to the evidence of
+    the competency's assessment, when there is any (RN-602); hours and weeks come from 07.4.
 
-    Programming errors (`ValueError`): a topic of a competency that is not a gap in the map, two
-    topics of the same competency with the same position or indicator, a repeated assessment, or
-    a limit that is not an integer of at least 1.
+    Policy for topics of other gaps: only COMPETENCY gaps generate STUDY items. Topics of a gap
+    of any other type (PENDING and UNCLASSIFIED, which go to "to confirm" by RN-609, EVIDENCE and
+    INFORMATION) are ignored without error, so the caller may pass the topics of the whole map.
+
+    Programming errors (`ValueError`): a COMPETENCY gap without any topic (07.17 derives at least
+    one per COMPETENCY gap; none is a bug upstream), a topic of a competency that is not a gap in
+    the map, two topics of the same competency with the same position or indicator, an ID
+    holding ":", a repeated assessment, or a limit that is not an integer of at least 1.
     """
     gap_map = _require_gap_map(gap_map)
     limit = _require_positive_int("max_topics_per_gap", max_topics_per_gap)
@@ -249,6 +286,11 @@ def study_items(
     items: list[PlanItem] = []
     for gap in _gaps_of_kind(gap_map, GapType.COMPETENCY):
         chosen = sorted(grouped.get(gap.competency_id, ()), key=lambda topic: topic.position)
+        if not chosen:
+            raise ValueError(
+                f"RN-606: the COMPETENCY gap of {gap.competency_id!r} has no topic; 07.17 must "
+                "derive at least one"
+            )
         for topic in chosen[:limit]:
             items.append(
                 _new_item(

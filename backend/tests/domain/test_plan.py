@@ -28,6 +28,7 @@ from gradus.domain.plan import (
     WEEKS_PER_MONTH,
     adjustment_items,
     compute_horizon_weeks,
+    is_written,
     proof_items,
     study_items,
 )
@@ -134,6 +135,12 @@ def _gap_map(
     return dataclasses.replace(base, gaps=sort_gaps(gaps, matrix))
 
 
+def _answered_map() -> GapMap:
+    """Every gap classified COMPETENCY (RN-510, step 3), so any of them may have accepted evidence;
+    levels stay at 0, so the RN-505 order is still D, A, B, E, F, C."""
+    return _gap_map(dict.fromkeys("ABCDEF", GapType.COMPETENCY))
+
+
 def _accepted(letter: str, *evidence_ids: str, level: int = 1) -> tuple[str, AcceptedLevel]:
     """What the classification returns as accepted for the gap of `letter` (RN-510, steps 2-3)."""
     evidence = tuple(
@@ -159,7 +166,9 @@ def test_section13_plan_item_limits_are_8_and_3() -> None:
 
 def test_rn604_one_adjustment_per_accepted_conversation_evidence() -> None:
     accepted = [_accepted("A", "ev-a-1"), _accepted("B", "ev-b-1"), _accepted("A", "ev-a-2")]
-    items = adjustment_items(accepted, _gap_map(), max_resume_adjustments=MAX_RESUME_ADJUSTMENTS)
+    items = adjustment_items(
+        accepted, _answered_map(), max_resume_adjustments=MAX_RESUME_ADJUSTMENTS
+    )
     assert _summary(items) == [
         (PlanItemType.RESUME_ADJUSTMENT, _cid("A"), ("ev-a-1",)),
         (PlanItemType.RESUME_ADJUSTMENT, _cid("A"), ("ev-a-2",)),
@@ -177,7 +186,7 @@ def test_rn604_at_most_max_resume_adjustments_of_the_highest_priority() -> None:
         _accepted("A", "ev-a-2"),
         _accepted("D", "ev-d-1"),
     ]
-    gap_map = _gap_map()
+    gap_map = _answered_map()
 
     def chosen(limit: int) -> list[tuple[str, ...]]:
         items = adjustment_items(accepted, gap_map, max_resume_adjustments=limit)
@@ -195,15 +204,97 @@ def test_rn604_at_most_max_resume_adjustments_of_the_highest_priority() -> None:
     ]
 
 
+def test_rn604_highest_priority_follows_the_full_rn505_order() -> None:
+    """Same priority, different distance: the larger distance first, even against the matrix
+    order; priority still beats distance (RN-505)."""
+    accepted = [_accepted(letter, f"ev-{letter}") for letter in "ABCDEF"]
+
+    def order(gap_map: GapMap) -> list[str]:
+        items = adjustment_items(accepted, gap_map, max_resume_adjustments=MAX_RESUME_ADJUSTMENTS)
+        return [item.competency_id.removeprefix("COMP-FIC-") for item in items]
+
+    # A (HIGH) answered with step 2: INFORMATION, distance 0, after D (HIGH, distance 3) although
+    # A comes first in the matrix, and before every MEDIUM and LOW gap.
+    kinds = dict.fromkeys("BCDEF", GapType.COMPETENCY) | {"A": GapType.INFORMATION}
+    assert order(_gap_map(kinds)) == ["D", "A", "B", "E", "F", "C"]
+    # D at level 2 (distance 1) now goes after A (COMPETENCY, distance 2).
+    at_level_2 = _gap_map(
+        dict.fromkeys("ABCDEF", GapType.COMPETENCY),
+        assessments=[_assessment("D", "ev-cv-d", level=2)],
+    )
+    assert order(at_level_2) == ["A", "D", "B", "E", "F", "C"]
+    # With a limit of 3, the cut follows that same order.
+    items = adjustment_items(accepted, _gap_map(kinds), max_resume_adjustments=3)
+    assert [item.competency_id for item in items] == [_cid("D"), _cid("A"), _cid("B")]
+
+
+@pytest.mark.parametrize("kind", [GapType.EVIDENCE, GapType.PENDING, GapType.UNCLASSIFIED])
+def test_rn510_accepted_evidence_only_for_information_or_competency_gaps(kind: GapType) -> None:
+    """RN-510: only steps 2 (INFORMATION) and 3 (COMPETENCY) accept conversation evidence."""
+    gap_map = _gap_map({"A": kind})
+    with pytest.raises(ValueError, match="RN-510"):
+        adjustment_items(
+            [_accepted("A", "ev-a-1")], gap_map, max_resume_adjustments=MAX_RESUME_ADJUSTMENTS
+        )
+
+
+def test_rn514_evidence_of_a_competency_outside_the_map_says_to_filter_it() -> None:
+    with pytest.raises(ValueError, match="RN-514"):
+        adjustment_items(
+            [_accepted("Z", "ev-z-1")],
+            _answered_map(),
+            max_resume_adjustments=MAX_RESUME_ADJUSTMENTS,
+        )
+
+
+def test_rn502_ids_with_the_separator_are_refused() -> None:
+    """The item ID joins kind, competency and evidence or indicator with ":"; an ID that holds
+    ":" could make two items share an ID."""
+    with pytest.raises(ValueError, match="':'"):
+        adjustment_items(
+            [_accepted("A", "ev:a")], _answered_map(), max_resume_adjustments=MAX_RESUME_ADJUSTMENTS
+        )
+    competency = factories.competency("A")
+    odd = dataclasses.replace(competency, id="COMP:A")
+    matrix = factories.fictitious_matrix(
+        competencies=(odd, factories.competency("B")),
+        rungs=tuple(
+            dataclasses.replace(
+                rung,
+                expected_level={"COMP:A": rung.expected_level["COMP-FIC-A"], "COMP-FIC-B": 1},
+            )
+            for rung in factories.fictitious_matrix().rungs
+        ),
+    )
+    base = compute_gaps(matrix, RUNG, [])
+    evidence_map = dataclasses.replace(
+        base, gaps=tuple(dataclasses.replace(gap, kind=GapType.EVIDENCE) for gap in base.gaps)
+    )
+    with pytest.raises(ValueError, match="':'"):
+        proof_items(evidence_map, [])
+    gap_map = _gap_map({"A": GapType.COMPETENCY})
+    topic = dataclasses.replace(_topic("A", 1), indicator_id="IND:A")
+    with pytest.raises(ValueError, match="':'"):
+        study_items(gap_map, [topic], [], max_topics_per_gap=MAX_TOPICS_PER_GAP)
+
+
+def test_section4_is_written_tells_the_placeholder_from_a_written_text() -> None:
+    (item,) = proof_items(_gap_map({"A": GapType.EVIDENCE}), [])
+    assert UNWRITTEN_TEXT == "UNWRITTEN"
+    assert is_written(item) is False
+    assert is_written(dataclasses.replace(item, text="Fictitious written proof.")) is True
+
+
 def test_rn604_adjustment_in_week_1_without_hours() -> None:
     (item,) = adjustment_items(
-        [_accepted("A", "ev-a-1")], _gap_map(), max_resume_adjustments=MAX_RESUME_ADJUSTMENTS
+        [_accepted("A", "ev-a-1")], _answered_map(), max_resume_adjustments=MAX_RESUME_ADJUSTMENTS
     )
     assert item.kind is PlanItemType.RESUME_ADJUSTMENT
     assert (item.weekly_hours, item.start_week, item.end_week) == (None, 1, 1)
     assert item.status is PlanItemStatus.NOT_STARTED
     # The text fields stay for the writing (07.12): nothing written, no resource, no type.
     assert (item.text, item.done_criterion) == (UNWRITTEN_TEXT, None)
+    assert not is_written(item)
     assert (item.resources, item.proof_type_id, item.neutral_text) == ((), None, False)
 
 
@@ -230,7 +321,7 @@ def test_rn512_evidence_with_accepted_level_0_generates_no_adjustment() -> None:
     """Q-01-6 (A): "accepted" means level 1 or above."""
     items = adjustment_items(
         [_accepted("A", "ev-a-1", level=0)],
-        _gap_map(),
+        _answered_map(),
         max_resume_adjustments=MAX_RESUME_ADJUSTMENTS,
     )
     assert items == ()
@@ -260,13 +351,13 @@ def test_rn604_invalid_accepted_evidence_is_a_programming_error(
     accepted: object, message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        adjustment_items(accepted, _gap_map(), max_resume_adjustments=MAX_RESUME_ADJUSTMENTS)  # type: ignore[arg-type]
+        adjustment_items(accepted, _answered_map(), max_resume_adjustments=MAX_RESUME_ADJUSTMENTS)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("limit", [0, -1, True, 2.0])
 def test_rn604_invalid_limit_is_a_programming_error(limit: object) -> None:
     with pytest.raises(ValueError, match="max_resume_adjustments"):
-        adjustment_items([], _gap_map(), max_resume_adjustments=limit)  # type: ignore[arg-type]
+        adjustment_items([], _answered_map(), max_resume_adjustments=limit)  # type: ignore[arg-type]
 
 
 def test_rn605_one_proof_item_per_evidence_gap() -> None:
@@ -323,6 +414,20 @@ def test_rn606_study_item_ids_follow_the_topic_and_not_its_place_in_the_input() 
     assert one[0].id != one[1].id
 
 
+def test_rn606_competency_gap_without_topic_is_a_programming_error() -> None:
+    """07.17 derives at least one topic per COMPETENCY gap; none means a bug upstream."""
+    gap_map = _gap_map({"A": GapType.COMPETENCY, "B": GapType.COMPETENCY})
+    with pytest.raises(ValueError, match="COMP-FIC-B"):
+        study_items(gap_map, [_topic("A", 1)], [], max_topics_per_gap=MAX_TOPICS_PER_GAP)
+
+
+def test_rn606_topics_of_gaps_that_are_not_competency_are_ignored() -> None:
+    gap_map = _gap_map({"A": GapType.COMPETENCY, "B": GapType.EVIDENCE, "C": GapType.INFORMATION})
+    topics = [_topic("A", 1), _topic("B", 1), _topic("C", 1)]
+    items = study_items(gap_map, topics, [], max_topics_per_gap=MAX_TOPICS_PER_GAP)
+    assert [item.competency_id for item in items] == [_cid("A")]
+
+
 def test_rn606_pending_or_unclassified_gap_generates_no_item() -> None:
     gap_map = _gap_map(
         {
@@ -364,7 +469,7 @@ def test_rn606_invalid_limit_is_a_programming_error(limit: object) -> None:
         study_items(_gap_map(), [], [], max_topics_per_gap=limit)  # type: ignore[arg-type]
 
 
-def test_rn602_repeated_assessment_is_a_programming_error() -> None:
+def test_plan_items_repeated_assessment_is_a_programming_error() -> None:
     gap_map = _gap_map({"A": GapType.EVIDENCE})
     with pytest.raises(ValueError, match="repeated"):
         proof_items(gap_map, [_assessment("A"), _assessment("A")])
@@ -436,12 +541,15 @@ def _plan_inputs(draw: st.DrawFn) -> dict[str, object]:
     accepted = [
         _accepted(letter, f"ev-conv-{letter}-{k}")
         for letter in _LETTERS
+        if kinds[letter] in (GapType.INFORMATION, GapType.COMPETENCY)  # RN-510, steps 2 and 3
         for k in range(draw(st.integers(0, 3)))
     ]
     topics = [
         _topic(letter, position)
         for letter in _LETTERS
-        for position in range(1, draw(st.integers(0, 4)) + 1)
+        for position in range(
+            1, draw(st.integers(1 if kinds[letter] is GapType.COMPETENCY else 0, 4)) + 1
+        )
     ]
     labels = [competency_id for competency_id, _ in accepted]
     order = draw(st.permutations(range(len(accepted))))
