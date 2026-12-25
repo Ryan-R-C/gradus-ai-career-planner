@@ -237,7 +237,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     returns only types, never the text. The lists come in as arguments.
   - Done when: `uv run pytest tests/domain/test_safeguards.py -q` passes.
 
-- [ ] **07.9 Forbidden terms list: structure, validation and port** · RN-808, RN-607 (step 5), RN-605 · Size S · Depends on: 07.8
+- [x] **07.9 Forbidden terms list: structure, validation and port** · RN-808, RN-607 (step 5), RN-605 · Size S · Depends on: 07.8
   - Test first: `test_rn808_valid_list_loads_with_version`;
     `test_rn808_list_without_pt_or_without_en_is_refused`; `test_rn808_invalid_pattern_is_refused`;
     `test_rn808_entry_without_justification_is_refused`.

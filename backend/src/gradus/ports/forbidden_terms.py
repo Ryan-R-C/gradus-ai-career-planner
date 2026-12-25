@@ -1,4 +1,4 @@
-"""Port for the forbidden terms list (RN-808, RN-607 step 5, RN-605, RN-610; RN-908)."""
+"""Port for the forbidden terms list (RN-808, RN-607 step 5, RN-605, RN-610; task 07.9)."""
 
 from typing import Protocol
 
@@ -17,7 +17,7 @@ class ForbiddenTerms(Protocol):
     """The hand-maintained list of `data/forbidden_terms.yaml`, already validated."""
 
     def load(self) -> ForbiddenTermList:
-        """RN-808: the list for pt and en, with the version each evaluation run records (RN-908).
+        """RN-808: the list for pt and en, with its version (task 07.9).
 
         Raises `InvalidForbiddenTerms` when the file is missing or invalid.
         """

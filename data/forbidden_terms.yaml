@@ -17,8 +17,8 @@
 #   certification           RN-605: a certification name outside the accepted resources
 #
 # Each entry has exactly one of `term` or `pattern`, and a `justification`:
-#   - term: "a phrase"        # whole words, ignoring case (and, in promise, market and
-#                             # derogatory, also accents); words split by spaces or hyphens
+#   - term: "a phrase"        # whole words, ignoring case and accents, in every category;
+#                             # words split by spaces or hyphens
 #     justification: "..."
 #   - pattern: '\bregex\b'    # Python regular expression; inline flags such as (?i) if needed
 #     justification: "..."

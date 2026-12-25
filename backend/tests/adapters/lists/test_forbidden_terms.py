@@ -6,6 +6,7 @@ fixtures are made up for the tests, not proposed content (task 07.10).
 
 import copy
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -89,15 +90,14 @@ def test_rn808_valid_list_loads_with_version(tmp_path: Path) -> None:
     portuguese = result.terms.for_language(ContentLanguage.PT)
     english = result.terms.for_language(ContentLanguage.EN)
     assert portuguese.terms == ("termo de teste",)
-    assert [item.kind for item in portuguese.patterns] == [ViolationType.LEARNING_TIME]
+    assert portuguese.typed_terms == ((ViolationType.LEARNING_TIME, "aprenda rapidinho"),)
+    assert portuguese.patterns == ()
     assert english.terms == ("test word",)
-    assert sorted(item.kind for item in english.patterns) == sorted(
-        [
-            ViolationType.FORBIDDEN_TERM,
-            ViolationType.CERTIFICATION_NAME,
-            ViolationType.PRICE_DURATION_RATING,
-        ]
-    )
+    assert english.typed_terms == ((ViolationType.PRICE_DURATION_RATING, "R$ (x)"),)
+    assert [item.kind for item in english.patterns] == [
+        ViolationType.FORBIDDEN_TERM,
+        ViolationType.CERTIFICATION_NAME,
+    ]
 
 
 def test_rn808_loaded_list_feeds_violations_by_language(tmp_path: Path) -> None:
@@ -106,11 +106,16 @@ def test_rn808_loaded_list_feeds_violations_by_language(tmp_path: Path) -> None:
     def found(language: ContentLanguage, text: str) -> tuple[ViolationType, ...]:
         term_set = terms.for_language(language)
         return violations(
-            text, terms=term_set.terms, patterns=term_set.patterns, accepted_titles=()
+            text,
+            terms=term_set.terms,
+            typed_terms=term_set.typed_terms,
+            patterns=term_set.patterns,
+            accepted_titles=(),
         )
 
     assert found(ContentLanguage.PT, "Um TERMO de teste aqui") == (ViolationType.FORBIDDEN_TERM,)
     assert found(ContentLanguage.PT, "Aprenda rapidinho") == (ViolationType.LEARNING_TIME,)
+    assert found(ContentLanguage.PT, "aprendá rápidinho") == (ViolationType.LEARNING_TIME,)
     assert found(ContentLanguage.EN, "A test word") == (ViolationType.FORBIDDEN_TERM,)
     assert found(ContentLanguage.EN, "zzzz") == (ViolationType.FORBIDDEN_TERM,)
     assert found(ContentLanguage.EN, "Fictional Cert 3") == (ViolationType.CERTIFICATION_NAME,)
@@ -143,7 +148,7 @@ def test_rn808_list_with_empty_categories_is_valid(tmp_path: Path) -> None:
     assert result.terms.for_language(ContentLanguage.PT).terms == ()
 
 
-def test_rn808_list_version_available_for_the_evaluation(tmp_path: Path) -> None:
+def test_rn808_valid_list_keeps_its_version(tmp_path: Path) -> None:
     document = copy.deepcopy(VALID)
     document["version"] = "2.3"
 
@@ -165,6 +170,7 @@ def test_rn808_repository_file_holds_only_the_examples_of_rn808() -> None:
     assert terms.for_language(ContentLanguage.PT).terms == ("garantido", "fraco", "ruim")
     assert terms.for_language(ContentLanguage.EN).terms == ("guaranteed", "weak", "bad")
     for language in ContentLanguage:
+        assert terms.for_language(language).typed_terms == ()
         assert terms.for_language(language).patterns == ()
 
 
@@ -184,6 +190,13 @@ def test_rn808_invalid_pattern_is_refused(tmp_path: Path, pattern: str) -> None:
     path = _write(tmp_path, _changed(pattern=pattern, justification="Test fixture."))
 
     assert _codes(path) == {((*FIRST, "pattern"), "invalid_pattern")}
+
+
+@pytest.mark.parametrize("pattern", ["x*", "(?:abc)?", "a|", "^$"])
+def test_rn808_pattern_that_matches_empty_text_is_refused(tmp_path: Path, pattern: str) -> None:
+    path = _write(tmp_path, _changed(pattern=pattern, justification="Test fixture."))
+
+    assert _codes(path) == {((*FIRST, "pattern"), "matches_empty_text")}
 
 
 def test_rn808_entry_without_justification_is_refused(tmp_path: Path) -> None:
@@ -255,9 +268,21 @@ def test_rn808_extra_keys_and_wrong_types_are_refused(
     assert _codes(_write(tmp_path, document)) == expected
 
 
-def test_rn808_repeated_entry_in_a_language_is_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "copy_of_the_term",
+    [
+        "Termo de Teste",
+        "termo de tésté",
+        unicodedata.normalize("NFD", "termo de tésté"),
+        "termo-de-teste",
+        "  termo   de teste ",
+    ],
+)
+def test_rn808_repeated_entry_in_a_language_is_refused(
+    tmp_path: Path, copy_of_the_term: str
+) -> None:
     document = copy.deepcopy(VALID)
-    document["pt"]["derogatory"] = [{"term": "Termo de Teste", "justification": "Test fixture."}]
+    document["pt"]["derogatory"] = [{"term": copy_of_the_term, "justification": "Test fixture."}]
 
     assert _codes(_write(tmp_path, document)) == {
         (("pt", "derogatory", "[0]", "term"), "duplicate_entry")
@@ -291,6 +316,36 @@ def test_rn808_yaml_problems_are_errors(tmp_path: Path, text: str, code: str) ->
     path.write_text(text, encoding="utf-8")
 
     assert _codes(path) == {((), code)}
+
+
+def test_rn808_repeated_entry_across_term_kinds_is_refused(tmp_path: Path) -> None:
+    document = copy.deepcopy(VALID)
+    document["pt"]["certification"] = [{"term": "Termo-de-teste", "justification": "Fixture."}]
+
+    assert _codes(_write(tmp_path, document)) == {
+        (("pt", "certification", "[0]", "term"), "duplicate_entry")
+    }
+
+
+def test_rn808_same_term_in_two_languages_is_allowed(tmp_path: Path) -> None:
+    document = copy.deepcopy(VALID)
+    document["en"]["promise"] = [{"term": "termo de teste", "justification": "Test fixture."}]
+
+    assert read_forbidden_terms(_write(tmp_path, document)).errors == ()
+
+
+def test_rn808_domain_refusal_becomes_a_file_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(**_: object) -> None:
+        raise ValueError("refused by the domain")
+
+    monkeypatch.setattr(forbidden_terms, "ForbiddenTermSet", refuse)
+    path = _write(tmp_path, VALID)
+
+    assert _codes(path) == {(("pt",), "invalid_list"), (("en",), "invalid_list")}
+    with pytest.raises(InvalidForbiddenTerms, match=r"pt: invalid_list"):
+        YamlForbiddenTerms(path).load()
 
 
 def test_rn808_missing_file_is_an_error(tmp_path: Path) -> None:

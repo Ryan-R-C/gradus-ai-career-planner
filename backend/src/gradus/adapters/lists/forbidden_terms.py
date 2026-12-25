@@ -10,9 +10,11 @@ The file has `version` and one mapping per content language (`pt`, `en`, both re
 language has every category of `CATEGORY_KINDS` (a list, which may be empty), and each entry has
 exactly one of `term` or `pattern`, plus a non-blank `justification`. Unknown keys are refused and
 texts must be YAML strings. A `pattern` is a Python regular expression, compiled here, with inline
-flags (such as `(?i)`) when it needs them; one that does not compile is refused. A `term` must
-hold a letter or a digit. The same term (ignoring case and spacing) or the same pattern twice in a
-language is refused.
+flags (such as `(?i)`) when it needs them; one that does not compile, or that matches the empty
+text, is refused. A `term` must hold a letter or a digit. The same term twice in a language (by
+`term_key`: ignoring case, accents, compatibility forms and hyphens versus spaces, in any
+category) or the same pattern twice is refused. A refusal of the domain's constructors also
+becomes an error of the file, so `load()` only ever raises `InvalidForbiddenTerms`.
 
 How each entry reaches `violations` (domain/safeguards.py):
 
@@ -20,7 +22,7 @@ How each entry reaches `violations` (domain/safeguards.py):
   to `terms` (whole words, ignoring case and accents); a `pattern` becomes a FORBIDDEN_TERM
   `TextPattern`;
 - the other categories: a `pattern` becomes a `TextPattern` of the category's kind, and a `term`
-  too, through `term_pattern` (escaped, whole words, ignoring case), so it keeps its kind.
+  goes to `typed_terms` with that kind, matched like a FORBIDDEN_TERM term.
 """
 
 import re
@@ -47,7 +49,7 @@ from gradus.domain.safeguards import (
     ForbiddenTermSet,
     TextPattern,
     ViolationType,
-    term_pattern,
+    term_key,
 )
 from gradus.ports.forbidden_terms import ForbiddenTerms, InvalidForbiddenTerms
 
@@ -87,11 +89,13 @@ def _term(value: str) -> str:
 
 def _pattern(value: str) -> str:
     try:
-        re.compile(value)
+        compiled = re.compile(value)
     except (re.error, OverflowError, RecursionError):
         raise PydanticCustomError(
             "invalid_pattern", "must be a valid Python regular expression"
         ) from None
+    if compiled.fullmatch("") is not None:
+        raise PydanticCustomError("matches_empty_text", "must not match the empty text")
     return value
 
 
@@ -151,6 +155,7 @@ def _entries(language: _Language) -> list[tuple[str, int, _Entry]]:
 
 def _term_set(language: _Language) -> ForbiddenTermSet:
     terms: list[str] = []
+    typed_terms: list[tuple[ViolationType, str]] = []
     patterns: list[TextPattern] = []
     for category, _, entry in _entries(language):
         kind = CATEGORY_KINDS[category]
@@ -159,8 +164,10 @@ def _term_set(language: _Language) -> ForbiddenTermSet:
         elif entry.term is not None and kind is ViolationType.FORBIDDEN_TERM:
             terms.append(entry.term)
         elif entry.term is not None:
-            patterns.append(term_pattern(kind, entry.term))
-    return ForbiddenTermSet(terms=tuple(terms), patterns=tuple(patterns))
+            typed_terms.append((kind, entry.term))
+    return ForbiddenTermSet(
+        terms=tuple(terms), typed_terms=tuple(typed_terms), patterns=tuple(patterns)
+    )
 
 
 def read_forbidden_terms(path: Path) -> ForbiddenTermsResult:
@@ -186,7 +193,7 @@ def read_forbidden_terms(path: Path) -> ForbiddenTermsResult:
         seen: set[tuple[str, str]] = set()
         for category, position, entry in _entries(getattr(document, key)):
             if entry.term is not None:
-                field, value = "term", " ".join(entry.term.casefold().split())
+                field, value = "term", term_key(entry.term)
             else:
                 field, value = "pattern", str(entry.pattern)
             if (field, value) in seen:
@@ -196,12 +203,19 @@ def read_forbidden_terms(path: Path) -> ForbiddenTermsResult:
     if duplicates:
         return failure(*duplicates)
 
-    terms = ForbiddenTermList(
-        version=document.version,
-        by_language={
-            language: _term_set(getattr(document, key)) for language, key in _LANGUAGE_KEYS.items()
-        },
-    )
+    by_language: dict[ContentLanguage, ForbiddenTermSet] = {}
+    refused: list[ListFileError] = []
+    for language, key in _LANGUAGE_KEYS.items():
+        try:
+            by_language[language] = _term_set(getattr(document, key))
+        except ValueError:
+            refused.append(error("invalid_list", (key,)))
+    if refused:
+        return failure(*refused)
+    try:
+        terms = ForbiddenTermList(version=document.version, by_language=by_language)
+    except ValueError:
+        return failure(error("invalid_list"))
     return ForbiddenTermsResult(terms=terms, errors=())
 
 
@@ -212,7 +226,7 @@ class YamlForbiddenTerms(ForbiddenTerms):
         self._path = path
 
     def load(self) -> ForbiddenTermList:
-        """RN-808 and RN-908. Reads the file on each call; an invalid list raises."""
+        """RN-808. Reads the file on each call; an invalid list raises `InvalidForbiddenTerms`."""
         result = read_forbidden_terms(self._path)
         if result.terms is None:
             problems = "; ".join(error.describe() for error in result.errors)
