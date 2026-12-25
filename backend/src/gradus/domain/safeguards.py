@@ -9,6 +9,9 @@ Checks applied by the code to every text the LLM writes for the plan, before it 
   never the matched text. The forbidden terms and the patterns come from
   `data/forbidden_terms.yaml` (tasks 07.9 and 07.10) as arguments; this module holds no list
   content.
+- `ForbiddenTermList` and `ForbiddenTermSet` (task 07.9): the loaded list, with its version and,
+  per language, the `terms`, `typed_terms` and `patterns` that `violations` takes. `term_key` is
+  the folded form under which two terms are the same term.
 
 When in doubt, the checks err on the safe side: a false positive costs one regeneration (and at
 worst the neutral template), a false negative lets a forbidden text through.
@@ -18,16 +21,23 @@ Standard library only; no I/O.
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from types import MappingProxyType
+
+from gradus.domain.models import ContentLanguage
 
 __all__ = [
     "PATTERN_KINDS",
+    "TYPED_TERM_KINDS",
+    "ForbiddenTermList",
+    "ForbiddenTermSet",
     "TextPattern",
     "ViolationType",
     "check_numbers",
     "number_tokens",
+    "term_key",
     "violations",
 ]
 
@@ -51,6 +61,9 @@ PATTERN_KINDS: frozenset[ViolationType] = frozenset(
     }
 )
 """The violation types a pattern of the list may signal; URL is detected by fixed code only."""
+
+TYPED_TERM_KINDS: frozenset[ViolationType] = PATTERN_KINDS - {ViolationType.FORBIDDEN_TERM}
+"""The violation types a typed term may signal: a FORBIDDEN_TERM term goes in `terms`."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -182,9 +195,23 @@ _NOT_AFTER_WORD = r"(?<![^\W_])"
 _NOT_BEFORE_WORD = r"(?![^\W_])"
 
 
+def _words(folded: str) -> list[str]:
+    return [word for word in re.split(r"[\s\-]+", folded) if word]
+
+
+def term_key(term: str) -> str:
+    """RN-808: the form under which two terms of the list are the same term.
+
+    The term folded like the text `violations` reads (NFKC, without format characters, case and
+    accents), with its words split by spaces or hyphens and joined by one space: "fraco",
+    "FRÁCO" and "pós-graduação" / "pos graduacao" give the same key.
+    """
+    return " ".join(_words(_fold(term)))
+
+
 def _whole_words(folded: str) -> re.Pattern[str]:
     """Whole-word pattern for a folded phrase; its words may be split by spaces or hyphens."""
-    words = [word for word in re.split(r"[\s\-]+", folded) if word]
+    words = _words(folded)
     if not words:
         raise ValueError("a forbidden term must not be blank")
     return re.compile(_NOT_AFTER_WORD + r"[\s\-]+".join(map(re.escape, words)) + _NOT_BEFORE_WORD)
@@ -214,6 +241,12 @@ _URL = re.compile(
 )
 
 
+def _typed_term_pattern(kind: ViolationType, term: str) -> re.Pattern[str]:
+    if kind not in TYPED_TERM_KINDS:
+        raise ValueError(f"typed term kind must be one of {sorted(TYPED_TERM_KINDS)}, got {kind}")
+    return _whole_words(_fold(term))
+
+
 def _matches(pattern: re.Pattern[str], text: str) -> Iterable[str]:
     return (match.group(0) for match in pattern.finditer(text) if match.group(0))
 
@@ -230,6 +263,7 @@ def violations(
     terms: Iterable[str],
     patterns: Iterable[TextPattern],
     accepted_titles: Iterable[str],
+    typed_terms: Iterable[tuple[ViolationType, str]] = (),
 ) -> tuple[ViolationType, ...]:
     """RN-607 step 5, RN-605, RN-610, RN-808: the types of violation in `text`.
 
@@ -242,9 +276,14 @@ def violations(
       when it does not appear, as whole words and ignoring case and accents, in one of
       `accepted_titles` (the titles of the resources accepted by RN-607); a match that is empty
       once folded is ignored.
+    - `typed_terms` (task 07.9): a literal term of one of `TYPED_TERM_KINDS`, matched like a
+      FORBIDDEN_TERM term (whole words, ignoring case, accents, compatibility forms and format
+      characters), that signals its own kind. A CERTIFICATION_NAME term is subject to the same
+      accepted-title exemption as a pattern.
 
     Returns only the types, sorted and without repetition, never the matched text (RN-804). Every
-    term is checked, so a blank term is refused even when another one already matched.
+    term is checked, so a blank term, or a typed term of a kind outside `TYPED_TERM_KINDS`, is
+    refused even when another one already matched.
     """
     cleaned = _clean(text)
     folded = _fold(text)
@@ -255,6 +294,13 @@ def violations(
     if any(pattern.search(folded) for pattern in term_patterns):
         found.add(ViolationType.FORBIDDEN_TERM)
     titles = tuple(_fold(title) for title in accepted_titles)
+    typed = [(kind, term, _typed_term_pattern(kind, term)) for kind, term in typed_terms]
+    for kind, term, pattern in typed:
+        if not pattern.search(folded):
+            continue
+        if kind is ViolationType.CERTIFICATION_NAME and _in_accepted_title(term, titles):
+            continue
+        found.add(kind)
     for item in patterns:
         for matched in _matches(item.pattern, cleaned):
             if item.kind is ViolationType.CERTIFICATION_NAME and (
@@ -264,3 +310,49 @@ def violations(
             found.add(item.kind)
             break
     return tuple(sorted(found))
+
+
+# RN-808, RN-607 step 5, RN-605, RN-610: the loaded list (task 07.9).
+
+
+@dataclass(frozen=True, kw_only=True)
+class ForbiddenTermSet:
+    """RN-808, RN-607 step 5, RN-605, RN-610: the list of one language, as `violations` takes it.
+
+    `terms` are the FORBIDDEN_TERM phrases and `typed_terms` the literal terms of the other
+    categories, with their kind; both are compared as whole words on the folded text. `patterns`
+    are the list's regular expressions.
+    """
+
+    terms: tuple[str, ...]
+    typed_terms: tuple[tuple[ViolationType, str], ...]
+    patterns: tuple[TextPattern, ...]
+
+    def __post_init__(self) -> None:
+        for term in self.terms:
+            _whole_words(_fold(term))
+        for kind, term in self.typed_terms:
+            _typed_term_pattern(kind, term)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ForbiddenTermList:
+    """RN-808: the list of `data/forbidden_terms.yaml`, for pt and en, with its version (task 07.9).
+
+    Every `ContentLanguage` has a set (it may be empty): no generated text goes unchecked because
+    its language is missing from the list.
+    """
+
+    version: str
+    by_language: Mapping[ContentLanguage, ForbiddenTermSet]
+
+    def __post_init__(self) -> None:
+        if not self.version.strip():
+            raise ValueError("the list needs a version")
+        if set(self.by_language) != set(ContentLanguage):
+            raise ValueError("the list needs exactly one set per content language")
+        object.__setattr__(self, "by_language", MappingProxyType(dict(self.by_language)))
+
+    def for_language(self, language: ContentLanguage) -> ForbiddenTermSet:
+        """RN-808: the terms and patterns applied to a text in `language`."""
+        return self.by_language[language]
