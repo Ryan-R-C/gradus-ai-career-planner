@@ -143,7 +143,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     `mark_requirement(plan, requirement_id, status)` and `shows_draft_requirements_notice(matrix)`.
   - Done when: `uv run pytest tests/domain/test_plan.py -q` passes.
 
-- [ ] **07.3 Plan items: adjustments, proofs and study** · RN-604, RN-512, RN-605, RN-606, RN-602, RN-502 · Size M · Depends on: 07.1, stage 1 (01.15)
+- [x] **07.3 Plan items: adjustments, proofs and study** · RN-604, RN-512, RN-605, RN-606, RN-602, RN-502 · Size M · Depends on: 07.1, stage 1 (01.15)
   - Test first: `test_rn604_one_adjustment_per_accepted_conversation_evidence`;
     `test_rn604_at_most_max_resume_adjustments_of_the_highest_priority` (tie-break by the RN-505
     order and then by the order of the evidence); `test_rn604_adjustment_in_week_1_without_hours`;
