@@ -15,14 +15,13 @@ Updated on 2026-12-24 from GitHub. Up to 30 lines; the status of each task lives
 
 ## Next step
 
-Open stack, green, merge in this order: #92 (brings #88 and #90, 07.20, to `main`), then #94 (07.1, plan entities). Then 07.8 (safeguards for generated text, on 07.1) or 07.23 (link checker).
+Open stack, green, merge in this order: #92 (brings #88 and #90, 07.20, to `main`), then #94 (07.1, plan entities). Then 07.8 (safeguards for generated text, on 07.1) and the PR for #93 (four `Plan`/`PlanItem` fields in section 4, on 07.8; #77 is answered by 01.29 on `main`). Then 07.23 (link checker).
 
 ## Blockers
 
 - 02.7 waits for the author to download the CBO from `cbo.mte.gov.br` and the ESCO package; 02.8 to 02.11 and 03.2 depend on it.
-- Open rule questions: #77 (items outside the horizon; plan assembly needs it) and #93 (the five `Plan`/`PlanItem` extensions of 07.1 that section 4 does not name).
 - 01.27 waits for `MAX_PALAVRAS_ITEM_LISTA` in section 13 of the rules.
 
 ## Trama
 
-- Adopted on 2026-12-23 (#65). Still open: the owner creates the first release tag on trama, installs the plugin and the CLI from it, and approves the spec in their own terminal with `trama approve spec docs/spec/02-rules.md`.
+- Adopted on 2026-12-23 (#65). Still open: the owner creates the first release tag on trama, installs the plugin and the CLI from it, and approves the spec (the new `docs/business-rules.md` hash from #93) in their own terminal with `trama approve spec docs/spec/02-rules.md`.

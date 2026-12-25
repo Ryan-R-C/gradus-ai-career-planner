@@ -35,7 +35,8 @@ class Area(StrEnum):
 
 
 class ContentLanguage(StrEnum):
-    """Section 4 (`Profile.resume_language`): the language of a text, Portuguese or English.
+    """Section 4 (`Profile.resume_language`, `Plan.language`): the language of a text, Portuguese
+    or English.
 
     Also the language of a domain's pages in `data/allowed_domains.yaml` (RN-607, step 2).
     """
@@ -917,9 +918,14 @@ class PlanItem:
 
     A RESUME_ADJUSTMENT gets no hours and stays in week 1 (RN-604). Any other item is either
     scheduled, with positive hours in `Fraction` (like the allocation) and weeks from 1 with
-    start <= end, or has all three empty: whether such an item stays in `Plan.items` is left to
-    plan assembly (open question #77). The extensions the plan names
-    (`proof_type_id`, `neutral_text`) wait for section 4 to name them (golden rule 7).
+    start <= end, or has all three empty, as it comes out before scheduling (07.3); by the answer
+    to #77 (01.29), a gap whose items do not fit leaves whole to `Plan.overview`.
+
+    `proof_type_id` is the chosen `ProofType.id` the text was written for (RN-605: one of the
+    matrix's types or, in a draft matrix, one of the defaults): only a PROOF item has one. It is
+    None until the writing sets it, and it may stay None when the proof type was refused and the
+    text fell to the neutral template (07.13). `neutral_text` says whether the text is the item's
+    neutral template (RN-808), for the metrics. Neither keeps the person's text (issue #93).
     """
 
     id: str
@@ -933,6 +939,8 @@ class PlanItem:
     end_week: int | None
     resources: tuple[Resource, ...]
     status: PlanItemStatus
+    proof_type_id: str | None
+    neutral_text: bool
 
     def __post_init__(self) -> None:
         _require_text("id", self.id)
@@ -946,6 +954,12 @@ class PlanItem:
             raise ValueError("resources must be Resource entities")
         object.__setattr__(self, "resources", resources)
         object.__setattr__(self, "status", PlanItemStatus(self.status))
+        _require_optional_text("proof_type_id", self.proof_type_id)
+        if self.proof_type_id is not None and self.kind is not PlanItemType.PROOF:
+            raise ValueError(
+                f"RN-605: only a PROOF item has a proof_type_id, not a {self.kind} item"
+            )
+        _require_bool("neutral_text", self.neutral_text)
         if self.kind is PlanItemType.RESUME_ADJUSTMENT:
             if not (
                 self.weekly_hours is None
@@ -983,10 +997,13 @@ class PlanRequirement:
 class Plan:
     """Section 4. A version of the 90-day plan.
 
-    Records the matrix and profile it came from (RN-410). Invariants: item IDs unique, no
-    repeated ID in the competency lists and every scheduled item inside the horizon (RN-603).
-    The extensions the plan names (`language`, `prompt_versions`, `items_outside_horizon`) wait
-    for section 4 to name them (golden rule 7; the last one also for #77).
+    Records the matrix and profile it came from (RN-410), the language it was generated in
+    (RN-105; Q-07-8 (a): it keeps that language) and the version of each prompt that wrote its
+    texts (RN-908), as a read-only `{prompt: version}` mapping sorted by prompt name, empty before
+    any writing. Invariants: item IDs unique, no repeated ID in the competency lists and every
+    scheduled item inside the horizon (RN-603). The gaps that do not fit the horizon leave whole
+    to `overview` (#77, 01.29), so there is no separate list of items outside the horizon (#93).
+    Copy and pickle as in `Rung`.
     """
 
     id: str
@@ -1004,6 +1021,8 @@ class Plan:
     to_confirm: tuple[str, ...]
     overview: tuple[str, ...]
     draft_matrix: bool
+    language: ContentLanguage
+    prompt_versions: Mapping[str, str] = field(hash=False)
 
     def __post_init__(self) -> None:
         _require_text("id", self.id)
@@ -1036,3 +1055,17 @@ class Plan:
                 )
         object.__setattr__(self, "items", items)
         _require_bool("draft_matrix", self.draft_matrix)
+        object.__setattr__(self, "language", ContentLanguage(self.language))
+        if not isinstance(self.prompt_versions, Mapping):
+            raise ValueError("prompt_versions must be a {prompt: version} mapping")
+        for prompt, version in self.prompt_versions.items():
+            _require_text("prompt name in prompt_versions", prompt)
+            _require_text(f"version of {prompt} in prompt_versions", version)
+        object.__setattr__(
+            self, "prompt_versions", MappingProxyType(dict(sorted(self.prompt_versions.items())))
+        )
+
+    def __reduce__(self) -> tuple[object, ...]:
+        values = {f.name: getattr(self, f.name) for f in fields(self)}
+        values["prompt_versions"] = dict(self.prompt_versions)
+        return (_rebuild, (type(self), values))
