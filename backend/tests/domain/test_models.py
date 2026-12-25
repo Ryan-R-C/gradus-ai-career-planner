@@ -897,6 +897,8 @@ def _plan(**changes: object) -> Plan:
         "to_confirm": (),
         "overview": (),
         "draft_matrix": False,
+        "language": ContentLanguage.PT,
+        "prompt_versions": {"write_proof": "v1"},
     }
     values.update(changes)
     return Plan(**values)  # type: ignore[arg-type]
@@ -1056,4 +1058,45 @@ def test_section4_topic_points_to_competency_indicator_and_position() -> None:
 def test_section4_plan_entities_survive_copy_and_pickle() -> None:
     plan = _plan()
     assert copy.deepcopy(plan) == plan
+    assert dict(copy.deepcopy(plan).prompt_versions) == {"write_proof": "v1"}
     assert pickle.loads(pickle.dumps(plan)) == plan
+
+
+def test_section4_plan_records_its_language_and_prompt_versions() -> None:
+    """RN-105 and RN-908, by the answer to #93: the plan keeps its language and prompts."""
+    plan = _plan(language="EN")
+    assert plan.language is ContentLanguage.EN
+    assert dict(plan.prompt_versions) == {"write_proof": "v1"}
+    with pytest.raises(TypeError):
+        plan.prompt_versions["write_proof"] = "v2"  # type: ignore[index]
+    for changes in (
+        {"language": "FR"},
+        {"prompt_versions": [("write_proof", "v1")]},
+        {"prompt_versions": {"": "v1"}},
+        {"prompt_versions": {"write_proof": " "}},
+    ):
+        with pytest.raises(ValueError, match=r"ContentLanguage|prompt"):
+            _plan(**changes)
+
+
+def test_section4_proof_type_only_on_a_proof_item() -> None:
+    """RN-605, by the answer to #93: only a PROOF item records the proof type chosen."""
+    proof = _item(kind=PlanItemType.PROOF, proof_type_id="repository")
+    assert proof.proof_type_id == "repository"
+    assert _item().proof_type_id is None
+    for changes in (
+        {"kind": PlanItemType.STUDY, "proof_type_id": "repository"},
+        {"kind": PlanItemType.PROOF, "proof_type_id": " "},
+    ):
+        with pytest.raises(ValueError, match="proof_type_id"):
+            _item(**changes)
+    with pytest.raises(ValueError, match="proof_type_id"):
+        _adjustment(proof_type_id="repository")
+
+
+def test_section4_neutral_text_is_a_flag_false_by_default() -> None:
+    """RN-808, by the answer to #93: whether the text is the item's neutral template."""
+    assert _item().neutral_text is False
+    assert _item(neutral_text=True).neutral_text is True
+    with pytest.raises(ValueError, match="neutral_text"):
+        _item(neutral_text="yes")

@@ -918,8 +918,8 @@ class PlanItem:
     A RESUME_ADJUSTMENT gets no hours and stays in week 1 (RN-604). Any other item is either
     scheduled, with positive hours in `Fraction` (like the allocation) and weeks from 1 with
     start <= end, or has all three empty: whether such an item stays in `Plan.items` is left to
-    plan assembly (open question #77). The extensions the plan names
-    (`proof_type_id`, `neutral_text`) wait for section 4 to name them (golden rule 7).
+    plan assembly. `proof_type_id` (RN-605) is set only on a PROOF item; `neutral_text` (RN-808)
+    says the text is the item's neutral template. Both joined section 4 with the answer to #93.
     """
 
     id: str
@@ -933,10 +933,16 @@ class PlanItem:
     end_week: int | None
     resources: tuple[Resource, ...]
     status: PlanItemStatus
+    proof_type_id: str | None = None
+    neutral_text: bool = False
 
     def __post_init__(self) -> None:
         _require_text("id", self.id)
         object.__setattr__(self, "kind", PlanItemType(self.kind))
+        _require_optional_text("proof_type_id", self.proof_type_id)
+        if self.proof_type_id is not None and self.kind is not PlanItemType.PROOF:
+            raise ValueError("RN-605: only a PROOF item has a proof_type_id")
+        _require_bool("neutral_text", self.neutral_text)
         _require_text("competency_id (RN-602)", self.competency_id)
         object.__setattr__(self, "evidence_ids", _id_tuple("evidence_ids", self.evidence_ids))
         _require_text("text", self.text)
@@ -983,10 +989,14 @@ class PlanRequirement:
 class Plan:
     """Section 4. A version of the 90-day plan.
 
-    Records the matrix and profile it came from (RN-410). Invariants: item IDs unique, no
-    repeated ID in the competency lists and every scheduled item inside the horizon (RN-603).
-    The extensions the plan names (`language`, `prompt_versions`, `items_outside_horizon`) wait
-    for section 4 to name them (golden rule 7; the last one also for #77).
+    Records the matrix and profile it came from (RN-410), the language it was written in
+    (RN-105) and the prompt versions that wrote it (RN-908); the last two joined section 4 with
+    the answer to #93. Invariants: item IDs unique, no repeated ID in the competency lists and
+    every scheduled item inside the horizon (RN-603). What leaves the horizon goes to
+    `overview` (#77).
+
+    Copy and pickle work (`__reduce__`); `dataclasses.asdict` does not, because of the
+    `MappingProxyType`: adapters convert field by field.
     """
 
     id: str
@@ -1004,6 +1014,8 @@ class Plan:
     to_confirm: tuple[str, ...]
     overview: tuple[str, ...]
     draft_matrix: bool
+    language: ContentLanguage
+    prompt_versions: Mapping[str, str] = field(hash=False)
 
     def __post_init__(self) -> None:
         _require_text("id", self.id)
@@ -1036,3 +1048,16 @@ class Plan:
                 )
         object.__setattr__(self, "items", items)
         _require_bool("draft_matrix", self.draft_matrix)
+        object.__setattr__(self, "language", ContentLanguage(self.language))
+        if not isinstance(self.prompt_versions, Mapping):
+            raise ValueError("prompt_versions must be a {prompt: version} mapping")
+        versions = dict(self.prompt_versions)
+        for name, version in versions.items():
+            _require_text("prompt name", name)
+            _require_text("prompt version", version)
+        object.__setattr__(self, "prompt_versions", MappingProxyType(versions))
+
+    def __reduce__(self) -> tuple[object, ...]:
+        values = {f.name: getattr(self, f.name) for f in fields(self)}
+        values["prompt_versions"] = dict(self.prompt_versions)
+        return (_rebuild, (type(self), values))
