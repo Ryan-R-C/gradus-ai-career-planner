@@ -941,7 +941,7 @@ class PlanItem:
         object.__setattr__(self, "kind", PlanItemType(self.kind))
         _require_optional_text("proof_type_id", self.proof_type_id)
         if self.proof_type_id is not None and self.kind is not PlanItemType.PROOF:
-            raise ValueError("RN-605: only a PROOF item has a proof_type_id")
+            raise ValueError("section 4: only a PROOF item has a proof_type_id (RN-605)")
         _require_bool("neutral_text", self.neutral_text)
         _require_text("competency_id (RN-602)", self.competency_id)
         object.__setattr__(self, "evidence_ids", _id_tuple("evidence_ids", self.evidence_ids))

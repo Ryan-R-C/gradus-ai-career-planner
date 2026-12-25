@@ -1069,13 +1069,14 @@ def test_section4_plan_records_its_language_and_prompt_versions() -> None:
     assert dict(plan.prompt_versions) == {"write_proof": "v1"}
     with pytest.raises(TypeError):
         plan.prompt_versions["write_proof"] = "v2"  # type: ignore[index]
-    for changes in (
-        {"language": "FR"},
-        {"prompt_versions": [("write_proof", "v1")]},
-        {"prompt_versions": {"": "v1"}},
-        {"prompt_versions": {"write_proof": " "}},
+    assert dict(_plan(prompt_versions={}).prompt_versions) == {}
+    for changes, message in (
+        ({"language": "FR"}, "ContentLanguage"),
+        ({"prompt_versions": [("write_proof", "v1")]}, "mapping"),
+        ({"prompt_versions": {"": "v1"}}, "prompt name"),
+        ({"prompt_versions": {"write_proof": " "}}, "prompt version"),
     ):
-        with pytest.raises(ValueError, match=r"ContentLanguage|prompt"):
+        with pytest.raises(ValueError, match=message):
             _plan(**changes)
 
 
