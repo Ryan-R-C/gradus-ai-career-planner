@@ -15,7 +15,7 @@ from dataclasses import replace
 from typing import Final
 
 from gradus.domain.evidence import AcceptedLevel
-from gradus.domain.gaps import GapMap, strengths
+from gradus.domain.gaps import GapMap, priority_rank, strengths
 from gradus.domain.models import (
     CompetencyAssessment,
     EvidenceOrigin,
@@ -28,7 +28,6 @@ from gradus.domain.models import (
     PlanItemStatus,
     PlanItemType,
     PlanRequirement,
-    Priority,
     RequirementStatus,
     Topic,
 )
@@ -314,7 +313,6 @@ def study_items(
 # ------------------------------------- "to confirm", strengths and requirements (task 07.2)
 
 _UNRESOLVED_KINDS: Final = frozenset({GapType.PENDING, GapType.UNCLASSIFIED})
-_PRIORITY_RANK: Final = {Priority.HIGH: 0, Priority.MEDIUM: 1, Priority.LOW: 2}
 _PERSON_STATUSES: Final = frozenset(
     {RequirementStatus.HAVE, RequirementStatus.DO_NOT_HAVE, RequirementStatus.IN_PROGRESS}
 )
@@ -327,11 +325,11 @@ def competencies_to_confirm(gap_map: GapMap) -> tuple[str, ...]:
     (RN-513). Only competency IDs come out: "to confirm" has no hours and no item, so it stays
     outside the track (RN-609); `proof_items` and `study_items` generate nothing for these gaps.
 
-    Inside a priority level the gaps keep the map's order, which is RN-505's (`sort_gaps`); by
-    Q-01-10 (A) that is also the final order, but the tie-break and its test belong to 07.6.
+    Within a priority level the order is the map's; 07.6 sorts by the full RN-505 order
+    (Q-01-10 (A)).
     """
     gaps = [gap for gap in _require_gap_map(gap_map).gaps if gap.kind in _UNRESOLVED_KINDS]
-    ranked = sorted(enumerate(gaps), key=lambda pair: (_PRIORITY_RANK[pair[1].priority], pair[0]))
+    ranked = sorted(enumerate(gaps), key=lambda pair: (priority_rank(pair[1].priority), pair[0]))
     return tuple(gap.competency_id for _, gap in ranked)
 
 
@@ -376,8 +374,8 @@ def mark_requirement(plan: Plan, requirement_id: str, status: RequirementStatus)
 
     Only that requirement's status changes; the plan received stays as it was. A requirement
     that is not in the plan is a `ValueError`. So is NOT_PROVIDED: the rule's literal reading is
-    that it means "without an answer" and is not one of the person's marks (author question:
-    may the person clear an answer back to NOT_PROVIDED?).
+    that it means "without an answer" and is not one of the person's marks (whether the person
+    may clear an answer back to NOT_PROVIDED is issue #108).
     """
     if not isinstance(plan, Plan):
         raise ValueError(f"plan must be a Plan: {type(plan).__name__}")

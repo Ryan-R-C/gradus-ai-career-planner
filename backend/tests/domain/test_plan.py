@@ -693,13 +693,7 @@ def test_rn513_gap_not_resolved_at_the_end_of_the_interview_goes_to_to_confirm()
     gap_map = _gap_map({"D": GapType.COMPETENCY, "A": GapType.PENDING})
     reason = interview_end_reason(gap_map, questions_asked=2, wants_to_stop=False, max_questions=2)
     assert reason is InterviewEndReason.QUESTION_LIMIT
-    unresolved = {
-        gap.competency_id
-        for gap in gap_map.gaps
-        if gap.kind in (GapType.PENDING, GapType.UNCLASSIFIED)
-    }
-    assert unresolved == {_cid(letter) for letter in "ABCEF"}
-    assert set(competencies_to_confirm(gap_map)) == unresolved
+    assert competencies_to_confirm(gap_map) == tuple(_cid(letter) for letter in "ABEFC")
 
 
 def test_rn506_strengths_from_the_stage_1_set_enter_the_plan() -> None:
@@ -822,12 +816,9 @@ def test_rn608_marking_an_unknown_requirement_or_not_provided_is_an_error() -> N
 
 
 def test_rn608_status_is_not_deduced_from_the_resume() -> None:
-    """A profile with resume evidence that cites the requirement stays NOT_PROVIDED: the function
-    only receives the matrix, so it cannot read the resume."""
+    """The guard is the signature: `plan_requirements` takes only the matrix, so no resume or
+    profile can reach it, and every requirement comes out NOT_PROVIDED until the person marks it."""
     matrix = _requirements_matrix()
-    cited = matrix.formal_requirements[0].description.pt
-    evidence = factories.resume_evidence(f"Formação concluída: {cited}", cited)
-    assert cited in evidence.excerpt
     assert list(inspect.signature(plan_requirements).parameters) == ["matrix"]
     assert all(
         requirement.status is RequirementStatus.NOT_PROVIDED
@@ -836,25 +827,36 @@ def test_rn608_status_is_not_deduced_from_the_resume() -> None:
 
 
 def test_rn408_formal_requirement_never_becomes_a_gap_or_an_item() -> None:
-    matrix = _requirements_matrix()
-    requirement_ids = {requirement.id for requirement in matrix.formal_requirements}
-    gap_map = compute_gaps(matrix, RUNG, [])
-    kinds = dict(zip("ABCDEF", (GapType.EVIDENCE, GapType.COMPETENCY) * 3, strict=True))
-    classified = _gap_map(kinds, matrix=matrix)
-    items = (
-        *proof_items(classified, []),
-        *study_items(
-            classified,
-            [_topic(letter, 1) for letter in "ABCDEF"],
-            [],
-            max_topics_per_gap=MAX_TOPICS_PER_GAP,
-        ),
-    )
-    assert items
-    assert not requirement_ids & {gap.competency_id for gap in gap_map.gaps}
-    assert not requirement_ids & {item.competency_id for item in items}
-    assert not requirement_ids & set(competencies_to_confirm(gap_map))
-    assert {r.requirement_id for r in plan_requirements(matrix)} == requirement_ids
+    """The same matrix with and without formal requirements gives the same gaps, items and "to
+    confirm": the requirements change nothing outside their own block."""
+    with_requirements = _requirements_matrix()
+    without_requirements = dataclasses.replace(with_requirements, formal_requirements=())
+    kinds = {
+        "A": GapType.EVIDENCE,
+        "B": GapType.COMPETENCY,
+        "C": GapType.PENDING,
+        "D": GapType.COMPETENCY,
+        "E": GapType.UNCLASSIFIED,
+        "F": GapType.EVIDENCE,
+    }
+    topics = [_topic(letter, 1) for letter in "ABCDEF"]
+
+    def outputs(matrix: Matrix) -> tuple[object, ...]:
+        classified = _gap_map(kinds, matrix=matrix)
+        return (
+            compute_gaps(matrix, RUNG, []),
+            proof_items(classified, []),
+            study_items(classified, topics, [], max_topics_per_gap=MAX_TOPICS_PER_GAP),
+            competencies_to_confirm(classified),
+        )
+
+    first = outputs(with_requirements)
+    assert all(first[1:])
+    assert first == outputs(without_requirements)
+    assert [r.requirement_id for r in plan_requirements(with_requirements)] == [
+        "REQ-FIC-1",
+        "REQ-FIC-2",
+    ]
 
 
 def test_rn408_draft_matrix_without_requirements_and_with_notice() -> None:
