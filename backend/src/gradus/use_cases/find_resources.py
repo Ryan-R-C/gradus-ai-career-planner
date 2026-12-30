@@ -33,8 +33,10 @@ from gradus.ports.web_search import SearchLanguage, WebSearch
 
 DEFAULT_MAX_SEARCH_RESULTS: Final = 10
 """How many raw results the provider is asked for, so that results outside the list or refused
-by the checker still leave room for `MAX_LINKS_PER_TOPIC` links. A technical limit (cost of each
-search and of each check), not a section 13 parameter, like the checker's limits (ADR 0005)."""
+by the checker still leave room for `MAX_LINKS_PER_TOPIC` links. A technical choice of task
+07.25 (cost of each search and of each check), recorded in its entry of
+docs/plan/stage-07-plan.md; not a section 13 parameter. ADR 0005 covers only the checker's
+limits, not this one."""
 
 _SEARCH_LANGUAGE: Final[dict[ContentLanguage, SearchLanguage]] = {
     ContentLanguage.PT: "pt",
@@ -61,6 +63,10 @@ class FindResources:
 
     The limits come from `config.Parameters` through whoever composes the application;
     `allowed_domains` is the list already loaded through the `AllowedDomains` port.
+
+    The final result is cached even when it is empty because checks failed for a temporary
+    reason (provider error, timeout, network error, `INCOMPLETE_CHECK`); whether such a search
+    should be cached is rule question #112, and the behavior stays as it is until the answer.
     """
 
     def __init__(
@@ -113,7 +119,11 @@ class FindResources:
     def _look_up(
         self, query: str, area: Area, language: ContentLanguage, today: date
     ) -> tuple[Resource, ...]:
-        """RN-607, steps 2 to 4: filter by the list, then check in order until the limit."""
+        """RN-607, steps 2 to 4: filter by the list, then check in order until the limit.
+
+        The result, empty or not, is cached by `find`, including links refused for a temporary
+        reason (rule question #112).
+        """
         results = self._search.search(query, _SEARCH_LANGUAGE[language], self._max_results)
         accepted: list[Resource] = []
         seen: set[str] = set()

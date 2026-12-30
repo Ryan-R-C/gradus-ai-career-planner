@@ -5,6 +5,8 @@ the URLs, so no test asserts anything about a real site.
 """
 
 import datetime
+import inspect
+import typing
 from collections.abc import Mapping
 
 import pytest
@@ -17,9 +19,9 @@ from gradus.config import Parameters
 from gradus.domain.models import Area, ContentLanguage, Matrix, Resource, Topic
 from gradus.domain.resources import AllowedDomain, AllowedDomainList, domain_allowed
 from gradus.ports.link_checker import Refusal, RefusalReason, VerifiedLink
-from gradus.ports.search_cache import CacheKey
+from gradus.ports.search_cache import CachedSearch, CacheKey
 from gradus.ports.web_search import SearchLanguage, SearchQuery, SearchResult
-from gradus.use_cases.find_resources import FindResources, TopicResources
+from gradus.use_cases.find_resources import FindResources, TopicResources, topic_query
 from tests.domain.factories import (
     conversation_evidence,
     example,
@@ -95,6 +97,18 @@ class FakeChecker:
         )
 
 
+class RecordingCache(MemorySearchCache):
+    """`MemorySearchCache` that also records the keys it stored, in order."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stored_keys: list[CacheKey] = []
+
+    def put(self, key: CacheKey, entry: CachedSearch) -> None:
+        self.stored_keys.append(key)
+        super().put(key, entry)
+
+
 def _entry(domain: str, *, subdomains: bool = False) -> AllowedDomain:
     return AllowedDomain(
         domain=domain,
@@ -167,16 +181,35 @@ def test_section13_max_links_per_topic_3_and_search_cache_days_30() -> None:
 
 
 def test_rn607_1_query_without_resume_or_conversation_text() -> None:
-    """Canary sentences sit in the person's evidence for the same competency; the query that the
-    fake records holds only the matrix indicator's text, in the plan's language."""
+    """The guarantee is structural: `FindResources.find` and `topic_query` accept only a
+    `Topic`, a `Matrix` and a `ContentLanguage`, so no text of the person can reach the query,
+    and the query stored in the cache is the normalized indicator text. The canary sentences in
+    the person's evidence only document the intent: they are never passed in, so on their own
+    they could not fail."""
+    for function, skip in ((FindResources.find, 1), (topic_query, 0)):
+        parameters = list(inspect.signature(function).parameters)[skip:]
+        hints = typing.get_type_hints(function)
+        assert [hints[name] for name in parameters] == [Topic, Matrix, ContentLanguage]
+
     canaries = [
         resume_evidence(CANARY_RESUME_SENTENCE),
         conversation_evidence(CANARY_MESSAGE, concrete_example=example()),
     ]
     search = FakeWebSearch()
+    cache = RecordingCache()
 
     for language in ContentLanguage:
-        _find(_finder(search), matrix=fictitious_matrix(), language=language)
+        _find(_finder(search, cache=cache), matrix=fictitious_matrix(), language=language)
+
+    for language, text in (
+        (ContentLanguage.PT, "fictitious indicator a2 (pt)"),
+        (ContentLanguage.EN, "fictitious indicator a2 (en)"),
+    ):
+        assert cache.get(CacheKey(query=text, language=language, area=Area.TECHNOLOGY))
+    assert [key.query for key in cache.stored_keys] == [
+        "fictitious indicator a2 (pt)",
+        "fictitious indicator a2 (en)",
+    ]
 
     assert [query.text for query in search.queries] == [
         "Fictitious indicator A2 (pt)",

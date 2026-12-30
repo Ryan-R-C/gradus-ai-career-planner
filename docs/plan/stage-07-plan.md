@@ -429,7 +429,9 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     `use_cases/find_resources.py`: query built only with fields of the `Topic` and of the matrix,
     in the plan's language; filter by the list; checking in the provider's order until
     `MAX_LINKS_PER_TOPIC` are accepted; `accessed_on` through the `Clock` port; cache for
-    `SEARCH_CACHE_DAYS`, including an empty result.
+    `SEARCH_CACHE_DAYS`, including an empty result. The provider is asked for
+    `DEFAULT_MAX_SEARCH_RESULTS = 10` raw results per query, a technical choice (cost of searches
+    and checks), not a section 13 parameter.
   - Done when: the tests pass; `MAX_LINKS_PER_TOPIC` and `SEARCH_CACHE_DAYS` in `config.py`.
 
 - [ ] **07.26 Resources of the proofs** (Q-07-3 answered in #8: option (b)) · RN-605, RN-607 · Size S · Depends on: 07.13, 07.25
