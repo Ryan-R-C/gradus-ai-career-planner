@@ -9,7 +9,7 @@ A pessoa envia o currículo, conta como se vê, define aonde quer chegar e receb
 90 dias. Cada competência atribuída aponta o trecho do currículo ou da conversa que a sustenta,
 e cada lacuna vira uma ação: ajuste no currículo, prova a construir ou trilha de estudo.
 
-![Como cada lacuna vira uma ação no plano: o código pergunta se a pessoa pulou, se trouxe um exemplo válido, se o nível aceito alcança o esperado e se ela diz que conhece, e classifica a lacuna como PENDING (a confirmar), INFORMATION (ajuste no currículo), COMPETENCY (trilha de estudo) ou EVIDENCE (prova a construir), como na RN-510](docs/assets/classificacao.png)
+![Como cada lacuna vira uma ação no plano (imagem em inglês): o código pergunta se a pessoa pulou, se trouxe um exemplo válido, se o nível aceito alcança o esperado e se ela diz que conhece, e classifica a lacuna como PENDING (a confirmar), INFORMATION (ajuste no currículo), COMPETENCY (trilha de estudo) ou EVIDENCE (prova a construir), como na RN-510](docs/assets/gap-classification.png)
 
 > Em construção. O README de portfólio, com os números da avaliação contra um LLM sozinho,
 > chega na etapa 14 do plano.
@@ -32,7 +32,7 @@ testes, lint, tipos e os contratos da Clean Architecture; dúvidas sobre as regr
 `duvida-rn` para o autor decidir. Detalhes em
 [`docs/adr/0002-agent-driven-development.pt-BR.md`](docs/adr/0002-agent-driven-development.pt-BR.md).
 
-![Camadas do backend e os contratos do import-linter que o CI confere: domain não importa nenhuma outra camada, ports só importam o domain, use_cases e adapters só importam domain e ports; as camadas api e use_cases ainda estão em construção](docs/assets/camadas.png)
+![Camadas do backend e os contratos do import-linter que o CI confere (imagem em inglês): domain não importa nenhuma outra camada, ports só importam o domain, use_cases e adapters só importam domain e ports; as camadas api e use_cases ainda estão em construção](docs/assets/layers.png)
 
 O código é escrito em inglês. As regras têm a fonte em inglês, com os nomes do código, e uma
 tradução em português, cujos nomes o [glossário](docs/glossary.pt-BR.md) liga aos do código.
