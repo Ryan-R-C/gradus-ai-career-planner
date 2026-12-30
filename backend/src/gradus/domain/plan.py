@@ -6,22 +6,29 @@ RN-512), proofs (RN-605) and study (RN-606), each pointing to its competency and
 evidence, never by an LLM (RN-502, RN-601); the text fields are written later (07.12 to 07.14)
 and the hours and weeks of PROOF and STUDY items come from 07.4. Section 13 parameters
 (`HORIZON_WEEKS`, `MAX_RESUME_ADJUSTMENTS`, `MAX_TOPICS_PER_GAP`) reach the domain as keyword
-arguments. Standard library only.
+arguments. Task 07.2 brings the "to confirm" list (RN-609, RN-513), the strengths that enter the
+plan (RN-506) and the formal requirements block (RN-608, RN-408). Standard library only.
 """
 
 from collections.abc import Iterable
+from dataclasses import replace
 from typing import Final
 
 from gradus.domain.evidence import AcceptedLevel
-from gradus.domain.gaps import GapMap
+from gradus.domain.gaps import GapMap, priority_rank, strengths
 from gradus.domain.models import (
     CompetencyAssessment,
     EvidenceOrigin,
     Gap,
     GapType,
+    Matrix,
+    MatrixSource,
+    Plan,
     PlanItem,
     PlanItemStatus,
     PlanItemType,
+    PlanRequirement,
+    RequirementStatus,
     Topic,
 )
 
@@ -301,3 +308,100 @@ def study_items(
                 )
             )
     return tuple(items)
+
+
+# ------------------------------------- "to confirm", strengths and requirements (task 07.2)
+
+_UNRESOLVED_KINDS: Final = frozenset({GapType.PENDING, GapType.UNCLASSIFIED})
+_PERSON_STATUSES: Final = frozenset(
+    {RequirementStatus.HAVE, RequirementStatus.DO_NOT_HAVE, RequirementStatus.IN_PROGRESS}
+)
+
+
+def competencies_to_confirm(gap_map: GapMap) -> tuple[str, ...]:
+    """RN-609 and RN-513: the PENDING and UNCLASSIFIED gaps, by priority (HIGH, MEDIUM, LOW).
+
+    Called with the map as the interview left it, these are the gaps not resolved at its end
+    (RN-513). Only competency IDs come out: "to confirm" has no hours and no item, so it stays
+    outside the track (RN-609); `proof_items` and `study_items` generate nothing for these gaps.
+
+    Within a priority level the order is the map's; 07.6 sorts by the full RN-505 order
+    (Q-01-10 (A)).
+    """
+    gaps = [gap for gap in _require_gap_map(gap_map).gaps if gap.kind in _UNRESOLVED_KINDS]
+    ranked = sorted(enumerate(gaps), key=lambda pair: (priority_rank(pair[1].priority), pair[0]))
+    return tuple(gap.competency_id for _, gap in ranked)
+
+
+def plan_strengths(
+    matrix: Matrix, gap_map: GapMap, assessments: Iterable[CompetencyAssessment]
+) -> tuple[str, ...]:
+    """RN-506: the strengths that enter the plan, exactly the stage 1 set (`gaps.strengths`).
+
+    The set becomes a tuple in the matrix's competency order, so the same inputs always give the
+    same plan (RN-502). That order is provisional: the display order of Q-01-10 (A) (priority,
+    then position in the matrix) is applied by 07.6. Errors as in `gaps.strengths`.
+    """
+    chosen = strengths(matrix, gap_map, assessments)
+    return tuple(competency.id for competency in matrix.competencies if competency.id in chosen)
+
+
+def plan_requirements(matrix: Matrix) -> tuple[PlanRequirement, ...]:
+    """RN-608 and RN-408: the target matrix's formal requirements, all NOT_PROVIDED.
+
+    One entry per `Matrix.formal_requirements`, in the matrix's order; the official source stays
+    in the matrix's `FormalRequirement` (which requires it), found by `requirement_id`. The
+    status is never deduced (RN-608): this function receives only the matrix, never the resume
+    or the profile; only the person changes it (`mark_requirement`). A DRAFT matrix has no
+    requirements (RN-408), so it gives an empty block, and the plan shows the notice instead
+    (`shows_draft_requirements_notice`); a DRAFT that lists any is a `ValueError`.
+    """
+    if not isinstance(matrix, Matrix):
+        raise ValueError(f"matrix must be a Matrix: {type(matrix).__name__}")
+    if matrix.source is MatrixSource.DRAFT and matrix.formal_requirements:
+        raise ValueError(
+            f"RN-408: the draft matrix {matrix.id} lists formal requirements; they come only "
+            "from a curated matrix"
+        )
+    return tuple(
+        PlanRequirement(requirement_id=requirement.id, status=RequirementStatus.NOT_PROVIDED)
+        for requirement in matrix.formal_requirements
+    )
+
+
+def mark_requirement(plan: Plan, requirement_id: str, status: RequirementStatus) -> Plan:
+    """RN-608: the person marks a requirement HAVE, DO_NOT_HAVE or IN_PROGRESS; a new Plan.
+
+    Only that requirement's status changes; the plan received stays as it was. A requirement
+    that is not in the plan is a `ValueError`. So is NOT_PROVIDED: the rule's literal reading is
+    that it means "without an answer" and is not one of the person's marks (whether the person
+    may clear an answer back to NOT_PROVIDED is issue #108).
+    """
+    if not isinstance(plan, Plan):
+        raise ValueError(f"plan must be a Plan: {type(plan).__name__}")
+    status = RequirementStatus(status)
+    if status not in _PERSON_STATUSES:
+        raise ValueError(
+            f"RN-608: the person marks HAVE, DO_NOT_HAVE or IN_PROGRESS, not {status.value}"
+        )
+    if requirement_id not in {r.requirement_id for r in plan.requirements}:
+        raise ValueError(f"requirement {requirement_id!r} is not in plan {plan.id}")
+    return replace(
+        plan,
+        requirements=tuple(
+            replace(r, status=status) if r.requirement_id == requirement_id else r
+            for r in plan.requirements
+        ),
+    )
+
+
+def shows_draft_requirements_notice(matrix: Matrix) -> bool:
+    """RN-408: whether the plan shows the notice on formal requirements in place of the block.
+
+    True exactly for a DRAFT matrix, which never lists requirements. A curated matrix without
+    requirements shows neither the block's entries nor the notice. The notice's text is the
+    fixed text key of 07.7, never written here.
+    """
+    if not isinstance(matrix, Matrix):
+        raise ValueError(f"matrix must be a Matrix: {type(matrix).__name__}")
+    return matrix.source is MatrixSource.DRAFT

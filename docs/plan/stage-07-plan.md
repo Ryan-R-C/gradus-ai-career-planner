@@ -127,7 +127,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     does not fit leaves whole to `Plan.overview`. Hours in `Fraction`, like the allocation.
   - Done when: `uv run pytest tests/domain/test_models.py -q` and `uv run mypy src` pass.
 
-- [ ] **07.2 "To confirm", strengths and formal requirements** · RN-609, RN-513, RN-506, RN-608, RN-408 · Size M · Depends on: 07.1, stage 2
+- [x] **07.2 "To confirm", strengths and formal requirements** · RN-609, RN-513, RN-506, RN-608, RN-408 · Size M · Depends on: 07.1, stage 2
   - Test first: `test_rn609_pending_and_unclassified_go_to_to_confirm`;
     `test_rn609_to_confirm_by_priority_high_before_medium_before_low` (only the priority level;
     the tie-break belongs to 07.6); `test_rn609_to_confirm_without_hours_and_outside_the_track`;
