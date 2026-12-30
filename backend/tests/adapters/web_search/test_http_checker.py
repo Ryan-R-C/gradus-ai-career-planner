@@ -1,0 +1,445 @@
+"""HTTP link checker: https only, redirects one by one, 2xx only and extraction (RN-607, step 3;
+task 07.23).
+
+A fake transport stands in for the network: no test opens a connection. Only reserved names
+(RFC 2606: `example.org`, `.test`, `.invalid`) appear here.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import date
+from itertools import pairwise
+
+import pytest
+
+from gradus.adapters.web_search.http_checker import (
+    DEFAULT_USER_AGENT,
+    FetchedPage,
+    HttpChecker,
+    HttpResponse,
+    TransportError,
+    UrllibTransport,
+    extract_page,
+)
+from gradus.domain.models import Area, ContentLanguage
+from gradus.domain.resources import AllowedDomain, AllowedDomainList
+from gradus.ports.link_checker import LinkChecker, Refusal, RefusalReason, VerifiedLink
+
+HTML = "text/html; charset=utf-8"
+PAGE = (
+    b"<!doctype html><html><head><title>  Python  testing guide </title>"
+    b"<style>body { color: red }</style><script>var hidden = 1;</script></head>"
+    b"<body><nav>Menu</nav><h1>Testing with pytest</h1>\n<p>Write   the test first.</p>"
+    b"<noscript>Enable scripts</noscript></body></html>"
+)
+
+
+@dataclass
+class FakeTransport:
+    """Answers each URL with a fixed response and records every request, in order."""
+
+    responses: Mapping[str, HttpResponse | TransportError]
+    requests: list[str] = field(default_factory=list)
+    headers: list[Mapping[str, str]] = field(default_factory=list)
+    limits: list[tuple[int, float]] = field(default_factory=list)
+
+    def get(
+        self, url: str, *, headers: Mapping[str, str], max_bytes: int, timeout: float
+    ) -> HttpResponse:
+        self.requests.append(url)
+        self.headers.append(dict(headers))
+        self.limits.append((max_bytes, timeout))
+        response = self.responses.get(url)
+        if response is None:
+            raise AssertionError(f"unexpected request to {url}")
+        if isinstance(response, TransportError):
+            raise response
+        return response
+
+
+def _ok(body: bytes = PAGE, content_type: str = HTML) -> HttpResponse:
+    return HttpResponse(status=200, headers={"Content-Type": content_type}, body=body)
+
+
+def _redirect(location: str, status: int = 301) -> HttpResponse:
+    return HttpResponse(status=status, headers={"Location": location}, body=b"")
+
+
+def _allowed(*domains: str, subdomains: bool = False) -> AllowedDomainList:
+    return AllowedDomainList(
+        version="1.0",
+        domains=tuple(
+            AllowedDomain(
+                domain=domain,
+                areas=frozenset({Area.TECHNOLOGY}),
+                languages=frozenset({ContentLanguage.EN}),
+                justification="Reserved name used only in tests.",
+                checked_on=date(2026, 12, 1),
+                subdomains=subdomains,
+            )
+            for domain in domains
+        ),
+    )
+
+
+def _checker(
+    responses: Mapping[str, HttpResponse | TransportError],
+    allowed: AllowedDomainList | None = None,
+    **limits: int | float,
+) -> tuple[HttpChecker, FakeTransport]:
+    transport = FakeTransport(responses)
+    checker = HttpChecker(
+        allowed if allowed is not None else _allowed("example.org", "learn.test"),
+        transport=transport,
+        **limits,  # type: ignore[arg-type]
+    )
+    return checker, transport
+
+
+def _fetch(checker: HttpChecker, url: str) -> FetchedPage | Refusal:
+    return checker.fetch(url, area=Area.TECHNOLOGY, language=ContentLanguage.EN)
+
+
+# ------------------------------------------------------------------ the tests the plan names
+
+
+@pytest.mark.parametrize("status", [404, 410, 500, 503, 304, 199])
+def test_rn607_3_page_with_error_is_refused(status: int) -> None:
+    url = "https://example.org/missing"
+    response = HttpResponse(status=status, headers={"Content-Type": HTML}, body=PAGE)
+    checker, _ = _checker({url: response})
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.HTTP_ERROR)
+
+
+def test_rn607_3_page_with_error_is_refused_when_the_connection_fails() -> None:
+    url = "https://example.org/slow"
+    checker, _ = _checker({url: TransportError("timed out")})
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.NETWORK_ERROR)
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://unlisted.invalid/page",
+        "https://badexample.org/page",
+        "https://docs.example.org/page",  # a subdomain, and the entry does not accept them
+        "https://127.0.0.1/admin",
+        "https://localhost/admin",
+    ],
+)
+def test_rn607_3_redirect_to_a_domain_not_allowed_is_refused(location: str) -> None:
+    url = "https://example.org/start"
+    checker, transport = _checker({url: _redirect(location)})
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.REDIRECT_NOT_ALLOWED)
+    assert transport.requests == [url]
+
+
+def test_rn607_3_redirect_to_http_is_refused_before_it_is_requested() -> None:
+    url = "https://example.org/start"
+    checker, transport = _checker({url: _redirect("http://example.org/page")})
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.NOT_HTTPS)
+    assert transport.requests == [url]
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_rn607_3_redirect_within_the_list_is_followed(status: int) -> None:
+    first = "https://example.org/start"
+    second = "https://learn.test/moved"
+    final = "https://learn.test/guide"
+    checker, transport = _checker(
+        {
+            first: _redirect(second, status),
+            second: _redirect("/guide", status),  # relative to the current address
+            final: _ok(),
+        }
+    )
+
+    page = _fetch(checker, first)
+
+    assert isinstance(page, FetchedPage)
+    assert page.url == final
+    assert transport.requests == [first, second, final]
+
+
+def test_rn607_3_redirect_beyond_the_limit_is_refused() -> None:
+    urls = [f"https://example.org/hop{index}" for index in range(4)]
+    responses = {url: _redirect(next_url) for url, next_url in pairwise(urls)}
+    responses[urls[-1]] = _ok()
+    checker, transport = _checker(responses, max_redirects=2)
+
+    assert _fetch(checker, urls[0]) == Refusal(RefusalReason.TOO_MANY_REDIRECTS)
+    assert transport.requests == urls[:3]
+
+
+def test_rn607_3_redirect_without_location_is_refused() -> None:
+    url = "https://example.org/start"
+    checker, _ = _checker({url: HttpResponse(status=302, headers={}, body=b"")})
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.HTTP_ERROR)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.org/page",
+        "ftp://example.org/page",
+        "file:///etc/hosts",
+        "HTTP://example.org/page",
+        "javascript:alert(1)",
+    ],
+)
+def test_rn607_3_url_without_https_is_refused(url: str) -> None:
+    checker, transport = _checker({})
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.NOT_HTTPS)
+    assert transport.requests == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://",
+        "https:///path",
+        "https://user:secret@example.org/page",
+        "https://example.org:8443/page",
+        "https://example.org:notaport/page",
+        "https://exa mple.org/page",
+        "",
+    ],
+)
+def test_rn607_3_malformed_url_is_refused_without_a_request(url: str) -> None:
+    checker, transport = _checker({})
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.INVALID_URL)
+    assert transport.requests == []
+
+
+@pytest.mark.parametrize("url", ["https://unlisted.invalid/page", "https://docs.example.org/page"])
+def test_rn607_3_first_address_outside_the_list_is_refused_without_a_request(url: str) -> None:
+    checker, transport = _checker({})
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.DOMAIN_NOT_ALLOWED)
+    assert transport.requests == []
+
+
+def test_rn607_3_address_listed_for_another_area_or_language_is_refused() -> None:
+    url = "https://example.org/page"
+    checker, transport = _checker({url: _ok()})
+
+    other_area = checker.fetch(url, area=Area.NURSING, language=ContentLanguage.EN)
+    other_language = checker.fetch(url, area=Area.TECHNOLOGY, language=ContentLanguage.PT)
+
+    assert other_area == Refusal(RefusalReason.DOMAIN_NOT_ALLOWED)
+    assert other_language == Refusal(RefusalReason.DOMAIN_NOT_ALLOWED)
+    assert transport.requests == []
+
+
+def test_rn607_3_title_and_start_of_text_extracted_from_the_html() -> None:
+    url = "https://example.org/guide"
+    checker, _ = _checker({url: _ok()})
+
+    page = _fetch(checker, url)
+
+    assert page == FetchedPage(
+        url=url,
+        title="Python testing guide",
+        text_start="Menu Testing with pytest Write the test first.",
+    )
+
+
+def test_rn607_3_without_content_check_no_link_is_accepted() -> None:
+    """Until task 07.24, a page that passes every check of 07.23 is still refused."""
+    url = "https://example.org/start"
+    final = "https://example.org/guide"
+    checker, transport = _checker({url: _redirect(final), final: _ok()})
+
+    result = checker.check(url, area=Area.TECHNOLOGY, language=ContentLanguage.EN)
+
+    assert result == Refusal(RefusalReason.INCOMPLETE_CHECK)
+    assert not isinstance(result, VerifiedLink)
+    assert transport.requests == [url, final]
+
+
+# ------------------------------------------------------------------ reading and extraction
+
+
+def test_rn607_3_checker_satisfies_the_port() -> None:
+    checker, _ = _checker({})
+    port: LinkChecker = checker
+
+    assert port.check("http://example.org/", area=Area.TECHNOLOGY, language=ContentLanguage.EN) == (
+        Refusal(RefusalReason.NOT_HTTPS)
+    )
+
+
+def test_rn607_3_errors_pass_through_check_unchanged() -> None:
+    url = "https://example.org/missing"
+    checker, _ = _checker({url: HttpResponse(status=404, headers={}, body=b"")})
+
+    result = checker.check(url, area=Area.TECHNOLOGY, language=ContentLanguage.EN)
+
+    assert result == Refusal(RefusalReason.HTTP_ERROR)
+
+
+@pytest.mark.parametrize("content_type", ["application/pdf", "image/png", "text/plain"])
+def test_rn607_3_page_that_is_not_html_is_refused(content_type: str) -> None:
+    url = "https://example.org/file"
+    checker, _ = _checker({url: _ok(b"%PDF-1.7", content_type)})
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.NOT_HTML)
+
+
+@pytest.mark.parametrize("content_type", ["application/xhtml+xml", "TEXT/HTML", ""])
+def test_rn607_3_html_content_types_are_read(content_type: str) -> None:
+    url = "https://example.org/guide"
+    headers = {"Content-Type": content_type} if content_type else {}
+    checker, _ = _checker({url: HttpResponse(status=200, headers=headers, body=PAGE)})
+
+    page = _fetch(checker, url)
+
+    assert isinstance(page, FetchedPage)
+    assert page.title == "Python testing guide"
+
+
+def test_rn607_3_headers_are_case_insensitive() -> None:
+    url = "https://example.org/start"
+    final = "https://example.org/guide"
+    checker, _ = _checker(
+        {
+            url: HttpResponse(status=301, headers={"location": final}, body=b""),
+            final: HttpResponse(status=200, headers={"content-type": "text/pdf"}, body=PAGE),
+        }
+    )
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.NOT_HTML)
+
+
+def test_rn607_3_reading_is_limited_and_each_request_has_the_timeout() -> None:
+    url = "https://example.org/start"
+    final = "https://example.org/guide"
+    checker, transport = _checker(
+        {url: _redirect(final), final: _ok()}, max_bytes=1024, timeout_seconds=2.5
+    )
+
+    _fetch(checker, url)
+
+    assert transport.limits == [(1024, 2.5), (1024, 2.5)]
+
+
+def test_rn607_3_body_longer_than_the_limit_is_cut_before_parsing() -> None:
+    url = "https://example.org/long"
+    body = b"<title>Start</title><p>" + b"a" * 50 + b" tail</p>"
+    checker, _ = _checker({url: _ok(body)}, max_bytes=40)
+
+    page = _fetch(checker, url)
+
+    assert isinstance(page, FetchedPage)
+    assert "tail" not in page.text_start
+
+
+def test_rn607_3_generic_user_agent_without_personal_data() -> None:
+    url = "https://example.org/guide"
+    checker, transport = _checker({url: _ok()})
+
+    _fetch(checker, url)
+
+    sent = transport.headers[0]
+    assert sent["User-Agent"] == DEFAULT_USER_AGENT
+    assert "@" not in DEFAULT_USER_AGENT
+    assert set(sent) == {"User-Agent", "Accept", "Accept-Language"}
+
+
+@pytest.mark.parametrize(
+    ("language", "accept_language"),
+    [(ContentLanguage.PT, "pt-BR,pt;q=0.9"), (ContentLanguage.EN, "en")],
+)
+def test_rn607_3_page_requested_in_the_plans_language(
+    language: ContentLanguage, accept_language: str
+) -> None:
+    url = "https://example.org/guide"
+    allowed = AllowedDomainList(
+        version="1.0",
+        domains=(
+            AllowedDomain(
+                domain="example.org",
+                areas=frozenset({Area.TECHNOLOGY}),
+                languages=frozenset({ContentLanguage.PT, ContentLanguage.EN}),
+                justification="Reserved name used only in tests.",
+                checked_on=date(2026, 12, 1),
+            ),
+        ),
+    )
+    checker, transport = _checker({url: _ok()}, allowed)
+
+    checker.fetch(url, area=Area.TECHNOLOGY, language=language)
+
+    assert transport.headers[0]["Accept-Language"] == accept_language
+
+
+@pytest.mark.parametrize(
+    ("limits", "message"),
+    [
+        ({"max_redirects": -1}, "max_redirects"),
+        ({"max_bytes": 0}, "max_bytes"),
+        ({"timeout_seconds": 0}, "timeout_seconds"),
+    ],
+)
+def test_rn607_3_limits_must_be_valid(limits: dict[str, int | float], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        _checker({}, **limits)
+
+
+def test_rn607_3_extraction_uses_the_charset_of_the_header() -> None:
+    body = "<title>Introdução à enfermagem</title><p>Cuidados básicos</p>".encode("latin-1")
+
+    title, text = extract_page(body, "text/html; charset=ISO-8859-1")
+
+    assert title == "Introdução à enfermagem"
+    assert text == "Cuidados básicos"
+
+
+@pytest.mark.parametrize("content_type", ["text/html", "text/html; charset=not-a-charset"])
+def test_rn607_3_extraction_falls_back_to_utf8(content_type: str) -> None:
+    body = "<title>Introdução</title><p>Prática</p>".encode()
+
+    assert extract_page(body, content_type) == ("Introdução", "Prática")
+
+
+def test_rn607_3_extraction_skips_script_style_and_template() -> None:
+    body = (
+        b"<title>Guide</title><p>Visible</p><script>hidden()</script>"
+        b"<style>.hidden{}</style><template>hidden</template><p>&amp; more</p>"
+    )
+
+    assert extract_page(body, HTML) == ("Guide", "Visible & more")
+
+
+def test_rn607_3_extraction_without_title_gives_empty_title() -> None:
+    assert extract_page(b"<p>Only text</p>", HTML) == ("", "Only text")
+
+
+def test_rn607_3_extraction_keeps_only_the_first_title() -> None:
+    body = b"<title>Page</title><svg><title>Icon</title></svg><p>Body</p>"
+
+    assert extract_page(body, HTML) == ("Page", "Body")
+
+
+@pytest.mark.parametrize(
+    "url", ["http://example.org/", "file:///etc/hosts", "ftp://example.org/", "data:,text"]
+)
+def test_rn607_3_urllib_transport_opens_only_https(url: str) -> None:
+    """Refused before any socket is opened, so this test needs no network."""
+    with pytest.raises(TransportError):
+        UrllibTransport().get(url, headers={}, max_bytes=1, timeout=1.0)
+
+
+def test_rn607_3_default_checker_uses_the_urllib_transport() -> None:
+    checker = HttpChecker(_allowed("example.org"))
+
+    assert checker.check(
+        "http://example.org/", area=Area.TECHNOLOGY, language=ContentLanguage.EN
+    ) == (Refusal(RefusalReason.NOT_HTTPS))

@@ -388,7 +388,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     response recorded for tests, synthetic and with reserved names.
   - Done when: the tests pass and a real manual search, with the author's key, returns results.
 
-- [ ] **07.23 Link checker: HTTP, redirects and extraction** · RN-607 (step 3) · Size M · Depends on: 07.18
+- [x] **07.23 Link checker: HTTP, redirects and extraction** · RN-607 (step 3) · Size M · Depends on: 07.18
   - Test first (fake transport): `test_rn607_3_page_with_error_is_refused`;
     `test_rn607_3_redirect_to_a_domain_not_allowed_is_refused`;
     `test_rn607_3_redirect_within_the_list_is_followed`;

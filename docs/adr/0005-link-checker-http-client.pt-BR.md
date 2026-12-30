@@ -1,0 +1,65 @@
+# ADR 0005 — Cliente HTTP do verificador de links
+
+[English](0005-link-checker-http-client.md)
+
+- Status: proposta. Vale com o merge deste ADR.
+- Data: 30/12/2026
+- Tarefa: 07.23 (`docs/plan/stage-07-plan.md`)
+
+## Contexto
+
+A RN-607, passo 3, diz que, antes de mostrar um link, o código verifica que a página responde com
+sucesso, seguindo redirecionamentos só dentro de domínios permitidos. O verificador de links
+(`backend/src/gradus/ports/link_checker.py`) precisa, portanto, de um cliente HTTP. A tarefa 07.23
+diz para usar o cliente HTTP da etapa 5, se houver, e senão `urllib.request`, com um ADR.
+
+O backend não tem cliente HTTP entre as dependências (`backend/pyproject.toml` lista só
+`pydantic` e `pyyaml` em tempo de execução), e o verificador precisa de muito pouco: um GET por
+endereço, com tempo limite, leitura limitada, nenhum redirecionamento automático e verificação de
+TLS. Os endereços vêm de resultados de busca, então o cliente nunca pode chegar a um host fora da
+lista de domínios permitidos (`data/allowed_domains.yaml`) nem usar um esquema que não seja
+`https`.
+
+## Decisão
+
+- **Cliente.** A biblioteca padrão: `urllib.request` para a requisição e `html.parser` para o
+  `<title>` e o texto visível. Nenhuma dependência nova.
+- **Transporte atrás de um protocolo.** `HttpTransport` (`get(url, *, headers, max_bytes,
+  timeout)`) em `backend/src/gradus/adapters/web_search/http_checker.py`, injetado no
+  `HttpChecker`. `UrllibTransport` é o real; os testes usam um falso e não abrem conexão.
+- **Opener restrito.** `UrllibTransport` monta o próprio `OpenerDirector` só com os handlers de
+  proxy, HTTPS e erro, e um handler de redirecionamento que não segue nada. Não há handler de
+  `http`, `ftp`, `file` nem `data`, e o transporte também recusa qualquer URL que não seja
+  `https`. O TLS usa `ssl.create_default_context()`, que verifica o certificado e o nome do host.
+- **Redirecionamentos um a um.** O verificador segue cada 301, 302, 303, 307 ou 308 por conta
+  própria: resolve o `Location` em relação ao endereço atual e o verifica (só `https`, porta
+  padrão, sem usuário nem senha, host aceito por `domain_allowed` para a área e o idioma do
+  plano) antes de requisitá-lo. O primeiro endereço passa pela mesma verificação.
+- **Limites** são argumentos do construtor de `HttpChecker`, com padrões conservadores:
+  `max_redirects = 5`, `max_bytes = 262144` (256 KiB lidos por resposta) e
+  `timeout_seconds = 10`. Não são parâmetros da seção 13, porque as regras não os citam; se o
+  autor os quiser como parâmetros de regra, a regra muda primeiro.
+- **Requisições.** Um `User-Agent` genérico (`Mozilla/5.0 (compatible; link-checker/1.0)`), sem
+  dados da pessoa e sem nome ou endereço do autor; `Accept` para HTML; `Accept-Language` no idioma
+  do plano. Nenhum cookie nem outro cabeçalho é enviado.
+- **Resultado.** Só um status 2xx no fim, com `Content-Type` HTML (ou nenhum), dá uma página.
+  Qualquer outro desfecho é uma `Refusal` com um `RefusalReason`, nunca uma exceção, e nada vai
+  para o log. Até a tarefa 07.24 acrescentar as verificações de idioma e de termo-chave, `check`
+  recusa toda página com `INCOMPLETE_CHECK`.
+
+## Consequências
+
+- Nenhuma dependência nova para manter atualizada ou revisar. Se uma etapa futura acrescentar um
+  cliente HTTP, o verificador pode passar a usá-lo escrevendo outro `HttpTransport`, sem mudar o
+  `HttpChecker`.
+- O `urllib` não tem tempo limite total: `timeout_seconds` vale para cada operação de socket,
+  então um servidor lento pode levar mais do que isso no total. A leitura limitada limita o
+  tamanho, não o tempo.
+- Não há reaproveitamento de conexão nem requisição assíncrona: um link por vez. Basta para
+  `MAX_LINKS_PER_TOPIC` links por tópico com o cache da busca (RN-607, passo 6); se a latência
+  virar problema, a geração assíncrona da etapa 9 é onde resolver.
+- O host é verificado pelo nome contra a lista, não pelo endereço IP. Um domínio listado que
+  resolva para um endereço interno ainda seria requisitado; a lista é mantida à mão, com uma
+  justificativa por entrada, o que mantém esse risco baixo.
+- Páginas que montam o conteúdo só com JavaScript não têm título nem texto no HTML e vão falhar
+  na verificação de conteúdo da 07.24, como o plano da etapa já aceita.

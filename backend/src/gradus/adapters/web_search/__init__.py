@@ -1,1 +1,1 @@
-"""Web search adapters (RN-607): the provider factory and the fake adapter."""
+"""Web search adapters (RN-607): the provider factory, the fake adapter and the link checker."""
