@@ -10,6 +10,8 @@ and receives a 90-day plan. Every assigned competency points to the excerpt of t
 the conversation that supports it, and every gap becomes an action: a resume adjustment, a proof
 to build or a study track.
 
+![How each gap becomes an action in the plan: the code asks whether the person skipped, whether there is a valid example, whether the accepted level reaches the expected one and whether they claim to know it, and classifies the gap as PENDING (to confirm), INFORMATION (resume adjustment), COMPETENCY (study track) or EVIDENCE (proof to build), as in RN-510](docs/assets/gap-classification.png)
+
 > Work in progress. The portfolio README, with the evaluation numbers against an LLM alone,
 > comes in stage 14 of the plan.
 
@@ -30,6 +32,8 @@ The code is written mostly by Claude Code, following the plan and the golden rul
 tests, lint, types and the Clean Architecture contracts; questions about the rules become
 `duvida-rn` issues for the author to decide. Details in
 [`docs/adr/0002-agent-driven-development.md`](docs/adr/0002-agent-driven-development.md).
+
+![Backend layers and the import-linter contracts CI checks: domain imports no other layer, ports only import the domain, use cases and adapters only import domain and ports; the api and use_cases layers are still being built](docs/assets/layers.png)
 
 The code is written in English. The rules have their source in English, with the code's names,
 and a Portuguese translation, whose names the [glossary](docs/glossary.md) links to the code's.
