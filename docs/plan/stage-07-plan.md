@@ -415,7 +415,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     Removes the `INCOMPLETE_CHECK` refusal.
   - Done when: the tests pass.
 
-- [ ] **07.25 Resources of a topic** · RN-607 (steps 1, 2, 4, 6 and 7), RN-105 · Size M · Depends on: 07.18, 07.21, 07.23
+- [x] **07.25 Resources of a topic** · RN-607 (steps 1, 2, 4, 6 and 7), RN-105 · Size M · Depends on: 07.18, 07.21, 07.23
   - Test first: `test_rn607_1_query_without_resume_or_conversation_text` (canary sentences
     in the evidence; the fake records the queries);
     `test_rn607_2_property_result_outside_the_list_never_becomes_a_resource` (Hypothesis);
