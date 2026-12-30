@@ -1,11 +1,14 @@
-"""Plan horizon (RN-603, task 01.11) and plan items (RN-604 to RN-606, task 07.3).
+"""Plan horizon (RN-603, task 01.11), plan items (RN-604 to RN-606, task 07.3), and "to confirm",
+strengths and formal requirements (RN-609, RN-513, RN-506, RN-608, RN-408, task 07.2).
 
 `horizon_weeks` = min(`HORIZON_WEEKS`, `deadline_months` × 4). The parameters come from section
 13 (`config.py`) and reach the domain as arguments.
 """
 
 import dataclasses
+import inspect
 from collections.abc import Iterable, Mapping
+from datetime import UTC, datetime
 
 import pytest
 from hypothesis import given
@@ -13,23 +16,39 @@ from hypothesis import strategies as st
 
 from gradus.config import Parameters
 from gradus.domain.evidence import AcceptedLevel
-from gradus.domain.gaps import GapMap, compute_gaps, sort_gaps
+from gradus.domain.gaps import GapMap, compute_gaps, sort_gaps, strengths
+from gradus.domain.interview import InterviewEndReason, interview_end_reason
 from gradus.domain.models import (
     CompetencyAssessment,
+    ContentLanguage,
+    FormalRequirement,
     GapType,
+    Goal,
     Matrix,
+    MatrixSource,
+    Plan,
     PlanItem,
     PlanItemStatus,
     PlanItemType,
+    PlanRequirement,
+    Priority,
+    RequirementStatus,
+    RequirementType,
     Topic,
+    TransitionType,
 )
 from gradus.domain.plan import (
     UNWRITTEN_TEXT,
     WEEKS_PER_MONTH,
     adjustment_items,
+    competencies_to_confirm,
     compute_horizon_weeks,
     is_written,
+    mark_requirement,
+    plan_requirements,
+    plan_strengths,
     proof_items,
+    shows_draft_requirements_notice,
     study_items,
 )
 from tests.domain import factories
@@ -604,3 +623,251 @@ def test_rn502_property_same_inputs_same_items(inputs: dict[str, object]) -> Non
             i for i in first if i.kind is PlanItemType.STUDY and i.competency_id == competency_id
         ]
         assert len(study) <= max_topics
+
+
+# ------------------------------------- "to confirm", strengths and requirements (task 07.2)
+
+
+def _to_confirm_map() -> GapMap:
+    """D and E PENDING, B and C UNCLASSIFIED, A EVIDENCE and F COMPETENCY."""
+    return _gap_map(
+        {
+            "A": GapType.EVIDENCE,
+            "B": GapType.UNCLASSIFIED,
+            "C": GapType.UNCLASSIFIED,
+            "D": GapType.PENDING,
+            "E": GapType.PENDING,
+            "F": GapType.COMPETENCY,
+        }
+    )
+
+
+def test_rn609_pending_and_unclassified_go_to_to_confirm() -> None:
+    to_confirm = competencies_to_confirm(_to_confirm_map())
+    assert set(to_confirm) == {_cid("B"), _cid("C"), _cid("D"), _cid("E")}
+    assert len(to_confirm) == 4
+    every_kind = _gap_map(
+        {"A": GapType.INFORMATION, "B": GapType.EVIDENCE, "C": GapType.COMPETENCY}
+    )
+    assert set(competencies_to_confirm(every_kind)) == {_cid("D"), _cid("E"), _cid("F")}
+    assert competencies_to_confirm(_answered_map()) == ()
+
+
+def test_rn609_to_confirm_by_priority_high_before_medium_before_low() -> None:
+    """Only the priority level: the map is built out of priority order on purpose, so the result
+    cannot come from the map's order alone. The tie-break inside a level is 07.6's."""
+    by_id = {gap.competency_id: gap for gap in _gap_map().gaps}
+    scrambled = [by_id[_cid(letter)] for letter in "CBAFED"]
+    gap_map = GapMap(
+        matrix_id=MATRIX.id,
+        matrix_version=MATRIX.version,
+        rung_id=RUNG,
+        gaps=tuple(dataclasses.replace(gap, order=i) for i, gap in enumerate(scrambled, 1)),
+    )
+    priorities = [
+        by_id[competency_id].priority for competency_id in competencies_to_confirm(gap_map)
+    ]
+    assert priorities == [Priority.HIGH] * 2 + [Priority.MEDIUM] * 2 + [Priority.LOW] * 2
+
+
+def test_rn609_to_confirm_without_hours_and_outside_the_track() -> None:
+    gap_map = _to_confirm_map()
+    to_confirm = competencies_to_confirm(gap_map)
+    assert all(isinstance(competency_id, str) for competency_id in to_confirm)
+    items = (
+        *proof_items(gap_map, []),
+        *study_items(
+            gap_map,
+            [_topic(letter, 1) for letter in "BCDEF"],
+            [],
+            max_topics_per_gap=MAX_TOPICS_PER_GAP,
+        ),
+    )
+    assert {item.competency_id for item in items} == {_cid("A"), _cid("F")}
+    assert not set(to_confirm) & {item.competency_id for item in items}
+
+
+def test_rn513_gap_not_resolved_at_the_end_of_the_interview_goes_to_to_confirm() -> None:
+    """The interview ends by the question limit (RN-508 (b)) with gaps still UNCLASSIFIED and one
+    skipped (PENDING): all of them go to "to confirm"."""
+    gap_map = _gap_map({"D": GapType.COMPETENCY, "A": GapType.PENDING})
+    reason = interview_end_reason(gap_map, questions_asked=2, wants_to_stop=False, max_questions=2)
+    assert reason is InterviewEndReason.QUESTION_LIMIT
+    assert competencies_to_confirm(gap_map) == tuple(_cid(letter) for letter in "ABEFC")
+
+
+def test_rn506_strengths_from_the_stage_1_set_enter_the_plan() -> None:
+    """A (ESSENTIAL) and B (IMPORTANT) reach the expected level; C (DESIRABLE) too, but it is not
+    a strength. The plan takes exactly the stage 1 set (`gaps.strengths`)."""
+    assessments = [
+        _assessment("A", "ev-a", level=2),
+        _assessment("B", "ev-b", level=4),
+        _assessment("C", "ev-c", level=3),
+    ]
+    gap_map = _gap_map(assessments=assessments)
+    plan_set = plan_strengths(MATRIX, gap_map, assessments)
+    assert isinstance(plan_set, tuple)
+    assert len(plan_set) == len(set(plan_set))
+    assert set(plan_set) == strengths(MATRIX, gap_map, assessments) == {_cid("A"), _cid("B")}
+    assert plan_strengths(MATRIX, gap_map, list(reversed(assessments))) == plan_set
+    assert plan_strengths(MATRIX, _gap_map(), []) == ()
+
+
+def _requirements_matrix() -> Matrix:
+    """Two fictitious requirements, with reserved .invalid and example.org sources."""
+    return dataclasses.replace(
+        MATRIX,
+        formal_requirements=(
+            FormalRequirement(
+                id="REQ-FIC-1",
+                kind=RequirementType.EDUCATION,
+                description=factories.text("Fictitious education requirement"),
+                official_source=factories.FICTITIOUS_URL,
+            ),
+            FormalRequirement(
+                id="REQ-FIC-2",
+                kind=RequirementType.PROFESSIONAL_REGISTRATION,
+                description=factories.text("Fictitious registration requirement"),
+                official_source="https://example.org/fictitious-council",
+            ),
+        ),
+    )
+
+
+def _draft_matrix() -> Matrix:
+    return dataclasses.replace(
+        MATRIX, source=MatrixSource.DRAFT, formal_requirements=(), curation=None
+    )
+
+
+def _plan_with(matrix: Matrix) -> Plan:
+    return Plan(
+        id="plan-fic-1",
+        account_id="account-fic-1",
+        version=1,
+        created_at=datetime(2026, 12, 30, tzinfo=UTC),
+        goal=Goal(
+            matrix_id=matrix.id,
+            matrix_version=matrix.version,
+            rung_id=RUNG,
+            deadline_months=3,
+            weekly_hours=5,
+            company_type=None,
+            transition_type=TransitionType.LEVEL_UP,
+        ),
+        matrix_id=matrix.id,
+        matrix_version=matrix.version,
+        profile_version=1,
+        horizon_weeks=12,
+        requirements=plan_requirements(matrix),
+        strengths=(),
+        items=(),
+        to_confirm=(),
+        overview=(),
+        draft_matrix=matrix.source is MatrixSource.DRAFT,
+        language=ContentLanguage.PT,
+        prompt_versions={},
+    )
+
+
+def test_rn608_matrix_requirements_enter_with_official_source_and_not_provided() -> None:
+    matrix = _requirements_matrix()
+    requirements = plan_requirements(matrix)
+    assert requirements == (
+        PlanRequirement(requirement_id="REQ-FIC-1", status=RequirementStatus.NOT_PROVIDED),
+        PlanRequirement(requirement_id="REQ-FIC-2", status=RequirementStatus.NOT_PROVIDED),
+    )
+    sources = {
+        requirement.id: requirement.official_source for requirement in matrix.formal_requirements
+    }
+    assert [sources[requirement.requirement_id] for requirement in requirements] == [
+        factories.FICTITIOUS_URL,
+        "https://example.org/fictitious-council",
+    ]
+    assert not shows_draft_requirements_notice(matrix)
+
+
+@pytest.mark.parametrize(
+    "status",
+    [RequirementStatus.HAVE, RequirementStatus.DO_NOT_HAVE, RequirementStatus.IN_PROGRESS],
+)
+def test_rn608_person_marks_have_do_not_have_or_in_progress(status: RequirementStatus) -> None:
+    plan = _plan_with(_requirements_matrix())
+    marked = mark_requirement(plan, "REQ-FIC-2", status)
+    assert marked is not plan
+    assert [(r.requirement_id, r.status) for r in marked.requirements] == [
+        ("REQ-FIC-1", RequirementStatus.NOT_PROVIDED),
+        ("REQ-FIC-2", status),
+    ]
+    assert plan.requirements[1].status is RequirementStatus.NOT_PROVIDED
+    assert dataclasses.replace(marked, requirements=plan.requirements) == plan
+    again = mark_requirement(marked, "REQ-FIC-2", RequirementStatus.HAVE)
+    assert again.requirements[1].status is RequirementStatus.HAVE
+
+
+def test_rn608_marking_an_unknown_requirement_or_not_provided_is_an_error() -> None:
+    plan = _plan_with(_requirements_matrix())
+    with pytest.raises(ValueError, match="REQ-FIC-9"):
+        mark_requirement(plan, "REQ-FIC-9", RequirementStatus.HAVE)
+    with pytest.raises(ValueError, match="NOT_PROVIDED"):
+        mark_requirement(plan, "REQ-FIC-1", RequirementStatus.NOT_PROVIDED)
+    with pytest.raises(ValueError, match="MAYBE"):
+        mark_requirement(plan, "REQ-FIC-1", "MAYBE")  # type: ignore[arg-type]
+
+
+def test_rn608_status_is_not_deduced_from_the_resume() -> None:
+    """The guard is the signature: `plan_requirements` takes only the matrix, so no resume or
+    profile can reach it, and every requirement comes out NOT_PROVIDED until the person marks it."""
+    matrix = _requirements_matrix()
+    assert list(inspect.signature(plan_requirements).parameters) == ["matrix"]
+    assert all(
+        requirement.status is RequirementStatus.NOT_PROVIDED
+        for requirement in plan_requirements(matrix)
+    )
+
+
+def test_rn408_formal_requirement_never_becomes_a_gap_or_an_item() -> None:
+    """The same matrix with and without formal requirements gives the same gaps, items and "to
+    confirm": the requirements change nothing outside their own block."""
+    with_requirements = _requirements_matrix()
+    without_requirements = dataclasses.replace(with_requirements, formal_requirements=())
+    kinds = {
+        "A": GapType.EVIDENCE,
+        "B": GapType.COMPETENCY,
+        "C": GapType.PENDING,
+        "D": GapType.COMPETENCY,
+        "E": GapType.UNCLASSIFIED,
+        "F": GapType.EVIDENCE,
+    }
+    topics = [_topic(letter, 1) for letter in "ABCDEF"]
+
+    def outputs(matrix: Matrix) -> tuple[object, ...]:
+        classified = _gap_map(kinds, matrix=matrix)
+        return (
+            compute_gaps(matrix, RUNG, []),
+            proof_items(classified, []),
+            study_items(classified, topics, [], max_topics_per_gap=MAX_TOPICS_PER_GAP),
+            competencies_to_confirm(classified),
+        )
+
+    first = outputs(with_requirements)
+    assert all(first[1:])
+    assert first == outputs(without_requirements)
+    assert [r.requirement_id for r in plan_requirements(with_requirements)] == [
+        "REQ-FIC-1",
+        "REQ-FIC-2",
+    ]
+
+
+def test_rn408_draft_matrix_without_requirements_and_with_notice() -> None:
+    draft = _draft_matrix()
+    assert plan_requirements(draft) == ()
+    assert shows_draft_requirements_notice(draft)
+    assert _plan_with(draft).requirements == ()
+    with_requirements = dataclasses.replace(
+        draft, formal_requirements=_requirements_matrix().formal_requirements
+    )
+    with pytest.raises(ValueError, match="RN-408"):
+        plan_requirements(with_requirements)
+    assert not shows_draft_requirements_notice(MATRIX)
+    assert not shows_draft_requirements_notice(dataclasses.replace(MATRIX, formal_requirements=()))
