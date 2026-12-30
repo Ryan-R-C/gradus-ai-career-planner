@@ -127,7 +127,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     does not fit leaves whole to `Plan.overview`. Hours in `Fraction`, like the allocation.
   - Done when: `uv run pytest tests/domain/test_models.py -q` and `uv run mypy src` pass.
 
-- [ ] **07.2 "To confirm", strengths and formal requirements** · RN-609, RN-513, RN-506, RN-608, RN-408 · Size M · Depends on: 07.1, stage 2
+- [x] **07.2 "To confirm", strengths and formal requirements** · RN-609, RN-513, RN-506, RN-608, RN-408 · Size M · Depends on: 07.1, stage 2
   - Test first: `test_rn609_pending_and_unclassified_go_to_to_confirm`;
     `test_rn609_to_confirm_by_priority_high_before_medium_before_low` (only the priority level;
     the tie-break belongs to 07.6); `test_rn609_to_confirm_without_hours_and_outside_the_track`;
@@ -388,7 +388,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     response recorded for tests, synthetic and with reserved names.
   - Done when: the tests pass and a real manual search, with the author's key, returns results.
 
-- [ ] **07.23 Link checker: HTTP, redirects and extraction** · RN-607 (step 3) · Size M · Depends on: 07.18
+- [x] **07.23 Link checker: HTTP, redirects and extraction** · RN-607 (step 3) · Size M · Depends on: 07.18
   - Test first (fake transport): `test_rn607_3_page_with_error_is_refused`;
     `test_rn607_3_redirect_to_a_domain_not_allowed_is_refused`;
     `test_rn607_3_redirect_within_the_list_is_followed`;
@@ -399,7 +399,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     Refusal(reason)`); `adapters/web_search/http_checker.py`: only `https`, redirects
     followed one by one and checked with `domain_allowed`, only 2xx at the end, limited reading,
     `<title>` and visible text with `html.parser`; injectable transport; generic User-Agent. Until
-    07.24, every link ends in `Refusal(VERIFICACAO_INCOMPLETA)`: no link appears without the three
+    07.24, every link ends in `Refusal(INCOMPLETE_CHECK)`: no link appears without the three
     checks. HTTP client: the one from stage 5, if there is one; otherwise `urllib.request`, with an
     ADR.
   - Done when: the tests pass.
@@ -412,7 +412,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
   - Implementation: in `domain/resources.py`, `contains_key_term(title, start, terms)` with the
     stage 1 normalization; language with `LanguageDetector`; size of the "start of the text" and
     language threshold according to the answer (new parameters go into section 13 before the code).
-    Removes the `VERIFICACAO_INCOMPLETA` refusal.
+    Removes the `INCOMPLETE_CHECK` refusal.
   - Done when: the tests pass.
 
 - [ ] **07.25 Resources of a topic** · RN-607 (steps 1, 2, 4, 6 and 7), RN-105 · Size M · Depends on: 07.18, 07.21, 07.23
@@ -564,7 +564,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
   result (accepted links with `accessed_on`, or empty) per normalized query, language and area; in
   memory in this stage and in PostgreSQL in 08.13.
 - **No link without the three checks:** until 07.24, the checker refuses every link
-  (`VERIFICACAO_INCOMPLETA`), and the topics appear as "no verified resource".
+  (`INCOMPLETE_CHECK`), and the topics appear as "no verified resource".
 - **Tests without real domains:** test URLs only with reserved names (`example.com`, `example.org`,
   `example.net`, `.test`, `.invalid`).
 - **Export:** HTML and Markdown with the standard library, without a new template engine; PDF

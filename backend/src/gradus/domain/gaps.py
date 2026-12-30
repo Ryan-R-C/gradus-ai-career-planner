@@ -108,6 +108,11 @@ def _current_levels(matrix: Matrix, assessments: Iterable[CompetencyAssessment])
     return {c.id: current.get(c.id, MIN_LEVEL) for c in matrix.competencies}
 
 
+def priority_rank(priority: Priority) -> int:
+    """RN-505: position of a priority in the order, HIGH first (0), then MEDIUM, then LOW."""
+    return _PRIORITY_POSITION[priority]
+
+
 def _order_key(gap: Gap, position: dict[str, int]) -> tuple[int, int, int]:
     """RN-505: priority (HIGH first), larger distance, position of the competency in the matrix."""
     return (
