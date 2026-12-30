@@ -88,11 +88,13 @@ class HttpTransport(Protocol):
         max_bytes: int,
         timeout: float,
         deadline: float,
+        monotonic: Monotonic,
     ) -> HttpResponse:
         """Returns the response, whatever its status; raises `TransportError` without one.
 
         `timeout` applies to each socket operation; `deadline` is the instant, on the checker's
-        monotonic clock, after which the transport stops reading and raises `TransportTimeout`.
+        `monotonic` clock (passed in, so the two never differ), after which the transport stops
+        reading and raises `TransportTimeout`.
         """
         ...
 
@@ -131,9 +133,7 @@ class HttpChecker:
         if total_timeout_seconds <= 0:
             raise ValueError(f"total_timeout_seconds must be above 0, got {total_timeout_seconds}")
         self._allowed = allowed
-        self._transport: HttpTransport = (
-            transport if transport is not None else UrllibTransport(monotonic=monotonic)
-        )
+        self._transport: HttpTransport = transport if transport is not None else UrllibTransport()
         self._total_timeout = total_timeout_seconds
         self._monotonic = monotonic
         self._max_redirects = max_redirects
@@ -153,15 +153,10 @@ class HttpChecker:
         """RN-607, step 3: the page at the end of the redirects, or the first reason to refuse.
 
         Each address is checked before it is requested, so no request goes to a host outside the
-        list or over plain HTTP. Nothing a page sends raises: an unexpected error while the
-        response is handled becomes `UNREADABLE_PAGE`, without its message.
+        list or over plain HTTP. Nothing a page sends raises: an unexpected error while what the
+        page sent is handled (headers, decoding, parsing) becomes `UNREADABLE_PAGE`, without its
+        message. Programming errors anywhere else still raise.
         """
-        try:
-            return self._fetch(url, area, language)
-        except Exception:
-            return Refusal(RefusalReason.UNREADABLE_PAGE)
-
-    def _fetch(self, url: str, area: Area, language: ContentLanguage) -> FetchedPage | Refusal:
         deadline = self._monotonic() + self._total_timeout
         refusal = self._refuse_address(url, area, language, RefusalReason.DOMAIN_NOT_ALLOWED)
         if refusal is not None:
@@ -183,6 +178,7 @@ class HttpChecker:
                     max_bytes=self._max_bytes,
                     timeout=min(self._timeout, remaining),
                     deadline=deadline,
+                    monotonic=self._monotonic,
                 )
             except TransportTimeout:
                 return Refusal(RefusalReason.TIMEOUT)
@@ -191,7 +187,10 @@ class HttpChecker:
             if self._monotonic() >= deadline:
                 return Refusal(RefusalReason.TIMEOUT)
             if response.status in _REDIRECT_STATUSES:
-                location = _header(response.headers, "Location")
+                try:
+                    location = _header(response.headers, "Location")
+                except Exception:
+                    return Refusal(RefusalReason.UNREADABLE_PAGE)
                 if not location:
                     return Refusal(RefusalReason.HTTP_ERROR)
                 if hop == self._max_redirects:
@@ -208,12 +207,20 @@ class HttpChecker:
                 continue
             if not 200 <= response.status < 300:
                 return Refusal(RefusalReason.HTTP_ERROR)
-            content_type = _header(response.headers, "Content-Type") or ""
-            if content_type.strip() and _media_type(content_type) not in _HTML_TYPES:
-                return Refusal(RefusalReason.NOT_HTML)
-            title, text = extract_page(response.body[: self._max_bytes], content_type)
-            return FetchedPage(url=current, title=title, text_start=text)
+            try:
+                return self._page(current, response)
+            except Exception:
+                return Refusal(RefusalReason.UNREADABLE_PAGE)
         raise AssertionError("unreachable: the last hop returns")  # pragma: no cover
+
+    def _page(self, url: str, response: HttpResponse) -> FetchedPage | Refusal:
+        """What the page sent: its type, decoding and parsing. The caller turns any error here
+        into `UNREADABLE_PAGE`."""
+        content_type = _header(response.headers, "Content-Type") or ""
+        if content_type.strip() and _media_type(content_type) not in _HTML_TYPES:
+            return Refusal(RefusalReason.NOT_HTML)
+        title, text = extract_page(response.body[: self._max_bytes], content_type)
+        return FetchedPage(url=url, title=title, text_start=text)
 
     def _refuse_address(
         self, url: str, area: Area, language: ContentLanguage, domain_refusal: RefusalReason
@@ -275,7 +282,7 @@ def _charset(content_type: str) -> str:
                 info = codecs.lookup(name)
             except LookupError:
                 break
-            if getattr(info, "_is_text_encoding", True) and info.name not in _NOT_FOR_PAGES:
+            if getattr(info, "_is_text_encoding", False) and info.name not in _NOT_FOR_PAGES:
                 return info.name
             break
     return "utf-8"
@@ -372,11 +379,11 @@ class UrllibTransport:
     The opener holds only the proxy, HTTPS and error handlers: no `http`, `ftp`, `file` or
     `data` handler, so a URL with another scheme cannot be opened even by mistake. TLS uses the
     default context, which verifies the certificate and the host name. The timeout applies to
-    each socket operation; the body is read in chunks until `max_bytes` or the deadline.
+    each socket operation; the body is read with `read1` until `max_bytes` or the deadline, on
+    the clock the checker passes in.
     """
 
-    def __init__(self, *, monotonic: Monotonic = time.monotonic) -> None:
-        self._monotonic = monotonic
+    def __init__(self) -> None:
         opener = urllib.request.OpenerDirector()
         for handler in (
             urllib.request.ProxyHandler(),
@@ -396,6 +403,7 @@ class UrllibTransport:
         max_bytes: int,
         timeout: float,
         deadline: float,
+        monotonic: Monotonic,
     ) -> HttpResponse:
         if urlsplit(url).scheme != "https":
             raise TransportError("only https is opened")
@@ -405,9 +413,7 @@ class UrllibTransport:
                 return HttpResponse(
                     status=response.status,
                     headers=dict(response.headers.items()),
-                    body=read_limited(
-                        cast("_Readable", response), max_bytes, deadline, self._monotonic
-                    ),
+                    body=read_limited(cast("_Readable", response), max_bytes, deadline, monotonic),
                 )
         except urllib.error.HTTPError as error:
             with error:
@@ -423,18 +429,22 @@ class UrllibTransport:
 
 
 class _Readable(Protocol):
-    def read(self, size: int, /) -> bytes: ...
+    def read1(self, size: int, /) -> bytes: ...
 
 
 def read_limited(stream: _Readable, max_bytes: int, deadline: float, monotonic: Monotonic) -> bytes:
-    """Reads in chunks of at most 16 KiB until `max_bytes`, the end of the stream or the
-    deadline; a passed deadline raises `TransportTimeout`, whatever was already read."""
+    """Reads chunks of at most 16 KiB until `max_bytes`, the end of the stream or the deadline;
+    a passed deadline raises `TransportTimeout`, whatever was already read.
+
+    `read1` returns as soon as some bytes arrive, so a server that drips one byte at a time
+    cannot hold one chunk open past the deadline: the overrun is at most one socket timeout.
+    """
     chunks: list[bytes] = []
     remaining = max_bytes
     while remaining > 0:
         if monotonic() >= deadline:
             raise TransportTimeout("deadline passed")
-        chunk = stream.read(min(_CHUNK_BYTES, remaining))
+        chunk = stream.read1(min(_CHUNK_BYTES, remaining))
         if not chunk:
             break
         chunks.append(chunk)

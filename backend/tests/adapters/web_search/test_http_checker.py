@@ -5,6 +5,9 @@ A fake transport stands in for the network: no test opens a connection. Only res
 (RFC 2606: `example.org`, `.test`, `.invalid`) appear here.
 """
 
+import socket
+import threading
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
@@ -19,6 +22,7 @@ from gradus.adapters.web_search.http_checker import (
     FetchedPage,
     HttpChecker,
     HttpResponse,
+    Monotonic,
     TransportError,
     TransportTimeout,
     UrllibTransport,
@@ -55,13 +59,14 @@ class FakeTransport:
     Each request moves `clock` forward by `seconds_per_request`.
     """
 
-    responses: Mapping[str, HttpResponse | TransportError]
+    responses: Mapping[str, HttpResponse | Exception]
     clock: FakeClock | None = None
     seconds_per_request: float = 0.0
     requests: list[str] = field(default_factory=list)
     headers: list[Mapping[str, str]] = field(default_factory=list)
     limits: list[tuple[int, float]] = field(default_factory=list)
     deadlines: list[float] = field(default_factory=list)
+    clocks: list[Monotonic] = field(default_factory=list)
 
     def get(
         self,
@@ -71,17 +76,19 @@ class FakeTransport:
         max_bytes: int,
         timeout: float,
         deadline: float,
+        monotonic: Monotonic,
     ) -> HttpResponse:
         self.requests.append(url)
         self.headers.append(dict(headers))
         self.limits.append((max_bytes, timeout))
         self.deadlines.append(deadline)
+        self.clocks.append(monotonic)
         if self.clock is not None:
             self.clock.now += self.seconds_per_request
         response = self.responses.get(url)
         if response is None:
-            raise AssertionError(f"unexpected request to {url}")
-        if isinstance(response, TransportError):
+            pytest.fail(f"unexpected request to {url}")
+        if isinstance(response, Exception):
             raise response
         return response
 
@@ -112,7 +119,7 @@ def _allowed(*domains: str, subdomains: bool = False) -> AllowedDomainList:
 
 
 def _checker(
-    responses: Mapping[str, HttpResponse | TransportError],
+    responses: Mapping[str, HttpResponse | Exception],
     allowed: AllowedDomainList | None = None,
     *,
     clock: FakeClock | None = None,
@@ -422,7 +429,7 @@ def test_rn607_3_page_requested_in_the_plans_language(
         ({"timeout_seconds": 0}, "timeout_seconds"),
     ],
 )
-def test_rn607_3_limits_must_be_valid(limits: dict[str, int | float], message: str) -> None:
+def test_limits_must_be_valid(limits: dict[str, int | float], message: str) -> None:
     with pytest.raises(ValueError, match=message):
         _checker({}, **limits)
 
@@ -468,7 +475,9 @@ def test_rn607_3_extraction_keeps_only_the_first_title() -> None:
 def test_rn607_3_urllib_transport_opens_only_https(url: str) -> None:
     """Refused before any socket is opened, so this test needs no network."""
     with pytest.raises(TransportError):
-        UrllibTransport().get(url, headers={}, max_bytes=1, timeout=1.0, deadline=0.0)
+        UrllibTransport().get(
+            url, headers={}, max_bytes=1, timeout=1.0, deadline=0.0, monotonic=lambda: 0.0
+        )
 
 
 def test_rn607_3_default_checker_uses_the_urllib_transport() -> None:
@@ -567,7 +576,7 @@ def test_rn607_3_transport_timeout_is_a_timeout_refusal() -> None:
     assert _fetch(checker, url) == Refusal(RefusalReason.TIMEOUT)
 
 
-def test_rn607_3_total_timeout_must_be_valid() -> None:
+def test_total_timeout_must_be_above_zero() -> None:
     with pytest.raises(ValueError, match="total_timeout_seconds"):
         _checker({}, total_timeout_seconds=0)
 
@@ -581,7 +590,7 @@ class SlowStream:
     data: bytes
     sizes: list[int] = field(default_factory=list)
 
-    def read(self, size: int, /) -> bytes:
+    def read1(self, size: int, /) -> bytes:
         self.sizes.append(size)
         self.clock.now += self.seconds
         chunk, self.data = self.data[:size], self.data[size:]
@@ -672,3 +681,76 @@ def test_rn607_3_redirect_loop_ends_at_the_limit() -> None:
 
     assert _fetch(checker, first) == Refusal(RefusalReason.TOO_MANY_REDIRECTS)
     assert transport.requests == [first, second, first, second]
+
+
+def test_rn607_3_dripping_server_is_stopped_near_the_deadline() -> None:
+    """A local socket pair, no network: the sender drips one byte every 50 ms, inside the 0.1 s
+    socket timeout, so only the total deadline can stop the reading."""
+    reader, writer = socket.socketpair()
+    reader.settimeout(0.1)
+    stop = threading.Event()
+
+    def drip() -> None:
+        while not stop.is_set():
+            try:
+                writer.sendall(b"a")
+            except OSError:
+                return
+            stop.wait(0.05)
+
+    sender = threading.Thread(target=drip, daemon=True)
+    sender.start()
+    stream = reader.makefile("rb")
+    try:
+        start = time.monotonic()
+        with pytest.raises(TransportTimeout):
+            read_limited(stream, 100_000, deadline=start + 0.5, monotonic=time.monotonic)
+        elapsed = time.monotonic() - start
+    finally:
+        stop.set()
+        sender.join(timeout=1.0)
+        stream.close()
+        reader.close()
+        writer.close()
+
+    assert elapsed < 0.5 + 0.1 + 0.2  # the deadline, one socket timeout and some slack
+
+
+def test_rn607_3_transport_reads_on_the_checkers_clock() -> None:
+    url = "https://example.org/guide"
+    clock = FakeClock()
+    checker, transport = _checker({url: _ok()}, clock=clock)
+
+    _fetch(checker, url)
+
+    assert transport.clocks == [clock]
+
+
+def test_missing_accept_language_entry_raises_instead_of_refusing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(http_checker, "_ACCEPT_LANGUAGE", {})
+    checker, _ = _checker({"https://example.org/guide": _ok()})
+
+    with pytest.raises(KeyError):
+        _fetch(checker, "https://example.org/guide")
+
+
+def test_programming_error_in_the_transport_raises_instead_of_refusing() -> None:
+    url = "https://example.org/guide"
+    checker, _ = _checker({url: TypeError("bug in a transport")})
+
+    with pytest.raises(TypeError):
+        _fetch(checker, url)
+
+
+def test_rn607_3_unexpected_error_in_the_location_header_is_a_refusal() -> None:
+    class BrokenHeaders(dict[str, str]):
+        def items(self):  # type: ignore[no-untyped-def,override]
+            raise RuntimeError("broken")
+
+    url = "https://example.org/start"
+    response = HttpResponse(status=301, headers=BrokenHeaders(), body=b"")
+    checker, _ = _checker({url: response})
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.UNREADABLE_PAGE)
