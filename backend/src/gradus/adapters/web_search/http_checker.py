@@ -7,7 +7,8 @@
   area and language (`domain_allowed`, RN-607 step 2);
 - redirects followed one by one, never automatically, up to `max_redirects`;
 - only a 2xx status at the end, and an HTML page;
-- at most `max_bytes` read per response, with `timeout_seconds` per request;
+- at most `max_bytes` read per response, in chunks, with `timeout_seconds` per socket operation
+  and `total_timeout_seconds` for the whole check, redirects included, on a monotonic clock;
 - `<title>` and the visible text read with `html.parser` (script, style, template, noscript and
   title text left out of the visible text).
 
@@ -20,12 +21,13 @@ metrics (RN-804).
 import codecs
 import http.client
 import ssl
+import time
 import urllib.error
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from typing import Final, Protocol
+from typing import Final, Protocol, cast
 from urllib.parse import SplitResult, urljoin, urlsplit
 
 from gradus.domain.models import Area, ContentLanguage
@@ -38,6 +40,7 @@ DEFAULT_USER_AGENT: Final = "Mozilla/5.0 (compatible; link-checker/1.0)"
 DEFAULT_MAX_REDIRECTS: Final = 5
 DEFAULT_MAX_BYTES: Final = 256 * 1024
 DEFAULT_TIMEOUT_SECONDS: Final = 10.0
+DEFAULT_TOTAL_TIMEOUT_SECONDS: Final = 30.0
 """Adapter limits, not section 13 parameters (ADR 0005)."""
 
 _REDIRECT_STATUSES: Final = frozenset({301, 302, 303, 307, 308})
@@ -48,10 +51,18 @@ _ACCEPT_LANGUAGE: Final[Mapping[ContentLanguage, str]] = {
     ContentLanguage.EN: "en",
 }
 _HTTPS_PORT: Final = 443
+_CHUNK_BYTES: Final = 16 * 1024
+
+Monotonic = Callable[[], float]
+"""A monotonic clock in seconds, `time.monotonic` by default; the tests pass a fake one."""
 
 
 class TransportError(Exception):
     """The request did not get a response: DNS, connection, TLS, timeout or protocol error."""
+
+
+class TransportTimeout(TransportError):
+    """The total deadline of the check passed before the response was read."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,9 +81,19 @@ class HttpTransport(Protocol):
     """One GET request, with no redirect followed and the reading limited to `max_bytes`."""
 
     def get(
-        self, url: str, *, headers: Mapping[str, str], max_bytes: int, timeout: float
+        self,
+        url: str,
+        *,
+        headers: Mapping[str, str],
+        max_bytes: int,
+        timeout: float,
+        deadline: float,
     ) -> HttpResponse:
-        """Returns the response, whatever its status; raises `TransportError` without one."""
+        """Returns the response, whatever its status; raises `TransportError` without one.
+
+        `timeout` applies to each socket operation; `deadline` is the instant, on the checker's
+        monotonic clock, after which the transport stops reading and raises `TransportTimeout`.
+        """
         ...
 
 
@@ -97,7 +118,9 @@ class HttpChecker:
         max_redirects: int = DEFAULT_MAX_REDIRECTS,
         max_bytes: int = DEFAULT_MAX_BYTES,
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        total_timeout_seconds: float = DEFAULT_TOTAL_TIMEOUT_SECONDS,
         user_agent: str = DEFAULT_USER_AGENT,
+        monotonic: Monotonic = time.monotonic,
     ) -> None:
         if max_redirects < 0:
             raise ValueError(f"max_redirects must be 0 or more, got {max_redirects}")
@@ -105,8 +128,14 @@ class HttpChecker:
             raise ValueError(f"max_bytes must be at least 1, got {max_bytes}")
         if timeout_seconds <= 0:
             raise ValueError(f"timeout_seconds must be above 0, got {timeout_seconds}")
+        if total_timeout_seconds <= 0:
+            raise ValueError(f"total_timeout_seconds must be above 0, got {total_timeout_seconds}")
         self._allowed = allowed
-        self._transport: HttpTransport = transport if transport is not None else UrllibTransport()
+        self._transport: HttpTransport = (
+            transport if transport is not None else UrllibTransport(monotonic=monotonic)
+        )
+        self._total_timeout = total_timeout_seconds
+        self._monotonic = monotonic
         self._max_redirects = max_redirects
         self._max_bytes = max_bytes
         self._timeout = timeout_seconds
@@ -124,8 +153,16 @@ class HttpChecker:
         """RN-607, step 3: the page at the end of the redirects, or the first reason to refuse.
 
         Each address is checked before it is requested, so no request goes to a host outside the
-        list or over plain HTTP.
+        list or over plain HTTP. Nothing a page sends raises: an unexpected error while the
+        response is handled becomes `UNREADABLE_PAGE`, without its message.
         """
+        try:
+            return self._fetch(url, area, language)
+        except Exception:
+            return Refusal(RefusalReason.UNREADABLE_PAGE)
+
+    def _fetch(self, url: str, area: Area, language: ContentLanguage) -> FetchedPage | Refusal:
+        deadline = self._monotonic() + self._total_timeout
         refusal = self._refuse_address(url, area, language, RefusalReason.DOMAIN_NOT_ALLOWED)
         if refusal is not None:
             return refusal
@@ -136,12 +173,23 @@ class HttpChecker:
         }
         current = url
         for hop in range(self._max_redirects + 1):
+            remaining = deadline - self._monotonic()
+            if remaining <= 0:
+                return Refusal(RefusalReason.TIMEOUT)
             try:
                 response = self._transport.get(
-                    current, headers=headers, max_bytes=self._max_bytes, timeout=self._timeout
+                    current,
+                    headers=headers,
+                    max_bytes=self._max_bytes,
+                    timeout=min(self._timeout, remaining),
+                    deadline=deadline,
                 )
+            except TransportTimeout:
+                return Refusal(RefusalReason.TIMEOUT)
             except TransportError:
                 return Refusal(RefusalReason.NETWORK_ERROR)
+            if self._monotonic() >= deadline:
+                return Refusal(RefusalReason.TIMEOUT)
             if response.status in _REDIRECT_STATUSES:
                 location = _header(response.headers, "Location")
                 if not location:
@@ -209,27 +257,47 @@ def _media_type(content_type: str) -> str:
     return content_type.split(";", 1)[0].strip().lower()
 
 
+_NOT_FOR_PAGES: Final = frozenset({"idna", "punycode", "unicode-escape", "raw-unicode-escape"})
+"""Text codecs for host names or Python literals, never a page's charset."""
+
+
 def _charset(content_type: str) -> str:
+    """The header's charset when it is a text encoding for pages, otherwise UTF-8.
+
+    Bytes-to-bytes codecs (`base64`, `hex`, `zlib`, `bz2`, `uu`, `rot13`) are refused through
+    `CodecInfo._is_text_encoding`, the flag `bytes.decode` itself checks.
+    """
     for parameter in content_type.split(";")[1:]:
         key, _, value = parameter.partition("=")
         if key.strip().lower() == "charset":
             name = value.strip().strip("\"'")
             try:
-                return codecs.lookup(name).name
+                info = codecs.lookup(name)
             except LookupError:
                 break
+            if getattr(info, "_is_text_encoding", True) and info.name not in _NOT_FOR_PAGES:
+                return info.name
+            break
     return "utf-8"
+
+
+def _decode(body: bytes, content_type: str) -> str:
+    try:
+        return body.decode(_charset(content_type), errors="replace")
+    except (LookupError, UnicodeError):
+        return body.decode("utf-8", errors="replace")
 
 
 def extract_page(body: bytes, content_type: str) -> tuple[str, str]:
     """RN-607, step 3: the page's `<title>` and its visible text, whitespace collapsed.
 
-    The charset comes from the `Content-Type` header, UTF-8 when it is missing or unknown;
-    undecodable bytes are replaced, never an error. Only the first `<title>` counts (an SVG icon
-    can carry another one); script, style, template and noscript are not visible text.
+    The charset comes from the `Content-Type` header, UTF-8 when it is missing, unknown or not
+    a text encoding; undecodable bytes are replaced, never an error. Only the first `<title>`
+    counts (an SVG icon can carry another one); script, style, template and noscript are not
+    visible text.
     """
     parser = _PageParser()
-    parser.feed(body.decode(_charset(content_type), errors="replace"))
+    parser.feed(_decode(body, content_type))
     parser.close()
     return _collapse("".join(parser.title)), _collapse("".join(parser.text))
 
@@ -304,10 +372,11 @@ class UrllibTransport:
     The opener holds only the proxy, HTTPS and error handlers: no `http`, `ftp`, `file` or
     `data` handler, so a URL with another scheme cannot be opened even by mistake. TLS uses the
     default context, which verifies the certificate and the host name. The timeout applies to
-    each socket operation, not to the whole request.
+    each socket operation; the body is read in chunks until `max_bytes` or the deadline.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, monotonic: Monotonic = time.monotonic) -> None:
+        self._monotonic = monotonic
         opener = urllib.request.OpenerDirector()
         for handler in (
             urllib.request.ProxyHandler(),
@@ -320,7 +389,13 @@ class UrllibTransport:
         self._opener = opener
 
     def get(
-        self, url: str, *, headers: Mapping[str, str], max_bytes: int, timeout: float
+        self,
+        url: str,
+        *,
+        headers: Mapping[str, str],
+        max_bytes: int,
+        timeout: float,
+        deadline: float,
     ) -> HttpResponse:
         if urlsplit(url).scheme != "https":
             raise TransportError("only https is opened")
@@ -330,7 +405,9 @@ class UrllibTransport:
                 return HttpResponse(
                     status=response.status,
                     headers=dict(response.headers.items()),
-                    body=response.read(max_bytes),
+                    body=read_limited(
+                        cast("_Readable", response), max_bytes, deadline, self._monotonic
+                    ),
                 )
         except urllib.error.HTTPError as error:
             with error:
@@ -339,5 +416,29 @@ class UrllibTransport:
                     headers=dict(error.headers.items()) if error.headers else {},
                     body=b"",
                 )
+        except TransportError:
+            raise
         except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as error:
             raise TransportError(type(error).__name__) from None
+
+
+class _Readable(Protocol):
+    def read(self, size: int, /) -> bytes: ...
+
+
+def read_limited(stream: _Readable, max_bytes: int, deadline: float, monotonic: Monotonic) -> bytes:
+    """Reads in chunks of at most 16 KiB until `max_bytes`, the end of the stream or the
+    deadline; a passed deadline raises `TransportTimeout`, whatever was already read."""
+    chunks: list[bytes] = []
+    remaining = max_bytes
+    while remaining > 0:
+        if monotonic() >= deadline:
+            raise TransportTimeout("deadline passed")
+        chunk = stream.read(min(_CHUNK_BYTES, remaining))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    if monotonic() >= deadline:
+        raise TransportTimeout("deadline passed")
+    return b"".join(chunks)[:max_bytes]

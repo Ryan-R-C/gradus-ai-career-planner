@@ -17,6 +17,9 @@ from gradus.domain.models import Area, ContentLanguage
 class RefusalReason(StrEnum):
     """RN-607, step 3: why a link is not shown, counted without the URL (RN-804).
 
+    TIMEOUT: the whole check, redirects included, went past its total time. UNREADABLE_PAGE:
+    handling the response failed in an unexpected way; the error's message is not kept.
+
     INCOMPLETE_CHECK refuses a page that passed every check the checker already runs: until
     task 07.24 adds the language and key term checks, no link is accepted, because RN-607 allows
     none to appear without the three checks.
@@ -29,7 +32,9 @@ class RefusalReason(StrEnum):
     TOO_MANY_REDIRECTS = "TOO_MANY_REDIRECTS"
     HTTP_ERROR = "HTTP_ERROR"
     NETWORK_ERROR = "NETWORK_ERROR"
+    TIMEOUT = "TIMEOUT"
     NOT_HTML = "NOT_HTML"
+    UNREADABLE_PAGE = "UNREADABLE_PAGE"
     INCOMPLETE_CHECK = "INCOMPLETE_CHECK"
 
 

@@ -12,14 +12,18 @@ from itertools import pairwise
 
 import pytest
 
+from gradus.adapters.web_search import http_checker
 from gradus.adapters.web_search.http_checker import (
+    DEFAULT_MAX_BYTES,
     DEFAULT_USER_AGENT,
     FetchedPage,
     HttpChecker,
     HttpResponse,
     TransportError,
+    TransportTimeout,
     UrllibTransport,
     extract_page,
+    read_limited,
 )
 from gradus.domain.models import Area, ContentLanguage
 from gradus.domain.resources import AllowedDomain, AllowedDomainList
@@ -35,20 +39,45 @@ PAGE = (
 
 
 @dataclass
+class FakeClock:
+    """A monotonic clock that only moves when a test moves it: no real sleeping."""
+
+    now: float = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@dataclass
 class FakeTransport:
-    """Answers each URL with a fixed response and records every request, in order."""
+    """Answers each URL with a fixed response and records every request, in order.
+
+    Each request moves `clock` forward by `seconds_per_request`.
+    """
 
     responses: Mapping[str, HttpResponse | TransportError]
+    clock: FakeClock | None = None
+    seconds_per_request: float = 0.0
     requests: list[str] = field(default_factory=list)
     headers: list[Mapping[str, str]] = field(default_factory=list)
     limits: list[tuple[int, float]] = field(default_factory=list)
+    deadlines: list[float] = field(default_factory=list)
 
     def get(
-        self, url: str, *, headers: Mapping[str, str], max_bytes: int, timeout: float
+        self,
+        url: str,
+        *,
+        headers: Mapping[str, str],
+        max_bytes: int,
+        timeout: float,
+        deadline: float,
     ) -> HttpResponse:
         self.requests.append(url)
         self.headers.append(dict(headers))
         self.limits.append((max_bytes, timeout))
+        self.deadlines.append(deadline)
+        if self.clock is not None:
+            self.clock.now += self.seconds_per_request
         response = self.responses.get(url)
         if response is None:
             raise AssertionError(f"unexpected request to {url}")
@@ -85,12 +114,17 @@ def _allowed(*domains: str, subdomains: bool = False) -> AllowedDomainList:
 def _checker(
     responses: Mapping[str, HttpResponse | TransportError],
     allowed: AllowedDomainList | None = None,
+    *,
+    clock: FakeClock | None = None,
+    seconds_per_request: float = 0.0,
     **limits: int | float,
 ) -> tuple[HttpChecker, FakeTransport]:
-    transport = FakeTransport(responses)
+    clock = clock if clock is not None else FakeClock()
+    transport = FakeTransport(responses, clock, seconds_per_request)
     checker = HttpChecker(
         allowed if allowed is not None else _allowed("example.org", "learn.test"),
         transport=transport,
+        monotonic=clock,
         **limits,  # type: ignore[arg-type]
     )
     return checker, transport
@@ -434,7 +468,7 @@ def test_rn607_3_extraction_keeps_only_the_first_title() -> None:
 def test_rn607_3_urllib_transport_opens_only_https(url: str) -> None:
     """Refused before any socket is opened, so this test needs no network."""
     with pytest.raises(TransportError):
-        UrllibTransport().get(url, headers={}, max_bytes=1, timeout=1.0)
+        UrllibTransport().get(url, headers={}, max_bytes=1, timeout=1.0, deadline=0.0)
 
 
 def test_rn607_3_default_checker_uses_the_urllib_transport() -> None:
@@ -443,3 +477,198 @@ def test_rn607_3_default_checker_uses_the_urllib_transport() -> None:
     assert checker.check(
         "http://example.org/", area=Area.TECHNOLOGY, language=ContentLanguage.EN
     ) == (Refusal(RefusalReason.NOT_HTTPS))
+
+
+# ------------------------------------------------------------------ review fixes
+
+
+@pytest.mark.parametrize(
+    "charset", ["base64", "hex", "rot13", "zlib", "bz2", "uu", "idna", "punycode"]
+)
+def test_rn607_3_extraction_with_a_non_text_charset_falls_back_to_utf8(charset: str) -> None:
+    body = "<title>Introdução</title><p>Prática</p>".encode()
+
+    assert extract_page(body, f"text/html; charset={charset}") == ("Introdução", "Prática")
+
+
+@pytest.mark.parametrize("charset", ["base64", "idna", "zlib"])
+def test_rn607_3_page_with_a_non_text_charset_does_not_raise(charset: str) -> None:
+    url = "https://example.org/guide"
+    checker, _ = _checker({url: _ok(content_type=f"text/html; charset={charset}")})
+
+    page = _fetch(checker, url)
+
+    assert isinstance(page, FetchedPage)
+    assert page.title == "Python testing guide"
+    assert checker.check(url, area=Area.TECHNOLOGY, language=ContentLanguage.EN) == Refusal(
+        RefusalReason.INCOMPLETE_CHECK
+    )
+
+
+def test_rn607_3_unexpected_error_while_reading_the_page_is_a_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(body: bytes, content_type: str) -> tuple[str, str]:
+        raise RuntimeError("secret text from the page")
+
+    monkeypatch.setattr(http_checker, "extract_page", broken)
+    url = "https://example.org/guide"
+    checker, _ = _checker({url: _ok()})
+
+    result = checker.check(url, area=Area.TECHNOLOGY, language=ContentLanguage.EN)
+
+    assert result == Refusal(RefusalReason.UNREADABLE_PAGE)
+    assert "secret" not in repr(result)
+
+
+def test_rn607_3_total_deadline_stops_the_redirects() -> None:
+    urls = [f"https://example.org/hop{index}" for index in range(4)]
+    responses = {url: _redirect(next_url) for url, next_url in pairwise(urls)}
+    responses[urls[-1]] = _ok()
+    clock = FakeClock()
+    checker, transport = _checker(
+        responses, clock=clock, seconds_per_request=4.0, total_timeout_seconds=10.0
+    )
+
+    assert _fetch(checker, urls[0]) == Refusal(RefusalReason.TIMEOUT)
+    assert transport.requests == urls[:3]  # at 4 s, 8 s and 12 s: the third passes the deadline
+    assert transport.deadlines == [1010.0, 1010.0, 1010.0]
+
+
+def test_rn607_3_socket_timeout_never_exceeds_the_time_left() -> None:
+    first = "https://example.org/start"
+    final = "https://example.org/guide"
+    clock = FakeClock()
+    checker, transport = _checker(
+        {first: _redirect(final), final: _ok()},
+        clock=clock,
+        seconds_per_request=6.0,
+        timeout_seconds=5.0,
+        total_timeout_seconds=10.0,
+    )
+
+    _fetch(checker, first)
+
+    # 5 s at the start; after 6 s, only 4 s are left of the 10 s total.
+    assert transport.limits == [(DEFAULT_MAX_BYTES, 5.0), (DEFAULT_MAX_BYTES, 4.0)]
+
+
+def test_rn607_3_page_that_arrives_after_the_deadline_is_refused() -> None:
+    url = "https://example.org/guide"
+    checker, _ = _checker({url: _ok()}, seconds_per_request=10.0, total_timeout_seconds=10.0)
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.TIMEOUT)
+
+
+def test_rn607_3_transport_timeout_is_a_timeout_refusal() -> None:
+    url = "https://example.org/guide"
+    checker, _ = _checker({url: TransportTimeout("deadline passed")})
+
+    assert _fetch(checker, url) == Refusal(RefusalReason.TIMEOUT)
+
+
+def test_rn607_3_total_timeout_must_be_valid() -> None:
+    with pytest.raises(ValueError, match="total_timeout_seconds"):
+        _checker({}, total_timeout_seconds=0)
+
+
+@dataclass
+class SlowStream:
+    """Hands out `chunk` bytes per read and moves the clock forward by `seconds` each time."""
+
+    clock: FakeClock
+    seconds: float
+    data: bytes
+    sizes: list[int] = field(default_factory=list)
+
+    def read(self, size: int, /) -> bytes:
+        self.sizes.append(size)
+        self.clock.now += self.seconds
+        chunk, self.data = self.data[:size], self.data[size:]
+        return chunk
+
+
+def test_rn607_3_reading_stops_at_the_deadline() -> None:
+    clock = FakeClock()
+    stream = SlowStream(clock, seconds=1.0, data=b"a" * 100_000)
+
+    with pytest.raises(TransportTimeout):
+        read_limited(stream, 100_000, deadline=clock.now + 2.5, monotonic=clock)
+    assert len(stream.sizes) == 3
+
+
+def test_rn607_3_reading_in_chunks_up_to_the_limit() -> None:
+    clock = FakeClock()
+    stream = SlowStream(clock, seconds=0.0, data=b"a" * 100_000)
+
+    body = read_limited(stream, 40_000, deadline=clock.now + 1.0, monotonic=clock)
+
+    assert body == b"a" * 40_000
+    assert stream.sizes == [16_384, 16_384, 7_232]
+
+
+def test_rn607_3_reading_ends_with_the_stream() -> None:
+    clock = FakeClock()
+    stream = SlowStream(clock, seconds=0.0, data=b"short")
+
+    assert read_limited(stream, 40_000, deadline=clock.now + 1.0, monotonic=clock) == b"short"
+
+
+@pytest.mark.parametrize(
+    ("location", "final"),
+    [
+        ("/guide", "https://example.org/guide"),
+        ("https:/guide", "https://example.org/guide"),
+        ("guide", "https://example.org/guide"),
+        ("https://EXAMPLE.ORG/guide", "https://EXAMPLE.ORG/guide"),
+        ("https://example.org:443/guide", "https://example.org:443/guide"),
+    ],
+)
+def test_rn607_3_redirect_within_the_list_is_followed_in_any_written_form(
+    location: str, final: str
+) -> None:
+    url = "https://example.org/start"
+    checker, transport = _checker({url: _redirect(location), final: _ok()})
+
+    page = _fetch(checker, url)
+
+    assert isinstance(page, FetchedPage)
+    assert transport.requests == [url, final]
+
+
+@pytest.mark.parametrize(
+    ("location", "reason"),
+    [
+        ("//evil.invalid/", RefusalReason.REDIRECT_NOT_ALLOWED),
+        ("https://example.org./guide", RefusalReason.REDIRECT_NOT_ALLOWED),
+        ("https://exämple.org/guide", RefusalReason.REDIRECT_NOT_ALLOWED),
+        ("https://xn--exmple-cua.org/guide", RefusalReason.REDIRECT_NOT_ALLOWED),
+        ("https://[::1]/guide", RefusalReason.REDIRECT_NOT_ALLOWED),
+        ("https://127.0.0.1/guide", RefusalReason.REDIRECT_NOT_ALLOWED),
+        ("https://user@example.org/guide", RefusalReason.INVALID_URL),
+        ("https://example.org@evil.invalid/guide", RefusalReason.INVALID_URL),
+        ("https://evil.invalid\\@example.org/guide", RefusalReason.INVALID_URL),
+        ("https://example.org:8443/guide", RefusalReason.INVALID_URL),
+        ("http://example.org/guide", RefusalReason.NOT_HTTPS),
+        ("//example.org:80/guide", RefusalReason.INVALID_URL),
+    ],
+)
+def test_rn607_3_redirect_bypass_is_refused_before_it_is_requested(
+    location: str, reason: RefusalReason
+) -> None:
+    url = "https://example.org/start"
+    checker, transport = _checker({url: _redirect(location)})
+
+    assert _fetch(checker, url) == Refusal(reason)
+    assert transport.requests == [url]
+
+
+def test_rn607_3_redirect_loop_ends_at_the_limit() -> None:
+    first = "https://example.org/a"
+    second = "https://example.org/b"
+    checker, transport = _checker(
+        {first: _redirect(second), second: _redirect(first)}, max_redirects=3
+    )
+
+    assert _fetch(checker, first) == Refusal(RefusalReason.TOO_MANY_REDIRECTS)
+    assert transport.requests == [first, second, first, second]

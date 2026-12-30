@@ -36,15 +36,22 @@ lista de domínios permitidos (`data/allowed_domains.yaml`) nem usar um esquema 
   padrão, sem usuário nem senha, host aceito por `domain_allowed` para a área e o idioma do
   plano) antes de requisitá-lo. O primeiro endereço passa pela mesma verificação.
 - **Limites** são argumentos do construtor de `HttpChecker`, com padrões conservadores:
-  `max_redirects = 5`, `max_bytes = 262144` (256 KiB lidos por resposta) e
-  `timeout_seconds = 10`. Não são parâmetros da seção 13, porque as regras não os citam; se o
+  `max_redirects = 5`, `max_bytes = 262144` (256 KiB lidos por resposta, em blocos de 16 KiB),
+  `timeout_seconds = 10` (cada operação de socket) e `total_timeout_seconds = 30` (a verificação
+  inteira, redirecionamentos incluídos, num relógio monotônico que os testes substituem). Um prazo
+  total vencido dá a recusa `TIMEOUT`; o tempo limite de socket de cada requisição nunca passa do
+  tempo que resta. Não são parâmetros da seção 13, porque as regras não os citam; se o
   autor os quiser como parâmetros de regra, a regra muda primeiro.
 - **Requisições.** Um `User-Agent` genérico (`Mozilla/5.0 (compatible; link-checker/1.0)`), sem
   dados da pessoa e sem nome ou endereço do autor; `Accept` para HTML; `Accept-Language` no idioma
-  do plano. Nenhum cookie nem outro cabeçalho é enviado.
+  do plano. Nenhum cookie é enviado, nem cabeçalho além desses e dos que o próprio `urllib`
+  acrescenta (`Host`, `Connection: close` e `Accept-Encoding: identity`). Atrás de um proxy
+  (`HTTPS_PROXY`), uma requisição `CONNECT` ao host e à porta vai antes para o proxy.
 - **Resultado.** Só um status 2xx no fim, com `Content-Type` HTML (ou nenhum), dá uma página.
   Qualquer outro desfecho é uma `Refusal` com um `RefusalReason`, nunca uma exceção, e nada vai
-  para o log. Até a tarefa 07.24 acrescentar as verificações de idioma e de termo-chave, `check`
+  para o log. Um charset que não é codificação de texto para páginas (`base64`, `zlib`, `idna` e
+  semelhantes) volta para UTF-8, e qualquer erro inesperado ao tratar a resposta vira
+  `UNREADABLE_PAGE`, sem a mensagem. Até a tarefa 07.24 acrescentar as verificações de idioma e de termo-chave, `check`
   recusa toda página com `INCOMPLETE_CHECK`.
 
 ## Consequências
@@ -52,9 +59,10 @@ lista de domínios permitidos (`data/allowed_domains.yaml`) nem usar um esquema 
 - Nenhuma dependência nova para manter atualizada ou revisar. Se uma etapa futura acrescentar um
   cliente HTTP, o verificador pode passar a usá-lo escrevendo outro `HttpTransport`, sem mudar o
   `HttpChecker`.
-- O `urllib` não tem tempo limite total: `timeout_seconds` vale para cada operação de socket,
-  então um servidor lento pode levar mais do que isso no total. A leitura limitada limita o
-  tamanho, não o tempo.
+- O `urllib` não tem tempo limite total próprio: o verificador aplica `total_timeout_seconds`
+  entre as requisições e entre os blocos do corpo. Uma única operação de socket bloqueada (a
+  resolução de DNS incluída, que ignora o tempo limite do socket) ainda pode passar do prazo em
+  até `timeout_seconds` antes de a verificação perceber.
 - Não há reaproveitamento de conexão nem requisição assíncrona: um link por vez. Basta para
   `MAX_LINKS_PER_TOPIC` links por tópico com o cache da busca (RN-607, passo 6); se a latência
   virar problema, a geração assíncrona da etapa 9 é onde resolver.

@@ -35,23 +35,32 @@ domains (`data/allowed_domains.yaml`) or use a scheme other than `https`.
   port, no user name or password, host accepted by `domain_allowed` for the plan's area and
   language) before requesting it. The first address goes through the same check.
 - **Limits** are constructor arguments of `HttpChecker`, with conservative defaults:
-  `max_redirects = 5`, `max_bytes = 262144` (256 KiB read per response) and
-  `timeout_seconds = 10`. They are not section 13 parameters, because the rules do not name
+  `max_redirects = 5`, `max_bytes = 262144` (256 KiB read per response, in chunks of 16 KiB),
+  `timeout_seconds = 10` (each socket operation) and `total_timeout_seconds = 30` (the whole
+  check, redirects included, on a monotonic clock that the tests replace). A passed total
+  deadline gives the `TIMEOUT` refusal; the socket timeout of each request is never more than
+  the time left. They are not section 13 parameters, because the rules do not name
   them; if the author wants them as rule parameters, the rule changes first.
 - **Requests.** A generic `User-Agent` (`Mozilla/5.0 (compatible; link-checker/1.0)`), with no
   person's data and no author's name or address; `Accept` for HTML; `Accept-Language` in the
-  plan's language. No cookie and no other header is sent.
+  plan's language. No cookie is sent, and no header beyond these and the ones `urllib` adds
+  itself (`Host`, `Connection: close` and `Accept-Encoding: identity`). Behind a proxy
+  (`HTTPS_PROXY`), a `CONNECT` request to the host and port goes to the proxy first.
 - **Result.** Only a 2xx status at the end, with an HTML `Content-Type` (or none), gives a page.
   Every other outcome is a `Refusal` with a `RefusalReason`, never an exception, and nothing is
-  logged. Until task 07.24 adds the language and key term checks, `check` refuses every page
+  logged. A charset that is not a text encoding for pages (`base64`, `zlib`, `idna` and the
+  like) falls back to UTF-8, and any unexpected error while the response is handled becomes
+  `UNREADABLE_PAGE`, without its message. Until task 07.24 adds the language and key term checks, `check` refuses every page
   with `INCOMPLETE_CHECK`.
 
 ## Consequences
 
 - No new dependency to keep up to date or review. If a later stage adds an HTTP client, the
   checker can move to it by writing another `HttpTransport`, without changing `HttpChecker`.
-- `urllib` has no total timeout: `timeout_seconds` applies to each socket operation, so a slow
-  server can take longer than that in all. The limited reading caps the size, not the time.
+- `urllib` has no total timeout of its own: the checker enforces `total_timeout_seconds` between
+  requests and between chunks of the body. A single blocked socket operation (DNS resolution
+  included, which ignores the socket timeout) can still overrun the deadline by up to
+  `timeout_seconds` before the check notices it.
 - There is no connection reuse and no asynchronous request: one link at a time. That is enough
   for `MAX_LINKS_PER_TOPIC` links per topic with the search cache (RN-607, step 6); if latency
   becomes a problem, stage 9's asynchronous generation is where to solve it.

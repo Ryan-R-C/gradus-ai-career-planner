@@ -399,7 +399,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     Refusal(reason)`); `adapters/web_search/http_checker.py`: only `https`, redirects
     followed one by one and checked with `domain_allowed`, only 2xx at the end, limited reading,
     `<title>` and visible text with `html.parser`; injectable transport; generic User-Agent. Until
-    07.24, every link ends in `Refusal(VERIFICACAO_INCOMPLETA)`: no link appears without the three
+    07.24, every link ends in `Refusal(INCOMPLETE_CHECK)`: no link appears without the three
     checks. HTTP client: the one from stage 5, if there is one; otherwise `urllib.request`, with an
     ADR.
   - Done when: the tests pass.
@@ -412,7 +412,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
   - Implementation: in `domain/resources.py`, `contains_key_term(title, start, terms)` with the
     stage 1 normalization; language with `LanguageDetector`; size of the "start of the text" and
     language threshold according to the answer (new parameters go into section 13 before the code).
-    Removes the `VERIFICACAO_INCOMPLETA` refusal.
+    Removes the `INCOMPLETE_CHECK` refusal.
   - Done when: the tests pass.
 
 - [ ] **07.25 Resources of a topic** · RN-607 (steps 1, 2, 4, 6 and 7), RN-105 · Size M · Depends on: 07.18, 07.21, 07.23
@@ -564,7 +564,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
   result (accepted links with `accessed_on`, or empty) per normalized query, language and area; in
   memory in this stage and in PostgreSQL in 08.13.
 - **No link without the three checks:** until 07.24, the checker refuses every link
-  (`VERIFICACAO_INCOMPLETA`), and the topics appear as "no verified resource".
+  (`INCOMPLETE_CHECK`), and the topics appear as "no verified resource".
 - **Tests without real domains:** test URLs only with reserved names (`example.com`, `example.org`,
   `example.net`, `.test`, `.invalid`).
 - **Export:** HTML and Markdown with the standard library, without a new template engine; PDF
