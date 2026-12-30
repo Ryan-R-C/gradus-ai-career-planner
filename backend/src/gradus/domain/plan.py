@@ -510,11 +510,12 @@ class ItemScheduler(Protocol):
 
 
 def _checked_schedule(
-    result: object, sent: tuple[PlanItem, ...]
+    result: object, sent: tuple[PlanItem, ...], horizon_weeks: int
 ) -> tuple[dict[str, PlanItem], tuple[str, ...]]:
     """RN-610 and RN-611: the schedule may only fill in hours and weeks and move whole gaps out.
 
-    Every item sent comes back scheduled, unchanged except for hours and weeks, or its
+    Every item sent comes back scheduled (hours, and weeks with 1 <= start <= end <= the
+    horizon), unchanged except for hours and weeks, or its
     competency is in the overview, and never both (#77). Anything else is a programming error
     of the scheduler (`ValueError`).
     """
@@ -537,6 +538,15 @@ def _checked_schedule(
             raise ValueError(f"the scheduler returned an item it did not receive: {item!r}")
         if item.weekly_hours is None:
             raise ValueError(f"the scheduler returned item {item.id} without hours")
+        if not (
+            item.start_week is not None
+            and item.end_week is not None
+            and 1 <= item.start_week <= item.end_week <= horizon_weeks
+        ):
+            raise ValueError(
+                f"the scheduler returned item {item.id} with weeks {item.start_week} to "
+                f"{item.end_week}, outside weeks 1 to {horizon_weeks} (RN-603)"
+            )
         if replace(item, weekly_hours=None, start_week=None, end_week=None) != by_id[item.id]:
             raise ValueError(
                 f"the scheduler changed item {item.id} beyond its hours and weeks (RN-601)"
@@ -616,7 +626,7 @@ def assemble_plan(
     Programming errors (`ValueError`), besides those of the 07.2 and 07.3 functions: a goal or
     gap map of another matrix, version or rung (RN-410); a schedule that changes anything but
     hours and weeks, keeps an item of a gap it sent to the overview, or drops an item without
-    sending its gap there (#77). Open rule question #73 is not decided: when a competency that
+    sending its gap there (#77). Open rule question #113 is not decided: when a competency that
     left to the overview also has a RESUME_ADJUSTMENT item, assembly refuses the case.
     """
     gap_map = _require_gap_map(gap_map)
@@ -633,11 +643,12 @@ def assemble_plan(
     scheduled, overview = _checked_schedule(
         schedule_items(allocatable, gap_map, weekly_hours=goal.weekly_hours, horizon_weeks=horizon),
         allocatable,
+        horizon,
     )
     waiting = sorted({item.competency_id for item in adjustments} & set(overview))
     if waiting:
         raise ValueError(
-            f"open rule question #73: {waiting} left to the overview but have RESUME_ADJUSTMENT "
+            f"open rule question #113: {waiting} left to the overview but have RESUME_ADJUSTMENT "
             "items; whether those leave with the gap is not decided"
         )
     return Plan(

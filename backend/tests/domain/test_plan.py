@@ -6,6 +6,7 @@ assembly by template (RN-601, RN-602, RN-410, RN-407, RN-408, RN-502, RN-807, ta
 13 (`config.py`) and reach the domain as arguments.
 """
 
+import copy
 import dataclasses
 import inspect
 import json
@@ -1069,7 +1070,7 @@ def test_rn601_sections_in_the_template_order() -> None:
     assert tuple(section.kind for section in sections(draft)) == TEMPLATE_ORDER
 
 
-def test_rn601_every_text_of_the_template_is_a_key_of_the_translation_files() -> None:
+def test_rn812_every_text_of_the_template_is_a_key_of_the_translation_files() -> None:
     """RN-812: the domain writes no literal text; every key it uses exists in pt-BR and en."""
     keys: set[str] = set()
     for plan in (_written(_assemble()), _written(_assemble(_draft_matrix()))):
@@ -1221,10 +1222,11 @@ def test_rn611_gap_that_leaves_takes_its_items_to_the_overview() -> None:
     ]
 
 
-def test_rn611_adjustment_of_a_gap_in_the_overview_waits_for_issue_73() -> None:
-    """Open rule question #73: whether a leaving gap's RESUME_ADJUSTMENT items leave with it.
+def test_adjustment_of_a_gap_in_the_overview_waits_for_issue_113() -> None:
+    """Open rule question #113 (#73 was closed without an answer): whether a leaving gap's
+    RESUME_ADJUSTMENT items leave with it.
     Assembly does not decide: it refuses the case instead of picking a reading."""
-    with pytest.raises(ValueError, match="#73"):
+    with pytest.raises(ValueError, match="#113"):
         _assemble(scheduler=_FakeScheduler(leaving=[_cid("D")]))
 
 
@@ -1259,6 +1261,16 @@ def _bad_scheduler(change: str) -> object:
                     end_week=1,
                 )
             )
+        elif change in ("no_start_week", "start_after_end"):
+            # `PlanItem` refuses these shapes, so the item is forged past its invariant: the
+            # assembly must not rely on the entity alone.
+            forged = copy.copy(kept[0])
+            weeks = {"start_week": None} if change == "no_start_week" else {"start_week": 2}
+            for name, week in {**weeks, "end_week": 1}.items():
+                object.__setattr__(forged, name, week)
+            kept[0] = forged
+        elif change == "after_horizon":
+            kept[0] = dataclasses.replace(kept[0], end_week=horizon_weeks + 1)
         elif change == "not_a_schedule":
             return kept  # type: ignore[return-value]
         return ItemSchedule(items=tuple(kept), overview=tuple(overview))
@@ -1276,10 +1288,13 @@ def _bad_scheduler(change: str) -> object:
         "unknown_item",
         "unknown_overview",
         "adjustment",
+        "no_start_week",
+        "start_after_end",
+        "after_horizon",
         "not_a_schedule",
     ],
 )
-def test_rn610_schedule_that_changes_more_than_hours_and_weeks_is_a_programming_error(
+def test_schedule_that_changes_more_than_hours_and_weeks_is_a_programming_error(
     change: str,
 ) -> None:
     with pytest.raises(ValueError, match="schedul"):
@@ -1311,7 +1326,7 @@ def test_rn601_template_of_an_unwritten_plan_is_refused() -> None:
 
 def _property_scheduler(gap_map: GapMap) -> _FakeScheduler:
     """The last EVIDENCE gap by RN-505 leaves: an EVIDENCE gap has no accepted evidence, so no
-    adjustment, and the case stays away from #73."""
+    adjustment, and the case stays away from #113."""
     evidence = [gap.competency_id for gap in gap_map.gaps if gap.kind is GapType.EVIDENCE]
     return _FakeScheduler(leaving=evidence[-1:])
 
