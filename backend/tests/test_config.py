@@ -187,3 +187,14 @@ def test_section13_config_min_greater_than_max_fails_on_load(environment: dict[s
 def test_section13_config_min_equal_to_max_is_accepted() -> None:
     parameters = load_parameters({"MIN_MATRIX_COMPETENCIES": "10", "MAX_MATRIX_COMPETENCIES": "10"})
     assert parameters.min_matrix_competencies == parameters.max_matrix_competencies == 10
+
+
+def test_section13_config_plan_item_limits_initial_values_and_environment() -> None:
+    """MAX_RESUME_ADJUSTMENTS 8 and MAX_TOPICS_PER_GAP 3, both overridable (task 07.3)."""
+    parameters = load_parameters({})
+    assert (parameters.max_resume_adjustments, parameters.max_topics_per_gap) == (8, 3)
+    parameters = load_parameters({"MAX_RESUME_ADJUSTMENTS": "5", "MAX_TOPICS_PER_GAP": "2"})
+    assert (parameters.max_resume_adjustments, parameters.max_topics_per_gap) == (5, 2)
+    for name in ("MAX_RESUME_ADJUSTMENTS", "MAX_TOPICS_PER_GAP"):
+        with pytest.raises(InvalidParameter, match=name):
+            load_parameters({name: "0"})

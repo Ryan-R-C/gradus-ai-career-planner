@@ -55,6 +55,8 @@ class Parameters:
     max_concurrent_items: int = 2
     min_matrix_competencies: int = 8
     max_matrix_competencies: int = 15
+    max_resume_adjustments: int = 8
+    max_topics_per_gap: int = 3
 
     def __post_init__(self) -> None:
         for parameter in fields(self):

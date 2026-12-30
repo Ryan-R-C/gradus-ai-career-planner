@@ -7,17 +7,15 @@ the list only when there is no error at all. Keys are the code's names (`version
 YAML boolean that defaults to false); unknown keys are refused, texts must be YAML strings and
 `checked_on` a YAML date. `areas: [ANY]` marks an entry for any area and stands alone
 (Q-07-9, issue #8; task 07.20). The YAML is read with a `yaml.SafeLoader`
-subclass that also refuses a repeated key and the merge key `<<`.
+subclass that also refuses a repeated key and the merge key `<<` (`files.load_yaml`).
 """
 
 import datetime
-from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Any, Final
+from typing import Annotated, Final
 
-import yaml
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -30,26 +28,12 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
+from gradus.adapters.lists.files import ListFileError, load_yaml, location, non_blank
 from gradus.domain.models import Area, ContentLanguage
 from gradus.domain.resources import AllowedDomain, AllowedDomainList, is_valid_host
 from gradus.ports.allowed_domains import AllowedDomains, InvalidAllowedDomains
 
 DEFAULT_FILE: Final = Path(__file__).resolve().parents[5] / "data" / "allowed_domains.yaml"
-
-
-@dataclass(frozen=True, kw_only=True)
-class ListFileError:
-    """One problem of the file. `path` uses the file's keys, with positions in brackets."""
-
-    file: str
-    path: tuple[str, ...]
-    code: str
-    line: int | None = None
-
-    def describe(self) -> str:
-        where = ".".join(self.path) or "<file>"
-        line = f" (line {self.line})" if self.line is not None else ""
-        return f"{self.file}: {where}: {self.code}{line}"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -61,12 +45,6 @@ class AllowedDomainsResult:
 
 
 # ---------------------------------------------------------------- schema
-
-
-def _non_blank(value: str) -> str:
-    if not value.strip():
-        raise PydanticCustomError("blank_text", "text must not be blank")
-    return value
 
 
 def _host(value: str) -> str:
@@ -99,7 +77,7 @@ def _any_area_alone(values: list[AreaValue]) -> list[AreaValue]:
     return values
 
 
-_Text = Annotated[StrictStr, AfterValidator(_non_blank)]
+_Text = Annotated[StrictStr, AfterValidator(non_blank)]
 
 
 class _Entry(BaseModel):
@@ -125,60 +103,7 @@ class _Document(BaseModel):
     domains: list[_Entry]
 
 
-# ---------------------------------------------------------------- YAML
-
-
-class _DuplicateKey(yaml.constructor.ConstructorError):
-    pass
-
-
-class _StrictSafeLoader(yaml.SafeLoader):
-    """`yaml.SafeLoader` that refuses a repeated key and the merge key in a mapping."""
-
-
-_MERGE_TAG: Final = "tag:yaml.org,2002:merge"
-
-
-def _construct_mapping(loader: yaml.SafeLoader, node: yaml.Node) -> dict[Any, Any]:
-    if not isinstance(node, yaml.MappingNode):
-        raise yaml.constructor.ConstructorError(None, None, "expected a mapping", node.start_mark)
-    seen: list[Any] = []
-    for key_node, _ in node.value:
-        if key_node.tag == _MERGE_TAG:
-            raise _DuplicateKey(None, None, "merge key", key_node.start_mark)
-        key = loader.construct_object(key_node, deep=True)
-        if key in seen:
-            raise _DuplicateKey(None, None, "repeated key", key_node.start_mark)
-        seen.append(key)
-    return loader.construct_mapping(node, deep=True)
-
-
-_StrictSafeLoader.add_constructor(
-    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_mapping
-)
-
-_CONSTRUCTOR_FAILURES: Final = (
-    ValueError,
-    TypeError,
-    KeyError,
-    AttributeError,
-    IndexError,
-    OverflowError,
-    RecursionError,
-)
-"""What PyYAML's safe constructors raise on content they cannot build."""
-
-
-def _line(error: yaml.YAMLError) -> int | None:
-    mark = getattr(error, "problem_mark", None) or getattr(error, "context_mark", None)
-    return None if mark is None else int(mark.line) + 1
-
-
 # ---------------------------------------------------------------- reading
-
-
-def _location(location: Sequence[int | str]) -> tuple[str, ...]:
-    return tuple(f"[{part}]" if isinstance(part, int) else str(part) for part in location)
 
 
 def read_allowed_domains(path: Path) -> AllowedDomainsResult:
@@ -187,28 +112,17 @@ def read_allowed_domains(path: Path) -> AllowedDomainsResult:
     def failure(*errors: ListFileError) -> AllowedDomainsResult:
         return AllowedDomainsResult(allowed=None, errors=errors)
 
-    def error(code: str, location: tuple[str, ...] = (), line: int | None = None) -> ListFileError:
-        return ListFileError(file=path.name, path=location, code=code, line=line)
+    def error(code: str, where: tuple[str, ...] = ()) -> ListFileError:
+        return ListFileError(file=path.name, path=where, code=code)
 
-    try:
-        text = path.read_bytes().decode("utf-8")
-    except FileNotFoundError:
-        return failure(error("missing_file"))
-    except UnicodeDecodeError:
-        return failure(error("not_utf8"))
-    try:
-        raw = yaml.load(text, Loader=_StrictSafeLoader)  # a SafeLoader subclass
-    except _DuplicateKey as exc:
-        return failure(error("duplicate_key", line=_line(exc)))
-    except yaml.YAMLError as exc:
-        return failure(error("invalid_yaml", line=_line(exc)))
-    except _CONSTRUCTOR_FAILURES:
-        return failure(error("invalid_yaml"))
+    raw, unreadable = load_yaml(path)
+    if unreadable is not None:
+        return failure(unreadable)
 
     try:
         document = _Document.model_validate(raw)
     except ValidationError as exc:
-        return failure(*(error(item["type"], _location(item["loc"])) for item in exc.errors()))
+        return failure(*(error(item["type"], location(item["loc"])) for item in exc.errors()))
 
     seen: set[str] = set()
     duplicates: list[ListFileError] = []

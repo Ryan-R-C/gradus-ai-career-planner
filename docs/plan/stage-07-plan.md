@@ -143,7 +143,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     `mark_requirement(plan, requirement_id, status)` and `shows_draft_requirements_notice(matrix)`.
   - Done when: `uv run pytest tests/domain/test_plan.py -q` passes.
 
-- [ ] **07.3 Plan items: adjustments, proofs and study** · RN-604, RN-512, RN-605, RN-606, RN-602, RN-502 · Size M · Depends on: 07.1, stage 1 (01.15)
+- [x] **07.3 Plan items: adjustments, proofs and study** · RN-604, RN-512, RN-605, RN-606, RN-602, RN-502 · Size M · Depends on: 07.1, stage 1 (01.15)
   - Test first: `test_rn604_one_adjustment_per_accepted_conversation_evidence`;
     `test_rn604_at_most_max_resume_adjustments_of_the_highest_priority` (tie-break by the RN-505
     order and then by the order of the evidence); `test_rn604_adjustment_in_week_1_without_hours`;
@@ -237,7 +237,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     returns only types, never the text. The lists come in as arguments.
   - Done when: `uv run pytest tests/domain/test_safeguards.py -q` passes.
 
-- [ ] **07.9 Forbidden terms list: structure, validation and port** · RN-808, RN-607 (step 5), RN-605 · Size S · Depends on: 07.8
+- [x] **07.9 Forbidden terms list: structure, validation and port** · RN-808, RN-607 (step 5), RN-605 · Size S · Depends on: 07.8
   - Test first: `test_rn808_valid_list_loads_with_version`;
     `test_rn808_list_without_pt_or_without_en_is_refused`; `test_rn808_invalid_pattern_is_refused`;
     `test_rn808_entry_without_justification_is_refused`.
@@ -319,7 +319,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
   - Implementation: the language choice the answer defines, in `generate_plan`.
   - Done when: the test passes.
 
-- [ ] **07.16 Numbers written out in words in the adjustment** (Q-07-7 answered in #8: option (a)) · RN-604, RN-904 · Size S · Depends on: 07.8
+- [ ] **07.16 Numbers written out in words in the adjustment** (Q-07-7 answered in #8: option (a); the test is in; the `evaluation.run` count waits for 04.16) · RN-604, RN-904 · Size S · Depends on: 07.8
   - Test first: `test_rn604_number_in_words_outside_the_excerpt` (behavior of the answer).
   - Implementation: extension of `check_numbers` in `domain/safeguards.py`.
   - Done when: the test passes and `evaluation.run` counts the new swaps.
