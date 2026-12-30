@@ -1,5 +1,6 @@
-"""Plan horizon (RN-603, task 01.11), plan items (RN-604 to RN-606, task 07.3), and "to confirm",
-strengths and formal requirements (RN-609, RN-513, RN-506, RN-608, RN-408, task 07.2).
+"""Plan horizon (RN-603, task 01.11), plan items (RN-604 to RN-606, task 07.3), "to confirm",
+strengths and formal requirements (RN-609, RN-513, RN-506, RN-608, RN-408, task 07.2), and plan
+assembly by template (RN-601, RN-602, RN-410, RN-407, RN-408, RN-502, RN-807, task 07.5).
 
 `horizon_weeks` = min(`HORIZON_WEEKS`, `deadline_months` × 4). The parameters come from section
 13 (`config.py`) and reach the domain as arguments.
@@ -7,14 +8,20 @@ strengths and formal requirements (RN-609, RN-513, RN-506, RN-608, RN-408, task 
 
 import dataclasses
 import inspect
+import json
+import typing
 from collections.abc import Iterable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from fractions import Fraction
+from pathlib import Path
+from types import ModuleType
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from gradus.config import Parameters
+from gradus.domain import plan as plan_module
 from gradus.domain.evidence import AcceptedLevel
 from gradus.domain.gaps import GapMap, compute_gaps, sort_gaps, strengths
 from gradus.domain.interview import InterviewEndReason, interview_end_reason
@@ -34,13 +41,22 @@ from gradus.domain.models import (
     Priority,
     RequirementStatus,
     RequirementType,
+    Resource,
     Topic,
     TransitionType,
 )
 from gradus.domain.plan import (
+    DRAFT_MATRIX_LABEL_KEY,
+    DRAFT_REQUIREMENTS_NOTICE_KEY,
+    FIXED_NOTICE_KEY,
+    NO_VERIFIED_RESOURCE_KEY,
     UNWRITTEN_TEXT,
     WEEKS_PER_MONTH,
+    ItemSchedule,
+    PlanSection,
+    Section,
     adjustment_items,
+    assemble_plan,
     competencies_to_confirm,
     compute_horizon_weeks,
     is_written,
@@ -48,6 +64,7 @@ from gradus.domain.plan import (
     plan_requirements,
     plan_strengths,
     proof_items,
+    sections,
     shows_draft_requirements_notice,
     study_items,
 )
@@ -871,3 +888,473 @@ def test_rn408_draft_matrix_without_requirements_and_with_notice() -> None:
         plan_requirements(with_requirements)
     assert not shows_draft_requirements_notice(MATRIX)
     assert not shows_draft_requirements_notice(dataclasses.replace(MATRIX, formal_requirements=()))
+
+
+# ---------------------------------------------------------- plan assembly by template (07.5)
+
+TRANSLATION_FILES = tuple(
+    Path(__file__).resolve().parents[3] / "frontend" / "src" / "i18n" / name
+    for name in ("pt-BR.json", "en.json")
+)
+CREATED_AT = datetime(2026, 12, 30, 12, tzinfo=UTC)
+TEMPLATE_ORDER = (
+    PlanSection.DRAFT_NOTICE,
+    PlanSection.FORMAL_REQUIREMENTS,
+    PlanSection.GAP_MAP,
+    PlanSection.STRENGTHS,
+    PlanSection.RESUME_ADJUSTMENTS,
+    PlanSection.PROOFS_TO_BUILD,
+    PlanSection.STUDY_TRACK,
+    PlanSection.TO_CONFIRM,
+    PlanSection.OVERVIEW,
+    PlanSection.FIXED_NOTICE,
+)
+"""RN-601, word for word: draft matrix notice (if any), formal requirements, gap map, strengths,
+resume adjustments, proofs to build, study track, to confirm, overview and fixed notice."""
+
+
+def _goal(matrix: Matrix, *, deadline_months: int = 2, weekly_hours: int = 6) -> Goal:
+    return Goal(
+        matrix_id=matrix.id,
+        matrix_version=matrix.version,
+        rung_id=RUNG,
+        deadline_months=deadline_months,
+        weekly_hours=weekly_hours,
+        company_type=None,
+        transition_type=TransitionType.LEVEL_UP,
+    )
+
+
+class _FakeScheduler:
+    """Stands in for 07.4's `schedule_items`: the gaps in `leaving` leave whole to the overview;
+    every other item gets half the weekly hours, from week 1 to the end of the horizon. Records
+    each call."""
+
+    def __init__(self, leaving: Iterable[str] = ()) -> None:
+        self.leaving = frozenset(leaving)
+        self.calls: list[tuple[tuple[PlanItem, ...], GapMap, int, int]] = []
+
+    def __call__(
+        self,
+        items: tuple[PlanItem, ...],
+        gap_map: GapMap,
+        *,
+        weekly_hours: int,
+        horizon_weeks: int,
+    ) -> ItemSchedule:
+        self.calls.append((items, gap_map, weekly_hours, horizon_weeks))
+        kept = tuple(
+            dataclasses.replace(
+                item,
+                weekly_hours=Fraction(weekly_hours, 2),
+                start_week=1,
+                end_week=horizon_weeks,
+            )
+            for item in items
+            if item.competency_id not in self.leaving
+        )
+        overview = tuple(
+            dict.fromkeys(
+                item.competency_id for item in items if item.competency_id in self.leaving
+            )
+        )
+        return ItemSchedule(items=kept, overview=overview)
+
+
+_TEMPLATE_KINDS = {
+    "B": GapType.EVIDENCE,
+    "C": GapType.PENDING,
+    "D": GapType.COMPETENCY,
+    "E": GapType.UNCLASSIFIED,
+    "F": GapType.COMPETENCY,
+}
+"""A reaches its expected level (a strength, outside the map); RN-505 order D, B, E, F, C."""
+
+
+def _assemble(
+    matrix: Matrix | None = None,
+    *,
+    scheduler: object = None,
+    accepted: Iterable[tuple[str, AcceptedLevel]] | None = None,
+    **overrides: object,
+) -> Plan:
+    matrix = matrix or _requirements_matrix()
+    assessments = [_assessment("A", "ev-cv-a", level=2), _assessment("D", "ev-cv-d")]
+    arguments: dict[str, object] = {
+        "plan_id": "plan-fic-1",
+        "account_id": "account-fic-1",
+        "version": 1,
+        "created_at": CREATED_AT,
+        "goal": _goal(matrix),
+        "matrix": matrix,
+        "gap_map": _gap_map(_TEMPLATE_KINDS, assessments, matrix=matrix),
+        "profile_version": 3,
+        "assessments": assessments,
+        "accepted_evidence": (
+            [_accepted("D", "ev-conv-d-1")] if accepted is None else list(accepted)
+        ),
+        "topics": [_topic("D", 1), _topic("D", 2), _topic("F", 1)],
+        "language": ContentLanguage.PT,
+        "schedule_items": scheduler or _FakeScheduler(leaving=[_cid("F")]),
+        "horizon_weeks": HORIZON_WEEKS,
+        "max_resume_adjustments": MAX_RESUME_ADJUSTMENTS,
+        "max_topics_per_gap": MAX_TOPICS_PER_GAP,
+    }
+    arguments.update(overrides)
+    return assemble_plan(**arguments)  # type: ignore[arg-type]
+
+
+def _written(plan: Plan) -> Plan:
+    """The plan after the writing (07.12 to 07.14): every item with a fictitious text."""
+    return dataclasses.replace(
+        plan,
+        items=tuple(
+            dataclasses.replace(item, text=f"Fictitious text of {item.id}.") for item in plan.items
+        ),
+    )
+
+
+def _entries(section: Section) -> list[tuple[str, str | None]]:
+    return [(entry.ref, entry.note_key) for entry in section.entries]
+
+
+def _resource() -> Resource:
+    return Resource(
+        url="https://example.org/fictitious-topic",
+        title="Fictitious resource",
+        domain="example.org",
+        language=ContentLanguage.PT,
+        accessed_on=date(2026, 12, 30),
+    )
+
+
+def test_rn601_sections_in_the_template_order() -> None:
+    plan = _written(_assemble())
+    study_d1 = "STUDY:COMP-FIC-D:IND-FIC-D-1"
+    plan = dataclasses.replace(
+        plan,
+        items=tuple(
+            dataclasses.replace(item, resources=(_resource(),)) if item.id == study_d1 else item
+            for item in plan.items
+        ),
+    )
+    template = sections(plan)
+    assert tuple(section.kind for section in template) == TEMPLATE_ORDER[1:]
+    by_kind = {section.kind: section for section in template}
+    assert _entries(by_kind[PlanSection.FORMAL_REQUIREMENTS]) == [
+        ("REQ-FIC-1", None),
+        ("REQ-FIC-2", None),
+    ]
+    assert by_kind[PlanSection.FORMAL_REQUIREMENTS].notice_key is None
+    assert _entries(by_kind[PlanSection.GAP_MAP]) == []
+    assert _entries(by_kind[PlanSection.STRENGTHS]) == [(_cid("A"), None)]
+    assert _entries(by_kind[PlanSection.RESUME_ADJUSTMENTS]) == [
+        ("RESUME_ADJUSTMENT:COMP-FIC-D:ev-conv-d-1", None)
+    ]
+    assert _entries(by_kind[PlanSection.PROOFS_TO_BUILD]) == [("PROOF:COMP-FIC-B", None)]
+    # RN-607 step 7: the topic without an accepted link carries the "no verified resource" key.
+    assert _entries(by_kind[PlanSection.STUDY_TRACK]) == [
+        (study_d1, None),
+        ("STUDY:COMP-FIC-D:IND-FIC-D-2", NO_VERIFIED_RESOURCE_KEY),
+    ]
+    assert _entries(by_kind[PlanSection.TO_CONFIRM]) == [(_cid("E"), None), (_cid("C"), None)]
+    assert _entries(by_kind[PlanSection.OVERVIEW]) == [(_cid("F"), None)]
+    for kind, section in by_kind.items():
+        if kind is PlanSection.FIXED_NOTICE:
+            assert section.title_key is None
+        else:
+            assert section.title_key == f"plan.sections.{kind.value.lower()}"
+
+    draft = _written(_assemble(_draft_matrix()))
+    assert tuple(section.kind for section in sections(draft)) == TEMPLATE_ORDER
+
+
+def test_rn601_every_text_of_the_template_is_a_key_of_the_translation_files() -> None:
+    """RN-812: the domain writes no literal text; every key it uses exists in pt-BR and en."""
+    keys: set[str] = set()
+    for plan in (_written(_assemble()), _written(_assemble(_draft_matrix()))):
+        for section in sections(plan):
+            keys.update(k for k in (section.title_key, section.notice_key) if k is not None)
+            keys.update(e.note_key for e in section.entries if e.note_key is not None)
+    assert NO_VERIFIED_RESOURCE_KEY in keys
+    for path in TRANSLATION_FILES:
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        for key in keys:
+            value: object = catalog
+            for part in key.split("."):
+                assert isinstance(value, dict), f"{key} missing in {path.name}"
+                assert part in value, f"{key} missing in {path.name}"
+                value = value[part]
+            assert isinstance(value, str)
+            assert value
+
+
+def test_rn601_draft_notice_only_with_draft_matrix() -> None:
+    curated = sections(_written(_assemble()))
+    assert PlanSection.DRAFT_NOTICE not in {section.kind for section in curated}
+    draft_plan = _written(_assemble(_draft_matrix()))
+    assert draft_plan.draft_matrix
+    draft = sections(draft_plan)
+    assert draft[0].kind is PlanSection.DRAFT_NOTICE
+    assert draft[0].notice_key == DRAFT_MATRIX_LABEL_KEY  # RN-407 label
+    assert draft[0].title_key is None
+    assert draft[0].entries == ()
+    # RN-408: a draft lists no requirements; the block shows the notice in their place.
+    requirements = draft[1]
+    assert requirements.kind is PlanSection.FORMAL_REQUIREMENTS
+    assert requirements.entries == ()
+    assert requirements.notice_key == DRAFT_REQUIREMENTS_NOTICE_KEY
+    assert not _assemble().draft_matrix
+    curated_without = _written(_assemble(dataclasses.replace(MATRIX, formal_requirements=())))
+    block = sections(curated_without)[0]
+    assert block.kind is PlanSection.FORMAL_REQUIREMENTS
+    assert (block.entries, block.notice_key) == ((), None)
+
+
+def test_rn601_structure_assembled_without_llm() -> None:
+    """The function receives no port at all: every parameter is a domain value or the
+    scheduling function, and the module imports nothing outside the domain."""
+    hints = typing.get_type_hints(assemble_plan)
+    for name, hint in hints.items():
+        for part in (hint, *typing.get_args(hint)):
+            module = getattr(part, "__module__", "builtins")
+            assert not module.startswith(("gradus.ports", "gradus.adapters", "gradus.use_cases")), (
+                f"{name}: {module}"
+            )
+    imported = {getattr(value, "__module__", "") for value in vars(plan_module).values()} | {
+        value.__name__ for value in vars(plan_module).values() if isinstance(value, ModuleType)
+    }
+    assert not {
+        m for m in imported if m.startswith("gradus.") and not m.startswith("gradus.domain")
+    }
+    plan = _assemble()
+    assert plan.prompt_versions == {}
+    assert all(not is_written(item) for item in plan.items)
+
+
+def test_rn601_items_in_the_rule_order_and_pointing_to_competency_and_evidence() -> None:
+    """RN-601 and RN-602: adjustments, proofs and study, each in RN-505 order, from 07.3; every
+    item keeps its competency and evidence."""
+    plan = _assemble()
+    assert [(item.kind, item.competency_id, item.evidence_ids) for item in plan.items] == [
+        (PlanItemType.RESUME_ADJUSTMENT, _cid("D"), ("ev-conv-d-1",)),
+        (PlanItemType.PROOF, _cid("B"), ()),
+        (PlanItemType.STUDY, _cid("D"), ("ev-cv-d",)),
+        (PlanItemType.STUDY, _cid("D"), ("ev-cv-d",)),
+    ]
+    assert plan.to_confirm == (_cid("E"), _cid("C"))
+    assert plan.strengths == (_cid("A"),)
+    assert plan.overview == (_cid("F"),)
+
+
+def test_rn410_plan_records_matrix_id_matrix_version_and_profile_version() -> None:
+    matrix = dataclasses.replace(_requirements_matrix(), version="2.1.0")
+    plan = _assemble(matrix)
+    assert (plan.matrix_id, plan.matrix_version, plan.profile_version) == (
+        matrix.id,
+        "2.1.0",
+        3,
+    )
+    assert plan.goal == _goal(matrix)
+    assert (plan.id, plan.account_id, plan.version, plan.created_at) == (
+        "plan-fic-1",
+        "account-fic-1",
+        1,
+        CREATED_AT,
+    )
+    assert plan.language is ContentLanguage.PT
+    assert plan.requirements == plan_requirements(matrix)
+
+
+def _other_versions() -> list[tuple[str, object, str]]:
+    matrix = _requirements_matrix()
+    goal = _goal(matrix)
+    gap_map = _gap_map(_TEMPLATE_KINDS, [_assessment("A", "ev-cv-a", level=2)], matrix=matrix)
+    return [
+        ("goal", dataclasses.replace(goal, matrix_id="OTHER_MATRIX"), "goal"),
+        ("goal", dataclasses.replace(goal, matrix_version="9.9.9"), "goal"),
+        ("gap_map", dataclasses.replace(gap_map, matrix_version="9.9.9"), "map"),
+    ]
+
+
+@pytest.mark.parametrize(("field", "value", "message"), _other_versions())
+def test_rn410_matrix_goal_and_map_of_other_versions_are_a_programming_error(
+    field: str, value: object, message: str
+) -> None:
+    with pytest.raises(ValueError, match=f"RN-410.*{message}"):
+        _assemble(_requirements_matrix(), **{field: value})  # type: ignore[arg-type]
+
+
+def test_rn410_goal_of_another_rung_is_a_programming_error() -> None:
+    matrix = _requirements_matrix()
+    with pytest.raises(ValueError, match="rung"):
+        _assemble(matrix, goal=dataclasses.replace(_goal(matrix), rung_id="RUNG-FIC-1"))
+
+
+def test_rn610_1_scheduler_receives_only_proof_and_study_items_and_the_rn603_horizon() -> None:
+    scheduler = _FakeScheduler()
+    matrix = _requirements_matrix()
+    plan = _assemble(matrix, scheduler=scheduler, goal=_goal(matrix, deadline_months=2))
+    ((items, gap_map, weekly_hours, horizon_weeks),) = scheduler.calls
+    assert {item.kind for item in items} == {PlanItemType.PROOF, PlanItemType.STUDY}
+    assert (
+        gap_map.gaps
+        == _gap_map(_TEMPLATE_KINDS, [_assessment("A", "ev-cv-a", level=2)], matrix=matrix).gaps
+    )
+    assert (weekly_hours, horizon_weeks) == (6, 8)  # RN-603: min(13, 2 × 4)
+    assert plan.horizon_weeks == 8
+    scheduled = [item for item in plan.items if item.kind is not PlanItemType.RESUME_ADJUSTMENT]
+    assert all(item.weekly_hours == 3 and item.end_week == 8 for item in scheduled)
+    adjustment = plan.items[0]
+    assert (adjustment.weekly_hours, adjustment.start_week, adjustment.end_week) == (None, 1, 1)
+
+
+def test_rn611_gap_that_leaves_takes_its_items_to_the_overview() -> None:
+    """By #77 (01.29) a gap that does not fit leaves whole: none of its PROOF or STUDY items
+    stays in the plan, and the overview keeps the scheduler's competencies (sorting is 07.6's)."""
+    plan = _assemble(scheduler=_FakeScheduler(leaving=[_cid("B"), _cid("F")]))
+    assert plan.overview == (_cid("B"), _cid("F"))
+    assert [item.id for item in plan.items] == [
+        "RESUME_ADJUSTMENT:COMP-FIC-D:ev-conv-d-1",
+        "STUDY:COMP-FIC-D:IND-FIC-D-1",
+        "STUDY:COMP-FIC-D:IND-FIC-D-2",
+    ]
+
+
+def test_rn611_adjustment_of_a_gap_in_the_overview_waits_for_issue_73() -> None:
+    """Open rule question #73: whether a leaving gap's RESUME_ADJUSTMENT items leave with it.
+    Assembly does not decide: it refuses the case instead of picking a reading."""
+    with pytest.raises(ValueError, match="#73"):
+        _assemble(scheduler=_FakeScheduler(leaving=[_cid("D")]))
+
+
+def _bad_scheduler(change: str) -> object:
+    def schedule(
+        items: tuple[PlanItem, ...], gap_map: GapMap, *, weekly_hours: int, horizon_weeks: int
+    ) -> ItemSchedule:
+        good = _FakeScheduler()(
+            items, gap_map, weekly_hours=weekly_hours, horizon_weeks=horizon_weeks
+        )
+        kept = list(good.items)
+        overview = list(good.overview)
+        if change == "text":
+            kept[0] = dataclasses.replace(kept[0], text="Changed by the scheduler.")
+        elif change == "unscheduled":
+            kept[0] = items[0]
+        elif change == "vanished":
+            kept.pop()
+        elif change == "both":
+            overview.append(kept[0].competency_id)
+        elif change == "unknown_item":
+            kept.append(dataclasses.replace(kept[0], id="PROOF:COMP-FIC-Z"))
+        elif change == "unknown_overview":
+            overview.append(_cid("Z"))
+        elif change == "adjustment":
+            kept.append(
+                dataclasses.replace(
+                    items[0],
+                    id="RESUME_ADJUSTMENT:x",
+                    kind=PlanItemType.RESUME_ADJUSTMENT,
+                    start_week=1,
+                    end_week=1,
+                )
+            )
+        elif change == "not_a_schedule":
+            return kept  # type: ignore[return-value]
+        return ItemSchedule(items=tuple(kept), overview=tuple(overview))
+
+    return schedule
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "text",
+        "unscheduled",
+        "vanished",
+        "both",
+        "unknown_item",
+        "unknown_overview",
+        "adjustment",
+        "not_a_schedule",
+    ],
+)
+def test_rn610_schedule_that_changes_more_than_hours_and_weeks_is_a_programming_error(
+    change: str,
+) -> None:
+    with pytest.raises(ValueError, match="schedul"):
+        _assemble(scheduler=_bad_scheduler(change))
+
+
+def test_rn807_last_section_is_always_the_fixed_notice() -> None:
+    plans = (
+        _written(_assemble()),
+        _written(_assemble(_draft_matrix())),
+        _written(_assemble(accepted=[], topics=[_topic("D", 1), _topic("F", 1)])),
+    )
+    for plan in plans:
+        last = sections(plan)[-1]
+        assert last.kind is PlanSection.FIXED_NOTICE
+        assert last.notice_key == FIXED_NOTICE_KEY
+        assert (last.title_key, last.entries) == (None, ())
+        assert [s.kind for s in sections(plan)].count(PlanSection.FIXED_NOTICE) == 1
+
+
+def test_rn601_template_of_an_unwritten_plan_is_refused() -> None:
+    """The template is what reaches the person; an item still without text (07.3's placeholder)
+    must not reach it (`is_written`)."""
+    with pytest.raises(ValueError, match="written"):
+        sections(_assemble())
+    with pytest.raises(ValueError, match="Plan"):
+        sections("plan")  # type: ignore[arg-type]
+
+
+def _property_scheduler(gap_map: GapMap) -> _FakeScheduler:
+    """The last EVIDENCE gap by RN-505 leaves: an EVIDENCE gap has no accepted evidence, so no
+    adjustment, and the case stays away from #73."""
+    evidence = [gap.competency_id for gap in gap_map.gaps if gap.kind is GapType.EVIDENCE]
+    return _FakeScheduler(leaving=evidence[-1:])
+
+
+@given(inputs=_plan_inputs(), draft=st.booleans())
+def test_rn502_property_same_input_same_plan_without_texts(
+    inputs: dict[str, object], draft: bool
+) -> None:
+    gap_map = inputs["gap_map"]
+    assert isinstance(gap_map, GapMap)
+    matrix = _draft_matrix() if draft else _requirements_matrix()
+    gap_map = dataclasses.replace(gap_map, matrix_id=matrix.id, matrix_version=matrix.version)
+
+    def plan(accepted: object, assessments: object, topics: object) -> Plan:
+        return assemble_plan(
+            plan_id="plan-fic-1",
+            account_id="account-fic-1",
+            version=1,
+            created_at=CREATED_AT,
+            goal=_goal(matrix),
+            matrix=matrix,
+            gap_map=gap_map,
+            profile_version=1,
+            assessments=assessments,  # type: ignore[arg-type]
+            accepted_evidence=accepted,  # type: ignore[arg-type]
+            topics=topics,  # type: ignore[arg-type]
+            language=ContentLanguage.EN,
+            schedule_items=_property_scheduler(gap_map),
+            horizon_weeks=HORIZON_WEEKS,
+            max_resume_adjustments=inputs["max_resume_adjustments"],  # type: ignore[arg-type]
+            max_topics_per_gap=inputs["max_topics_per_gap"],  # type: ignore[arg-type]
+        )
+
+    first = plan(inputs["accepted"], inputs["assessments"], inputs["topics"])
+    assert plan(inputs["accepted"], inputs["assessments"], inputs["topics"]) == first
+    shuffled = plan(
+        inputs["shuffled_accepted"], inputs["shuffled_assessments"], inputs["shuffled_topics"]
+    )
+    assert shuffled == first
+    assert all(
+        not is_written(item) and item.done_criterion is None and item.resources == ()
+        for item in first.items
+    )
+    assert first.prompt_versions == {}
+    assert first.draft_matrix is draft
+    assert sections(_written(first)) == sections(_written(shuffled))

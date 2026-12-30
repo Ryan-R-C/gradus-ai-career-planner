@@ -180,7 +180,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     `Plan.overview` (the `overview` of `ScheduleResult`).
   - Done when: `uv run pytest tests/domain/test_plan.py -q` passes.
 
-- [ ] **07.5 Plan assembly by template** · RN-601, RN-602, RN-410, RN-407, RN-408, RN-502, RN-807 · Size M · Depends on: 07.2, 07.3
+- [x] **07.5 Plan assembly by template** · RN-601, RN-602, RN-410, RN-407, RN-408, RN-502, RN-807 · Size M · Depends on: 07.2, 07.3
   - Test first: `test_rn601_sections_in_the_template_order` (draft notice, requirements, gap
     map, strengths, adjustments, proofs, track, to confirm, overview, fixed notice);
     `test_rn601_draft_notice_only_with_draft_matrix`;
