@@ -181,7 +181,7 @@ in parallel.
   - Done when: `uv sync --locked` installs the models from scratch (as in CI) and
     `uv run pytest tests/adapters/anonymization` passes.
 
-- [ ] **04.8 Phone number and documents** · RN-204 · Size M · Depends on: 04.7
+- [x] **04.8 Phone number and documents** · RN-204 · Size M · Depends on: 04.7
   - Test first: `test_rn204_phone_in_several_formats_becomes_marker`;
     `test_rn204_cpf_with_and_without_punctuation_becomes_document`;
     `test_rn204_rg_cnh_passport_and_professional_registration_become_document`;

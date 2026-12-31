@@ -425,3 +425,26 @@ def test_rn804_no_planted_data_in_logs_at_debug(
     for value in planted:
         assert value not in logged
         assert value not in warned
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "https://code.example.org/{phone}",
+        "code.example.org/{cpf}/x",
+        "www.example.net/u/{phone}?ref={cpf}",
+    ],
+)
+def test_rn206_url_with_phone_or_cpf_digits_stays_one_link(
+    anonymizer: PresidioAnonymizer, template: str
+) -> None:
+    """Decision 7: the URL is replaced whole in pass 1, before documents and phones (04.8)."""
+    person = generate(52, "pt")
+    url = template.format(phone=person.phone, cpf=person.value("cpf", "no_punctuation"))
+
+    result = anonymizer.anonymize(f"Perfil: {url} ok", EMPTY, language=PT)
+
+    assert result.text.text == "Perfil: [LINK_1] ok"
+    assert result.context.links == (url,)
+    assert result.count(MarkerType.PHONE) == 0
+    assert result.count(MarkerType.DOCUMENT) == 0
