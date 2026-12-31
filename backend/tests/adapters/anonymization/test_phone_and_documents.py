@@ -12,6 +12,7 @@ generated number: the recognizer has no list of councils (see `recognizers.py`).
 
 import logging
 import re
+import unicodedata
 import warnings
 
 import pytest
@@ -20,7 +21,10 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from gradus.adapters.anonymization import presidio_anonymizer
-from gradus.adapters.anonymization.presidio_anonymizer import PresidioAnonymizer
+from gradus.adapters.anonymization.presidio_anonymizer import (
+    PresidioAnonymizer,
+    has_personal_data_left,
+)
 from gradus.domain.models import ContentLanguage
 from gradus.domain.resume import MarkerType
 from gradus.ports.anonymizer import AnonymizationContext, AnonymizationFailure
@@ -39,14 +43,37 @@ def anonymizer() -> PresidioAnonymizer:
     return PresidioAnonymizer()
 
 
+DASHES = ("-", "\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212")
+"""ASCII hyphen, hyphen, non-breaking hyphen, figure dash, en dash, em dash, horizontal bar and
+minus sign (H1)."""
+SPACES = (" ", "\u00a0", "\u202f", "\u2009")
+"""ASCII space, no-break, narrow no-break and thin space (H1)."""
+
+_CANONICAL = str.maketrans({**dict.fromkeys(DASHES, "-"), **dict.fromkeys(SPACES, " ")})
+
+
+def _canonical(text: str) -> str:
+    """The test's own normalization, independent of the adapter's: NFKC (fullwidth digits and
+    forms become ASCII), then Unicode dashes and spaces made ASCII."""
+    return unicodedata.normalize("NFKC", text).translate(_CANONICAL)
+
+
 def _digits_pattern(value: str) -> re.Pattern[str]:
     """Decision 12: the value's digits, in order, with any separators between them."""
-    digits = [c for c in value if c.isdigit()]
-    return re.compile(r"[\s.()+/\-]*".join(digits))
+    digits = [c for c in _canonical(value) if c.isdigit()]
+    return re.compile(r"[\s.,()+/\-]*".join(digits))
 
 
 def _survives(value: str, output: str) -> bool:
-    return _digits_pattern(value).search(output) is not None
+    return _digits_pattern(value).search(_canonical(output)) is not None
+
+
+def _with_en_dash(layout: str) -> str:
+    return layout.replace("-", "\u2013")
+
+
+def _fullwidth(text: str) -> str:
+    return "".join(chr(ord(c) + 0xFEE0) if c.isascii() and c.isdigit() else c for c in text)
 
 
 def _phone_layouts(person: SyntheticPersonalData) -> tuple[str, ...]:
@@ -76,13 +103,15 @@ def _phone_layouts(person: SyntheticPersonalData) -> tuple[str, ...]:
 
 @pytest.mark.parametrize("seed", SEEDS)
 @pytest.mark.parametrize(
-    ("language", "label"), [(PT, "Telefone: "), (PT, "Celular "), (EN, "Phone: "), (EN, "Mobile ")]
+    ("language", "label"), [(PT, "Telefone: "), (PT, "Celular "), (EN, "Phone: "), (EN, "Mobile: ")]
 )
 def test_rn204_phone_in_several_formats_becomes_marker(
     anonymizer: PresidioAnonymizer, seed: int, language: ContentLanguage, label: str
 ) -> None:
+    """Each layout also with an en dash in place of the hyphen (H1)."""
     person = generate(seed, "pt" if language is PT else "en")
-    for layout in _phone_layouts(person):
+    layouts = _phone_layouts(person)
+    for layout in (*layouts, *(_with_en_dash(x) for x in layouts if "-" in x)):
         result = anonymizer.anonymize(f"{label}{layout}", EMPTY, language=language)
 
         assert result.text.text == f"{label}{PHONE}", layout
@@ -113,6 +142,59 @@ def test_rn204_phone_without_label_in_a_contact_line_becomes_marker(
     assert result.text.text == f"São Paulo, SP | {PHONE} | {PHONE}"
 
 
+@pytest.mark.parametrize("seed", SEEDS)
+@pytest.mark.parametrize("dash", DASHES)
+@pytest.mark.parametrize("space", SPACES)
+def test_rn204_phone_and_cpf_with_unicode_dashes_and_spaces_become_markers(
+    anonymizer: PresidioAnonymizer, seed: int, dash: str, space: str
+) -> None:
+    """H1: Unicode dashes and spaces between the groups, in the recognizers and the final
+    check."""
+    person = generate(seed, "pt")
+    phone = person.value("phone").replace("-", dash).replace(" ", space)
+    cpf = person.value("cpf").replace("-", dash)
+    result = anonymizer.anonymize(f"Celular: {phone} | CPF: {cpf}", EMPTY, language=PT)
+
+    assert result.text.text == f"Celular: {PHONE} | CPF: {DOCUMENT}"
+    assert has_personal_data_left(f"Celular: {phone}")
+    assert has_personal_data_left(f"CPF: {cpf}")
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_rn204_fullwidth_digits_become_markers(anonymizer: PresidioAnonymizer, seed: int) -> None:
+    """H1: fullwidth digits are matched on a folded copy, with the offsets of the original."""
+    person = generate(seed, "pt")
+    phone, cpf = _fullwidth(person.value("phone")), _fullwidth(person.value("cpf"))
+    result = anonymizer.anonymize(f"Tel: {phone} e CPF {cpf}.", EMPTY, language=PT)
+
+    assert result.text.text == f"Tel: {PHONE} e CPF {DOCUMENT}."
+    assert has_personal_data_left(f"Tel: {phone}")
+
+
+def _line_break_cases(person: SyntheticPersonalData) -> dict[str, str]:
+    """M2: the context word on the line before its number."""
+    local = person.landline[2:]
+    return {
+        f"Passaporte\n{person.value('passport')}": f"Passaporte\n{DOCUMENT}",
+        f"Passport\n{person.value('passport')}": f"Passport\n{DOCUMENT}",
+        f"Registro profissional\n{person.rg[:6]}": f"Registro profissional\n{DOCUMENT}",
+        f"Tel\n{local[:4]}-{local[4:]}": f"Tel\n{PHONE}",
+        f"CNH:\n{person.cnh[:8]}": f"CNH:\n{DOCUMENT}",
+    }
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_rn204_context_word_on_the_line_before_the_number(
+    anonymizer: PresidioAnonymizer, seed: int
+) -> None:
+    person = generate(seed, "pt")
+    for text, expected in _line_break_cases(person).items():
+        language = EN if text.startswith("Passport\n") else PT
+        result = anonymizer.anonymize(text, EMPTY, language=language)
+
+        assert result.text.text == expected, text
+
+
 # ---------------------------------------------------------------- RN-204: documents
 
 
@@ -130,7 +212,11 @@ def test_rn204_cpf_with_and_without_punctuation_becomes_document(
         f"CPF:{cpf.replace('.', ' ')}": f"CPF:{DOCUMENT}",
         f"Documento {cpf}, emitido em 2010.": f"Documento {DOCUMENT}, emitido em 2010.",
         f"Dados: {bare}.": f"Dados: {DOCUMENT}.",
+        f"CPF {cpf.replace('.', ',')}": f"CPF {DOCUMENT}",
+        f"CPF {cpf.replace('.', '/')}": f"CPF {DOCUMENT}",
+        f"CPF {cpf.replace('.', '_').replace('-', '_')}": f"CPF {DOCUMENT}",
     }
+    cases.update({_with_en_dash(text): expected for text, expected in list(cases.items())})
     for text, expected in cases.items():
         result = anonymizer.anonymize(text, EMPTY, language=PT)
 
@@ -150,7 +236,7 @@ def test_rn204_cpf_with_wrong_check_digits_is_still_a_document(
     assert result.text.text == f"CPF: {DOCUMENT}"
 
 
-_ENGLISH_LABEL = re.compile(r"Driver|Passport |Professional")
+_ENGLISH_LABEL = re.compile(r"Driver|Passport |Professional|Registration ")
 """The cases with an English label run on the English engine (spaCy pt tags "Passport" as a
 person)."""
 
@@ -163,6 +249,12 @@ def _document_cases(person: SyntheticPersonalData) -> dict[str, str]:
         f"RG {person.value('rg', 'no_punctuation')}": f"RG {DOCUMENT}",
         f"RG: {person.value('rg')} SSP/SP": f"RG: {DOCUMENT} SSP/SP",
         f"Carteira de identidade nº {person.rg[:8]}": f"Carteira de identidade nº {DOCUMENT}",
+        f"RG {person.value('rg', 'no_punctuation')} 2019-2022": f"RG {DOCUMENT} 2019-2022",
+        f"CNH: {person.cnh[:9]}": f"CNH: {DOCUMENT}",
+        f"CNH: {person.cnh[:10]}": f"CNH: {DOCUMENT}",
+        f"CNH {person.cnh[:8]}": f"CNH {DOCUMENT}",
+        f"Passaporte brasileiro {person.value('passport')}": (f"Passaporte brasileiro {DOCUMENT}"),
+        f"Passaporte: {person.passport[:2]}-{person.passport[2:]}": f"Passaporte: {DOCUMENT}",
         f"{person.value('rg')}": DOCUMENT,
         f"CNH: {person.value('cnh')}": f"CNH: {DOCUMENT}",
         f"CNH nº {person.value('cnh')}, categoria B": f"CNH nº {DOCUMENT}, categoria B",
@@ -174,7 +266,13 @@ def _document_cases(person: SyntheticPersonalData) -> dict[str, str]:
         f"Inscrita no COREN-SP {registration}": f"Inscrita no COREN-SP {DOCUMENT}",
         f"CRM/RJ nº {registration}": f"CRM/RJ nº {DOCUMENT}",
         f"OAB/MG {registration[:3]}.{registration[3:]}": f"OAB/MG {DOCUMENT}",
-        f"Registro profissional: CRP 06/{registration}": f"Registro profissional: CRP {DOCUMENT}",
+        f"Registro profissional: CRP 06/{registration}": (
+            f"Registro profissional: CRP 06/{DOCUMENT}"
+        ),
+        f"Inscrita no CRP 06/{registration}": f"Inscrita no CRP 06/{DOCUMENT}",
+        f"Inscrita no CRM SP {registration}": f"Inscrita no CRM SP {DOCUMENT}",
+        f"Registro: {registration}": f"Registro: {DOCUMENT}",
+        f"Registration {registration}": f"Registration {DOCUMENT}",
         f"Registro profissional: {registration}": f"Registro profissional: {DOCUMENT}",
         f"Registro no conselho: {registration}": f"Registro no conselho: {DOCUMENT}",
         f"Professional registration number: {registration}": (
@@ -211,6 +309,13 @@ def test_rn204_council_acronym_on_its_own_line_stays(anonymizer: PresidioAnonymi
     assert result.text.text == f"COREN-SP {DOCUMENT}"
 
 
+def test_rn204_council_acronym_followed_only_by_the_number() -> None:
+    pytest.skip(
+        "rule question #134: is a council acronym followed directly by digits, with no state "
+        "or region ('XXX 123456'), a professional registration? Not decided; see docs/adr/0006"
+    )
+
+
 # ---------------------------------------------------------------- RN-204: what stays
 
 EXPERIENCE_NUMBERS = {
@@ -221,6 +326,10 @@ EXPERIENCE_NUMBERS = {
         "Equipe de 12 pessoas, 3 squads, 8 anos de experiência, 99,9% de disponibilidade.\n"
         "1.500 pedidos por dia, 1.200.000 usuários, +30% de conversão, ISO 9001:2015.\n"
         "Implantação de CRM em 2021; turma 2018/2019; certificado em 15.03.2020.\n"
+        "Desenvolvedor mobile 2019 2022; celular corporativo 2018 2020; mobile 2019.2022.\n"
+        "Java 17 (2021-2023), Python 3.12 (2019 - 2022), Equipe de 12 (2019-2022).\n"
+        "ISO 9001 (2019-2022), Sprint 12 2021-2023, Inscrição: 2019 a 2022.\n"
+        "Período de 01/2020 - 03/2023 e 2019\u20132022.\n"
     ),
     EN: (
         "Example Logistics Inc. (March 2021 to June 2026)\n"
@@ -229,6 +338,9 @@ EXPERIENCE_NUMBERS = {
         "Team of 12 engineers, 3 squads, 8 years of experience, 99.9% uptime.\n"
         "1,500 orders a day, 1,200,000 users, +30% conversion and the ISO 9001:2015 audit.\n"
         "Rolled out a CRM in 2021; class of 2018/2019; certified on 2020-03-15.\n"
+        "Mobile developer 2019 2022; cell team 2019.2022; mobile 2018-2020.\n"
+        "Backend in Java 17 (2021-2023), Python 3.12 (2019 - 2022), team of 12 (2019-2022).\n"
+        "ISO 9001 (2019-2022), Sprint 12 2021-2023, Registration number 2021.\n"
     ),
 }
 """Periods, versions, team sizes, years and other numbers of experience (RN-204: they stay)."""
@@ -250,6 +362,49 @@ def test_rn204_experience_numbers_stay(
     assert MarkerType.DOCUMENT not in result.marker_counts
     for number in _NUMBER.findall(text):
         assert number in result.text.text, number
+
+
+@pytest.mark.parametrize("language", [PT, EN])
+def test_rn205_final_check_accepts_experience_numbers_and_year_ranges(
+    language: ContentLanguage,
+) -> None:
+    """M5: year ranges are taken out before the digits are counted."""
+    for line in EXPERIENCE_NUMBERS[language].splitlines():
+        assert not has_personal_data_left(line), line
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Vendas de R$ 1.200.000,00 em 2023.",
+        "Orçamento de US$ 2,500,000 por ano.",
+        "Adequação à Lei 13.709/2018 (LGPD).",
+        "Auditoria ISO/IEC 27001:2013.",
+        "Período de 01/2020 - 03/2023.",
+    ],
+)
+def test_rn205_final_check_accepts_amounts_law_numbers_and_standards(text: str) -> None:
+    """Commas and slashes are not separators of a digit run (only the CPF shape uses them)."""
+    assert not has_personal_data_left(text)
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_rn205_cpf_with_commas_slashes_or_underscores_fails_the_final_check_if_left(
+    seed: int,
+) -> None:
+    cpf = generate(seed, "pt").value("cpf")
+    for separator in (",", "/", "_"):
+        assert has_personal_data_left(f"CPF {cpf.replace('.', separator)}")
+        assert has_personal_data_left(f"Dado {cpf.replace('.', separator).replace('-', separator)}")
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_rn205_phone_next_to_a_year_range_still_fails_the_final_check(seed: int) -> None:
+    person = generate(seed, "pt")
+    for phone in (person.value("phone"), person.value("phone", "no_punctuation")):
+        for dash in ("-", "\u2013"):
+            assert has_personal_data_left(f"Contato {phone} (2019{dash}2022)")
+            assert has_personal_data_left(f"2019{dash}2022 {phone}")
 
 
 # ---------------------------------------------------------------- RN-204: resume and property
@@ -357,6 +512,9 @@ FIELD_LABELS: dict[tuple[str, str | None], tuple[str, ...]] = {
     label_index=st.integers(min_value=0, max_value=4),
     line=st.integers(min_value=0, max_value=9),
     inline=st.booleans(),
+    dash=st.sampled_from(DASHES),
+    space=st.sampled_from(SPACES),
+    fullwidth=st.booleans(),
 )
 def test_rn204_property_generated_phone_and_document_never_survive(
     seed: int,
@@ -365,10 +523,17 @@ def test_rn204_property_generated_phone_and_document_never_survive(
     label_index: int,
     line: int,
     inline: bool,
+    dash: str,
+    space: str,
+    fullwidth: bool,
 ) -> None:
+    """Separators drawn among ASCII and Unicode dashes and spaces, digits optionally fullwidth
+    (H1)."""
     person = generate(seed, "pt" if language is PT else "en")
     labels = FIELD_LABELS[field]
-    value = person.value(*field)
+    value = person.value(*field).replace("-", dash).replace(" ", space)
+    if fullwidth:
+        value = _fullwidth(value)
     planted = f"{labels[label_index % len(labels)]}{value}"
     lines = _resume(person)
     position = line % len(lines)

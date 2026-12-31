@@ -74,6 +74,7 @@ from gradus.adapters.anonymization.recognizers import (
     PHONE_ENTITY,
     GradusRecognizer,
     document_and_phone_recognizers,
+    fold,
 )
 from gradus.domain.models import ContentLanguage
 from gradus.domain.resume import MarkerType
@@ -159,24 +160,59 @@ _LEFTOVER: Final = re.compile(
 "name (at) example.org" are not caught; they are for task 04.8 or later. A technology name with
 a slash after it ("Node.js/React") also matches and fails, on the safe side."""
 
-_DIGIT_RUN: Final = re.compile(r"\+?\d(?:[ \t\u00a0.()+-]{0,3}\d)*")
-"""Digits with spaces, dots, parentheses, plus signs or hyphens between them, on one line."""
+_DIGIT_RUN: Final = re.compile(r"\+?\d(?:[ \t.()+-]{0,3}\d)*")
+"""Digits with spaces, dots, parentheses, plus signs or hyphens between them, on one line (run on
+the folded text, so Unicode dashes and spaces count as "-" and " "). Commas and slashes are not
+separators here, so amounts ("R$ 1.200.000,00") and law numbers ("13.709/2018") pass."""
+
+_CPF_SHAPED: Final = re.compile(r"(?<!\d)\d{3}[ .,/_-]\d{3}[ .,/_-]\d{3}[ .,/_-]?\d{2}(?!\d)")
+"""RN-205 (L5): a CPF written with commas, slashes or underscores between its groups
+("123,456,789-09", "123/456/789-09", "123_456_789_09"), which `_DIGIT_RUN` does not join."""
 
 _MIN_LEFTOVER_DIGITS: Final = 9
 """RN-205: a run of digits this long or longer is taken as a CPF (11 digits) or a phone number
 (9 to 13 digits with country and area code), or as several numbers written together, which may
 hide one. Dates, periods and versions have fewer digits in a run ("2019-2022", "01/2020 a
 03/2023", "Python 3.12.1"). An 8-digit local number without area code ("9876-5432") is not
-caught here: it is task 04.8's, with the phone recognizer."""
+caught here; the phone recognizer replaces it after a phone word."""
+
+_YEAR_RANGE: Final = re.compile(
+    r"(?:\d{1,2}/){0,2}(?:19|20)\d\d[ \t]*-[ \t]*(?:\d{1,2}/){0,2}(?:19|20)\d\d(?!\d)"
+)
+"""M5: a period of years, with or without month and day ("2019-2022", "2019 – 2022" once folded,
+"01/2020 - 03/2023"), taken out before the digits are counted, so that "Java 17 (2021-2023)"
+passes; a phone next to it still has its own run."""
+
+_AREA_CODE_BEFORE: Final = re.compile(r"\([ \t]?0?\d{2}[ \t]?\)[ \t]?\Z")
+
+
+def _without_year_ranges(text: str) -> str:
+    """The text with each year range replaced by "|", unless an area code in parentheses comes
+    right before it ("(11) 2021-2023" is a phone number)."""
+    pieces: list[str] = []
+    position = 0
+    for match in _YEAR_RANGE.finditer(text):
+        if match.start() > 0 and text[match.start() - 1].isdigit():
+            continue
+        if _AREA_CODE_BEFORE.search(text, max(0, match.start() - 8), match.start()):
+            continue
+        pieces.extend((text[position : match.start()], "|"))
+        position = match.end()
+    pieces.append(text[position:])
+    return "".join(pieces)
 
 
 def has_personal_data_left(text: str) -> bool:
-    """RN-205 (decision 8): whether an email, URL, CPF or phone number is left in `text`."""
-    if _LEFTOVER.search(text) is not None:
+    """RN-205 (decision 8): whether an email, URL, CPF or phone number is left in `text`.
+
+    Runs on the folded copy of the text (Unicode dashes, spaces, fullwidth forms and digits made
+    ASCII; H1 of the 04.8 privacy review)."""
+    folded = fold(text)
+    if _LEFTOVER.search(folded) is not None or _CPF_SHAPED.search(folded) is not None:
         return True
     return any(
         sum(c.isdigit() for c in run.group()) >= _MIN_LEFTOVER_DIGITS
-        for run in _DIGIT_RUN.finditer(text)
+        for run in _DIGIT_RUN.finditer(_without_year_ranges(folded))
     )
 
 

@@ -103,11 +103,30 @@ deles tem de ser travada como qualquer outra dependência.
   reconhecedores no mesmo trecho; os dígitos verificadores do CPF só aumentam a pontuação de 11
   dígitos soltos (um CPF digitado errado continua sendo dado pessoal). O registro profissional
   não tem lista de conselhos (a RN-204 não nomeia nenhum): é reconhecido depois de uma palavra de
-  registro ou de um token "SIGLA-UF" ou "SIGLA/UF", e só o número vira `[DOCUMENTO]`. Períodos,
-  um DDD seguido de um intervalo de anos e números de 8 dígitos sem palavra de telefone ficam,
-  então os números da experiência permanecem. Limite conhecido: o `pt_core_news_sm` marca uma
-  sigla de conselho sozinha na linha ("COREN-SP") como pessoa, como os cargos da issue #131
-  (teste marcado `xfail` estrito).
+  registro ("registro" ou "registration" sozinhos inclusive) ou de um token "SIGLA-UF",
+  "SIGLA/UF", "SIGLA UF" ou "SIGLA NN/", e só o número vira `[DOCUMENTO]`; um ano sozinho ou um
+  intervalo de anos depois deles não é registro. A palavra de contexto pode estar na linha antes
+  do número, só com espaços entre eles; "mobile" e "cell" só contam com dois-pontos ou sinal de
+  número depois, porque também são palavras de tecnologia. Períodos (dois anos com qualquer
+  separador), um DDD seguido de um intervalo de anos e números de 8 dígitos sem palavra de
+  telefone ficam, então os números da experiência permanecem.
+- **Unicode.** Os reconhecedores e a verificação final rodam numa cópia normalizada do texto,
+  um caractere por um caractere para os deslocamentos valerem: travessões e hifens Unicode
+  (U+2010 a U+2015, U+2212) viram "-", espaços Unicode (U+00A0, U+2009, U+202F e os outros
+  espaços tipográficos) viram " ", formas de largura total viram o caractere ASCII e qualquer
+  outro dígito decimal vira o dígito ASCII.
+- **Limites de documentos e telefones.** (1) Uma sigla de conselho seguida direto do número, sem
+  UF nem região ("XXX 123456", "XXX 123.456"), não é reconhecida: é a questão de regra #134; um
+  teste espera por ela, pulado. A verificação final só a recusa a partir de nove dígitos.
+  (2) Telefones sem código do país fora dos formatos brasileiros, como números dos EUA, não são
+  reconhecidos: um de 10 dígitos ("(555) 010-1234") é recusado pela verificação final, um de 7
+  dígitos ("555-0101") passa. O escopo é números brasileiros e números escritos com "+" e código
+  do país. (3) O `pt_core_news_sm` marca uma sigla de conselho sozinha na linha ("COREN-SP") como
+  pessoa, como os cargos da issue #131 (teste marcado `xfail` estrito). (4) Vírgulas, barras e
+  sublinhados não são separadores de uma sequência de dígitos na verificação final, então
+  valores ("R$ 1.200.000,00"), números de lei ("13.709/2018") e normas passam; um padrão à parte
+  no formato de CPF ("123,456,789-09", "123/456/789-09", "123_456_789_09") continua falhando. Do
+  lado seguro, um endereço IP (pontos) continua falhando.
 - **Sem logs, sem disco.** O realçador de contexto do Presidio, que registra em DEBUG as palavras
   em volta de uma entidade, é trocado por um que não muda nada; o reconhecedor de email do
   Presidio, que usa `tldextract` (que pode buscar uma lista de sufixos na rede e guardá-la em

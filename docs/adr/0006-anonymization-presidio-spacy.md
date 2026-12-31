@@ -101,11 +101,29 @@ to be locked like any other dependency.
   a CPF, RG or phone only raises the score, which decides between two recognizers on the same
   span; the CPF check digits only raise the score of 11 bare digits (a mistyped CPF is still
   personal data). The professional registration has no list of councils (RN-204 names none):
-  it is recognized after a registration word or after an "ACRONYM-UF" or "ACRONYM/UF" token,
-  and only the number becomes `[DOCUMENTO]`. Periods, an area code followed by a year range and
-  8-digit numbers without a phone word are left alone, so experience numbers stay. Known limit:
-  `pt_core_news_sm` tags a council acronym alone on its line ("COREN-SP") as a person, like the
-  job titles of issue #131 (test marked `xfail` strict).
+  it is recognized after a registration word (a bare "registro" or "registration" included) or
+  after an "ACRONYM-UF", "ACRONYM/UF", "ACRONYM UF" or "ACRONYM NN/" token, and only the number
+  becomes `[DOCUMENTO]`; a lone year or a year range after them is not a registration. A context
+  word may be on the line before its number, with only whitespace between them; "mobile" and
+  "cell" count only with a colon or a number sign after them, because they are also technology
+  words. Periods (two years with any separator), an area code followed by a year range and
+  8-digit numbers without a phone word are left alone, so experience numbers stay.
+- **Unicode.** The recognizers and the final check run on a folded copy of the text, one
+  character for one character so the offsets hold: Unicode dashes (U+2010 to U+2015, U+2212)
+  become "-", Unicode spaces (U+00A0, U+2009, U+202F and the other typographic spaces) become
+  " ", fullwidth forms their ASCII character and any other decimal digit its ASCII digit.
+- **Limits of documents and phones.** (1) A council acronym followed directly by the number,
+  with no state or region ("XXX 123456", "XXX 123.456"), is not recognized: it is rule question
+  #134; a test waits for it, skipped. The final check only refuses it from nine digits on.
+  (2) Phone numbers without a country code outside the Brazilian layouts, such as US numbers,
+  are not recognized: a 10-digit one ("(555) 010-1234") is refused by the final check, a
+  7-digit one ("555-0101") goes through. The scope is Brazilian numbers and numbers written with
+  "+" and a country code. (3) `pt_core_news_sm` tags a council acronym alone on its line
+  ("COREN-SP") as a person, like the job titles of issue #131 (test marked `xfail` strict).
+  (4) Commas, slashes and underscores are not separators of a run of digits in the final check,
+  so amounts ("R$ 1.200.000,00"), law numbers ("13.709/2018") and standards pass; a separate
+  CPF-shaped pattern ("123,456,789-09", "123/456/789-09", "123_456_789_09") still fails. On the
+  safe side, an IP address (dots) still fails.
 - **No logs, no disk.** Presidio's context enhancer, which logs the words around an entity at
   DEBUG, is replaced by one that changes nothing; Presidio's email recognizer, which uses
   `tldextract` (which may fetch a suffix list from the network and cache it on disk), is not

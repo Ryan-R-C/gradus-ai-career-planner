@@ -17,8 +17,11 @@ The professional registration has no list of councils: RN-204 and the stage 4 pl
 golden rule 4 says not to write them from memory. It is recognized in two generic ways: after a
 registration word ("registro profissional", "registro no conselho", "número de registro",
 "inscrição", "professional registration", "registration number", "license number"), or after an
-uppercase acronym joined by `-` or `/` to a Brazilian state abbreviation ("XXXX-SP 123456",
-"XXX/RJ 12345"), the usual way a council registration is written. Only the number becomes
+uppercase acronym joined by `-`, `/` or a space to a Brazilian state abbreviation
+("XXXX-SP 123456", "XXX/RJ 12345", "XXX SP 12345") or to a numbered region ("XXX 06/123456"),
+the usual ways a council registration is written; a bare "registro" or "registration" before a
+number counts too. A lone year or a year range after the word or the acronym is not a
+registration ("Inscrição: 2019 a 2022"). Only the number becomes
 `[DOCUMENTO]`; the words and the acronym stay, because they are context, not personal data.
 
 The CPF check digits are not required: a mistyped CPF is still personal data. They only raise
@@ -35,12 +38,29 @@ What stays (RN-204: dates of experience and education, and numbers that give con
 number ("3123-4567") is only a phone after a phone word, because it is shaped like a period; and
 an area code followed by a year range ("17 2021-2023") is not a phone.
 
+Unicode (H1 of the 04.8 privacy review): every recognizer and the final check run on a folded
+copy of the text (`fold`), one character for one character, so the offsets found on the copy
+are the offsets of the original: Unicode dashes (U+2010 to U+2015, U+2212) become "-", Unicode
+spaces (no-break, narrow no-break, thin and the other U+2000 spaces) become " ", fullwidth forms
+become their ASCII character and any other decimal digit becomes its ASCII digit. The classes
+of the patterns stay ASCII.
+
+A context word may be on the line before its number, with only whitespace (and a colon) between
+them ("Passaporte\nFX123456"). "mobile" and "cell" are also technology words, so they only
+count when a colon or a number sign follows them ("Mobile: ...").
+
+Out of scope: US and other numbers without a country code ("(555) 010-1234" is refused by the
+final check, a 7-digit "555-0101" is not caught), and a council acronym followed directly by the
+number with no state ("XXX 123456"), which is rule question #134.
+
 No recognizer logs, writes or keeps text (RN-804, RN-208); Presidio's base class only logs the
 recognizer's name when it is loaded.
 """
 
 import re
+import unicodedata
 from collections.abc import Iterator
+from functools import cache
 from typing import Final
 
 from presidio_analyzer import EntityRecognizer, RecognizerResult
@@ -60,6 +80,43 @@ INVALID_BARE_CPF_SCORE: Final = 0.45
 BARE_RG_SCORE: Final = 0.4
 OTHER_BARE_PHONE_SCORE: Final = 0.3
 
+# ---------------------------------------------------------------- Unicode folding
+
+UNICODE_DASHES: Final = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63"
+"""Hyphens and dashes written in place of "-" (U+2010 to U+2015, the minus sign U+2212 and the
+small forms)."""
+
+UNICODE_SPACES: Final = (
+    "\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000"
+)
+"""Spaces written in place of " " (no-break U+00A0, thin U+2009, narrow no-break U+202F and the
+other typographic spaces)."""
+
+_FULLWIDTH: Final = range(0xFF01, 0xFF5F)
+
+
+@cache
+def _fold_character(character: str) -> str:
+    if character.isascii():
+        return character
+    if character in UNICODE_DASHES:
+        return "-"
+    if character in UNICODE_SPACES:
+        return " "
+    if ord(character) in _FULLWIDTH:
+        return chr(ord(character) - 0xFEE0)
+    digit = unicodedata.decimal(character, None)
+    return str(digit) if digit is not None else character
+
+
+def fold(text: str) -> str:
+    """H1: a copy of `text` with Unicode dashes, spaces, fullwidth forms and digits made ASCII,
+    one character for one character, so an offset on the copy is an offset on `text`."""
+    return "".join(_fold_character(c) for c in text)
+
+
+# ---------------------------------------------------------------- shared pieces
+
 _CONTEXT_WINDOW: Final = 30
 """How many characters before a number, on the same line, are searched for a context word."""
 
@@ -70,15 +127,23 @@ _STATES: Final = "AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS
 """The 27 Brazilian state abbreviations (26 states and the Federal District), used only to
 recognize the "ACRONYM-UF number" layout of a professional registration."""
 
+_NUMBER_SIGN: Final = r"(?:n[º°o]|no|num(?:ero|ber)?|número|number|#)\.?"
+
 _GAP: Final = (
     r"[ \t]*(?:\([^()\n]{0,20}\)[ \t]*)?"
-    r"(?i:(?:n[º°o]|no|num(?:ero|ber)?|número|number|#)\.?[ \t]*)?"
-    r"[:\-–]?[ \t]*"
+    r"(?i:" + _NUMBER_SIGN + r"[ \t]*)?"
+    r"[:\-]?[ \t]*(?:\r?\n[ \t]*)?"
 )
 """What may come between a context word and the number: a parenthesis ("(CNH)"), a number
-sign ("nº", "No.", "number", "#") and a colon or dash."""
+sign ("nº", "No.", "number", "#"), a colon or dash, and at most one line break."""
 
-_YEAR_RANGE: Final = re.compile(r"(?:19|20)\d\d[ \t]?[-–][ \t]?(?:19|20)\d\d")
+_YEAR: Final = r"(?:19|20)\d\d"
+_YEAR_RANGE: Final = re.compile(_YEAR + r"[ \t]*-[ \t]*" + _YEAR)
+_YEAR_PAIR: Final = re.compile(_YEAR + r"[ \t.,/\-]*" + _YEAR)
+"""Two years with any separator ("2019 2022", "2019.2022"): a period, never a phone."""
+
+_NOT_A_YEAR: Final = r"(?!" + _YEAR + r"(?!\d))"
+"""Refuses a value that starts with a lone year ("2019", "2019-2022", "2019 a 2022")."""
 
 
 def _words(*words: str) -> str:
@@ -97,9 +162,9 @@ _PHONE_WORDS: Final = re.compile(
         r"whats",
         r"phone",
         r"telephone",
-        r"mobile",
-        r"cell",
         r"cell ?phone",
+        # technology words too ("mobile developer"): only with a colon or a number sign
+        r"(?:mobile|cell)[ \t]*(?::|#|" + _NUMBER_SIGN + r")",
     ),
     re.IGNORECASE,
 )
@@ -115,12 +180,23 @@ _RG_WORD_LIST: Final = (
 )
 _RG_WORDS: Final = re.compile(_words(*_RG_WORD_LIST), re.IGNORECASE)
 
+_GAP_TO_END: Final = re.compile(_GAP + r"\Z")
+
 
 def _has_word_before(words: re.Pattern[str], text: str, start: int) -> bool:
-    """Whether one of `words` is in the `_CONTEXT_WINDOW` characters before `start`, on the
-    same line."""
-    line_start = max(text.rfind("\n", 0, start) + 1, text.rfind("\r", 0, start) + 1)
-    return words.search(text, max(line_start, start - _CONTEXT_WINDOW), start) is not None
+    """Whether one of `words` is in the `_CONTEXT_WINDOW` characters before `start` on the same
+    line, or ends the line before, with only whitespace before `start` on this line (M2)."""
+    line_start = text.rfind("\n", 0, start) + 1
+    if words.search(text, max(line_start, start - _CONTEXT_WINDOW), start) is not None:
+        return True
+    if line_start == 0 or text[line_start:start].strip():
+        return False
+    previous_start = text.rfind("\n", 0, line_start - 1) + 1
+    window_start = max(previous_start, line_start - 1 - _CONTEXT_WINDOW)
+    for match in words.finditer(text, window_start, line_start - 1):
+        if _GAP_TO_END.match(text[match.end() : start]):
+            return True
+    return False
 
 
 def _digit_count(text: str) -> int:
@@ -146,7 +222,7 @@ def cpf_has_valid_check_digits(digits: str) -> bool:
 
 class GradusRecognizer(EntityRecognizer):
     """A recognizer of one entity with Gradus's own regular expressions (no Presidio patterns,
-    no context enhancer and no logging)."""
+    no context enhancer and no logging). `find` runs on the folded copy of the text (H1)."""
 
     ENTITY: str = ""
 
@@ -163,18 +239,19 @@ class GradusRecognizer(EntityRecognizer):
             return []
         return [
             RecognizerResult(self.ENTITY, start, end, score)
-            for start, end, score in sorted(self.find(text))
+            for start, end, score in sorted(self.find(fold(text)))
         ]
 
     def find(self, text: str) -> Iterator[tuple[int, int, float]]:
-        """The (start, end, score) of each number found in `text`."""
+        """The (start, end, score) of each number found in `text` (already folded)."""
         raise NotImplementedError
 
 
 # ---------------------------------------------------------------- CPF
 
-_CPF: Final = re.compile(r"(?<!\d)\d{3}[ \t.]?\d{3}[ \t.]?\d{3}[ \t./\-]?\d{2}(?!\d)")
-"""RN-204: a CPF, "123.456.789-09", "123 456 789-09" or 11 bare digits."""
+_CPF: Final = re.compile(r"(?<!\d)\d{3}[ \t.,/_]?\d{3}[ \t.,/_]?\d{3}[ \t./,_\-]?\d{2}(?!\d)")
+"""RN-204: a CPF, "123.456.789-09", "123 456 789-09", "123,456,789-09", "123/456/789-09",
+"123_456_789_09" or 11 bare digits."""
 
 
 class CpfRecognizer(GradusRecognizer):
@@ -206,11 +283,20 @@ _RG_BARE: Final = re.compile(r"(?<!\d)\d{9}(?!\d)")
 """Nine bare digits, the RG without punctuation."""
 
 _RG_AFTER_WORD: Final = re.compile(
-    r"(?i:" + _words(*_RG_WORD_LIST) + r")" + _GAP + r"(?:[A-Z]{2}[ \t]?-?[ \t]?)?"
-    r"(?P<value>\d(?:[ \t.\-]?\d){4,12}(?:[ \t.\-]?[Xx](?![^\W_]))?)(?!\d)"
+    r"(?i:"
+    + _words(*_RG_WORD_LIST)
+    + r")"
+    + _GAP
+    + r"(?:[A-Z]{2}[ \t]?-?[ \t]?)?"
+    + _NOT_A_YEAR
+    + r"(?P<value>\d{3} \d{3} \d{3}(?: ?-?[\dXx])?|\d{2} \d{3} \d{3} [\dXx]"
+    r"|\d(?:[.\-]?\d){4,12}(?:[.\-]?[Xx](?![^\W_]))?)(?![\d])"
 )
-"""An RG after its word, in any layout of 5 to 13 digits ("RG: MG-12.345.678", "Identidade nº
-1234567"); the state prefix stays."""
+"""An RG after its word ("RG: MG-12.345.678", "Identidade nº 1234567"): 5 to 13 digits with
+only dots and dashes inside, or spaces only in the 3-3-3 and 2-3-3-1 groupings (M3), so a period
+after it ("RG 123456789 2019-2022") stays; the state prefix stays."""
+
+_YEAR_TAIL: Final = re.compile(r"[.\-](?:19|20)\d\d\Z")
 
 
 class RgRecognizer(GradusRecognizer):
@@ -220,7 +306,11 @@ class RgRecognizer(GradusRecognizer):
 
     def find(self, text: str) -> Iterator[tuple[int, int, float]]:
         for match in _RG_AFTER_WORD.finditer(text):
-            yield match.start("value"), match.end("value"), CONTEXT_SCORE
+            start, end = match.start("value"), match.end("value")
+            tail = _YEAR_TAIL.search(text, start, end)
+            if tail is not None and _digit_count(text[start : tail.start()]) >= 5:
+                end = tail.start()  # "RG 1234567-2019": the year stays
+            yield start, end, CONTEXT_SCORE
         for pattern, score in ((_RG_LAYOUT, LAYOUT_SCORE), (_RG_BARE, BARE_RG_SCORE)):
             for match in pattern.finditer(text):
                 with_word = _has_word_before(_RG_WORDS, text, match.start())
@@ -264,10 +354,9 @@ class PhoneRecognizer(GradusRecognizer):
 
     def find(self, text: str) -> Iterator[tuple[int, int, float]]:
         for match in _PHONE.finditer(text):
-            if match.group("country") is None and _YEAR_RANGE.fullmatch(
-                match.group("local").strip()
-            ):
-                continue
+            bare_area = match.group("country") is None and not match.group("area").startswith("(")
+            if bare_area and _YEAR_PAIR.fullmatch(match.group("local").strip()):
+                continue  # "Sprint 12 2021-2023": the period stays
             yield match.start(), match.end(), self._score(text, match)
         for pattern, score in ((_TOLL_FREE, LAYOUT_SCORE), (_LOCAL_MOBILE, LOCAL_MOBILE_SCORE)):
             for match in pattern.finditer(text):
@@ -276,7 +365,7 @@ class PhoneRecognizer(GradusRecognizer):
             if _digit_count(match.group()) in _INTERNATIONAL_DIGITS:
                 yield match.start(), match.end(), self._with_word(text, match.start(), LAYOUT_SCORE)
         for match in _LOCAL_AFTER_WORD.finditer(text):
-            if _has_word_before(_PHONE_WORDS, text, match.start()) and not _YEAR_RANGE.fullmatch(
+            if _has_word_before(_PHONE_WORDS, text, match.start()) and not _YEAR_PAIR.fullmatch(
                 match.group()
             ):
                 yield match.start(), match.end(), CONTEXT_SCORE
@@ -311,18 +400,31 @@ _CNH_AFTER_WORD: Final = re.compile(
     )
     + r")"
     + _GAP
-    + r"(?P<value>\d(?:[ \t.\-]?\d){8,10})(?!\d)"
+    + _NOT_A_YEAR
+    + r"(?P<value>\d(?:[ \t.\-]?\d){7,10})(?!\d)"
 )
-"""RN-204: a CNH (9 to 11 digits) after its word."""
+"""RN-204: a CNH after its word, 8 to 11 digits (L1: the registration number has 11; older and
+mistyped ones are shorter)."""
 
 _PASSPORT_AFTER_WORD: Final = re.compile(
     r"(?i:"
     + _words(r"passaporte", r"passport")
     + r")"
+    + r"(?:[ \t]+[^\W\d_]{2,20}(?![^\W\d_]))?"  # one word in between ("Passaporte brasileiro")
     + _GAP
-    + r"(?P<value>(?<![^\W_])[A-Za-z]{0,2}[ \t]?\d{6,9})(?![^\W_])"
+    + r"(?P<value>(?<![^\W_])[A-Za-z]{0,2}[ \t\-]?\d{6,9})(?![^\W_])"
 )
-"""RN-204: a passport number (up to two letters and 6 to 9 digits) after its word."""
+"""RN-204: a passport number (up to two letters, an optional space or dash, and 6 to 9 digits)
+after its word, with at most one word in between."""
+
+_COUNCIL: Final = (
+    r"[A-Z]{2,8}(?:[ \t]?[-/][ \t]?(?:" + _STATES + r")|[ \t]+(?:" + _STATES + r")"
+    r"|[ \t]+\d{1,2}/)(?![^\W\d_])"
+)
+"""A council acronym with its state ("XXX-SP", "XXX/RJ", "XXX SP") or numbered region
+("XXX 06/")."""
+
+_REGISTRATION_VALUE: Final = r"(?P<value>" + _NOT_A_YEAR + r"\d(?:[ \t./\-]?\d){3,11})(?!\d)"
 
 _REGISTRATION_AFTER_WORD: Final = re.compile(
     r"(?i:"
@@ -332,30 +434,31 @@ _REGISTRATION_AFTER_WORD: Final = re.compile(
         r"registro de classe",
         r"n[úu]mero de registro",
         r"n[º°o]\.? de registro",
+        r"registro",
         r"inscri[çc][ãa]o",
         r"professional registration(?: number| no\.?)?",
         r"registration number",
         r"registration no\.?",
+        r"registration",
         r"licen[cs]e number",
     )
     + r")"
     + _GAP
-    + r"(?:[A-Z]{2,8}(?:[ \t]?[-/][ \t]?[A-Z]{2})?[ \t]+)?"
+    + r"(?:(?:"
+    + _COUNCIL
+    + r"|[A-Z]{2,8})[ \t]*)?"
     + _GAP
-    + r"(?P<value>\d(?:[ \t./\-]?\d){3,11})(?!\d)"
+    + _REGISTRATION_VALUE
 )
 """RN-204: a professional registration number (4 to 12 digits) after a registration word,
-optionally after the council's acronym ("Registro profissional: XXX 06/123456")."""
+optionally after the council's acronym ("Registro profissional: XXX 06/123456"); a lone year or
+a year range is refused (L2)."""
 
 _REGISTRATION_ACRONYM: Final = re.compile(
-    r"(?<![^\W_])[A-Z]{2,8}[ \t]?[-/][ \t]?(?:"
-    + _STATES
-    + r")(?![^\W_])"
-    + _GAP
-    + r"(?P<value>(?!(?:19|20)\d\d(?!\d))\d(?:[ \t./\-]?\d){3,11})(?!\d)"
+    r"(?<![^\W_])" + _COUNCIL + r"(?:" + _GAP + r")?" + _REGISTRATION_VALUE
 )
-"""RN-204: "ACRONYM-UF number" or "ACRONYM/UF number", the usual layout of a council
-registration; a lone year after it ("XX-SP 2019") is not a registration."""
+"""RN-204: "ACRONYM-UF number", "ACRONYM/UF number", "ACRONYM UF number" or "ACRONYM NN/number",
+the usual layouts of a council registration; a lone year after it ("XX-SP 2019") is not one."""
 
 
 class ContextDocumentRecognizer(GradusRecognizer):
