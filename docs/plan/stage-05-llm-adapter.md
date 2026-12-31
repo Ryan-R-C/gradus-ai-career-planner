@@ -93,7 +93,7 @@ provider.
   - Done when: `uv run pytest`, `uv run mypy src` (strict in ports and domain) and
     `uv run lint-imports` pass.
 
-- [ ] **05.2 Provider client, recorder and fake client** · RN-904, RN-908, RN-205, RN-804 · Size M · Depends on: 05.1
+- [x] **05.2 Provider client, recorder and fake client** · RN-904, RN-908, RN-205, RN-804 · Size M · Depends on: 05.1
   - Test first: `test_rn904_recorder_records_all_text_sent` (instructions, matrix, anonymized
     text and retry); `test_rn904_recorder_records_tokens_and_latency_per_call`;
     `test_rn908_recorder_records_prompt_version_and_model`;

@@ -2,8 +2,8 @@
 
 Static (AST) checks over the source folders that handle the resume and the anonymizer:
 
-- RN-208: reading, anonymization, language detection and the use cases write nothing to disk
-  and start no process.
+- RN-208: reading, anonymization, language detection, the use cases and, from task 05.2, the
+  LLM adapter write nothing to disk and start no process.
 - RN-804: reading, anonymization and language detection neither log nor print, directly or
   through a logging helper. `print` in the use cases (and anywhere else in `src`) is already
   refused by ruff's T20 rule, so this module does not repeat it; application logs with IDs only
@@ -37,6 +37,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2] / "src" / "gradus"
 REPOSITORY = ROOT.parents[2]
 STAGE_4_PLAN = REPOSITORY / "docs" / "plan" / "stage-04-reading-and-anonymization.md"
+STAGE_5_PLAN = REPOSITORY / "docs" / "plan" / "stage-05-llm-adapter.md"
 
 DISK_FREE_FOLDERS = (
     "adapters/reading",
@@ -45,6 +46,11 @@ DISK_FREE_FOLDERS = (
     "use_cases",
 )
 """RN-208: folders that touch the resume and must not write anything to disk."""
+
+LLM_DISK_FREE_FOLDERS = ("adapters/llm",)
+"""RN-208 and RN-904 (task 05.2): the LLM adapter receives the anonymized resume and keeps what
+it sends only in memory (the recorder), so it writes nothing to disk either. A stage 5
+deliverable, kept apart from the stage 4 folders above."""
 
 LOG_FREE_FOLDERS = ("adapters/reading", "adapters/anonymization", "adapters/language")
 """RN-804: folders that handle the resume's text and must not log or print."""
@@ -717,6 +723,15 @@ def test_rn208_scanned_resume_folders_are_stage_4_deliverables() -> None:
     assert (ROOT / ANONYMIZED_TEXT_DEFINITION).is_file()
 
 
+def test_rn208_scanned_llm_folders_are_stage_5_deliverables() -> None:
+    """A typo in the LLM folder would make its disk guard pass over nothing."""
+    text = STAGE_5_PLAN.read_text(encoding="utf-8")
+    deliverables = text.split("## Deliverables", 1)[1].split("## Tasks", 1)[0]
+    for folder in LLM_DISK_FREE_FOLDERS:
+        assert f"{folder}/" in deliverables, f"{folder} is not a stage 5 deliverable"
+        assert (ROOT / folder).is_dir()
+
+
 def test_rn803_scanned_folders_are_in_the_planned_structure() -> None:
     structure = (REPOSITORY / "CLAUDE.md").read_text(encoding="utf-8")
     for folder in {*CONTEXT_FREE_FOLDERS, *ALWAYS_MUTATION_CHECKED}:
@@ -728,7 +743,12 @@ def test_rn208_every_existing_adapter_folder_is_classified() -> None:
     """A new adapter folder must join a scanned list or `ADAPTERS_WITHOUT_RESUME_TEXT`."""
     scanned = {
         folder.split("/")[1]
-        for folder in (*DISK_FREE_FOLDERS, *LOG_FREE_FOLDERS, *CONTEXT_FREE_FOLDERS)
+        for folder in (
+            *DISK_FREE_FOLDERS,
+            *LLM_DISK_FREE_FOLDERS,
+            *LOG_FREE_FOLDERS,
+            *CONTEXT_FREE_FOLDERS,
+        )
         if folder.startswith("adapters/")
     }
     existing = {
@@ -755,6 +775,15 @@ def test_rn205_scopes_cover_the_anonymizer_port_and_the_use_cases() -> None:
 def test_rn208_reading_anonymization_and_use_cases_do_not_write_to_disk() -> None:
     violations = _report(_python_files(DISK_FREE_FOLDERS), find_disk_writes)
     assert not violations, "RN-208: the resume stays in memory:\n" + "\n".join(violations)
+
+
+def test_rn208_llm_adapters_do_not_write_to_disk() -> None:
+    files = _python_files(LLM_DISK_FREE_FOLDERS)
+    assert files, "adapters/llm has no Python module: the guard would pass over nothing"
+    violations = _report(files, find_disk_writes)
+    assert not violations, "RN-208: the LLM adapter keeps its records in memory:\n" + "\n".join(
+        violations
+    )
 
 
 def test_rn804_reading_and_anonymization_do_not_use_logging_or_print() -> None:
