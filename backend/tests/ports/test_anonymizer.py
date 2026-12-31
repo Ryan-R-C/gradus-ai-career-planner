@@ -3,10 +3,13 @@
 Synthetic data only (RN-901). The URLs use reserved names (RFC 2606).
 """
 
+import copy
 import dataclasses
+import pickle
 
 import pytest
 
+from gradus.domain.models import ContentLanguage
 from gradus.domain.resume import MarkerType
 from gradus.ports.anonymizer import (
     AnonymizationContext,
@@ -14,6 +17,7 @@ from gradus.ports.anonymizer import (
     AnonymizationResult,
     AnonymizedText,
     Anonymizer,
+    fail_without_text,
 )
 
 NAME_PARTS = ("Ana", "Exemplo", "Sintetica")
@@ -74,7 +78,7 @@ def test_rn206_same_url_twice_in_context_is_refused() -> None:
         AnonymizationContext(links=(URLS[0], URLS[0]))
 
 
-def test_rn803_context_is_immutable() -> None:
+def test_context_is_immutable() -> None:
     context = AnonymizationContext(name_parts=NAME_PARTS)
     with pytest.raises(dataclasses.FrozenInstanceError):
         context.name_parts = ()  # type: ignore[misc]
@@ -110,12 +114,16 @@ def test_rn205_failure_carries_no_text() -> None:
 
 
 class _FailingAnonymizer:
-    def anonymize(self, text: str, context: AnonymizationContext) -> AnonymizationResult:
+    def anonymize(
+        self, text: str, context: AnonymizationContext, *, language: ContentLanguage
+    ) -> AnonymizationResult:
         raise AnonymizationFailure
 
 
 class _EchoMarkerAnonymizer:
-    def anonymize(self, text: str, context: AnonymizationContext) -> AnonymizationResult:
+    def anonymize(
+        self, text: str, context: AnonymizationContext, *, language: ContentLanguage
+    ) -> AnonymizationResult:
         return AnonymizationResult(
             text=AnonymizedText(MarkerType.NAME.marker()),
             context=context,
@@ -123,10 +131,76 @@ class _EchoMarkerAnonymizer:
         )
 
 
-def test_rn205_anonymizer_port_contract() -> None:
+def test_anonymizer_port_contract() -> None:
     working: Anonymizer = _EchoMarkerAnonymizer()
-    result = working.anonymize("Ana", AnonymizationContext())
+    result = working.anonymize("Ana", AnonymizationContext(), language=ContentLanguage.PT)
     assert result.text.text == "[NOME]"
     failing: Anonymizer = _FailingAnonymizer()
     with pytest.raises(AnonymizationFailure):
-        failing.anonymize("Ana", AnonymizationContext())
+        failing.anonymize("Ana", AnonymizationContext(), language=ContentLanguage.EN)
+
+
+def test_rn803_context_cannot_be_pickled() -> None:
+    context = AnonymizationContext(name_parts=NAME_PARTS, links=URLS)
+    with pytest.raises(TypeError, match="RN-803"):
+        pickle.dumps(context)
+    with pytest.raises(TypeError, match="RN-803"):
+        context.__getstate__()
+    with pytest.raises(TypeError, match="RN-803"):
+        copy.deepcopy(context)
+
+
+@pytest.mark.parametrize("part", ["", "   ", "\t"])
+def test_rn204_blank_name_part_is_refused(part: str) -> None:
+    with pytest.raises(ValueError, match="name part"):
+        AnonymizationContext(name_parts=("Ana", part))
+
+
+@pytest.mark.parametrize("number", [True, 1.0])
+def test_rn206_link_url_requires_an_integer(number: object) -> None:
+    context = AnonymizationContext(links=URLS)
+    with pytest.raises(TypeError):
+        context.link_url(number)  # type: ignore[arg-type]
+
+
+def _leaky_step() -> str:
+    raise RuntimeError("the error quotes [synthetic] Ana Exemplo Sintetica")
+
+
+def test_rn205_failure_built_outside_the_except_block_carries_no_original_error() -> None:
+    with pytest.raises(AnonymizationFailure) as raised:
+        fail_without_text(_leaky_step)
+    assert raised.value.__context__ is None
+    assert raised.value.__cause__ is None
+    assert "Ana" not in str(raised.value)
+
+
+def test_rn205_from_none_would_still_keep_the_context() -> None:
+    """Why the helper exists: `raise ... from None` only hides the original error."""
+
+    def step() -> None:
+        try:
+            _leaky_step()
+        except RuntimeError:
+            raise AnonymizationFailure from None
+
+    with pytest.raises(AnonymizationFailure) as raised:
+        step()
+    assert raised.value.__context__ is not None
+
+
+def test_rn205_helper_returns_the_step_result_when_it_works() -> None:
+    assert fail_without_text(lambda: "[NOME]") == "[NOME]"
+
+
+def test_rn205_helper_turns_an_anonymization_failure_into_a_clean_one() -> None:
+    def step() -> str:
+        try:
+            _leaky_step()
+        except RuntimeError:
+            raise AnonymizationFailure from None
+        return ""
+
+    with pytest.raises(AnonymizationFailure) as raised:
+        fail_without_text(step)
+    assert raised.value.__context__ is None

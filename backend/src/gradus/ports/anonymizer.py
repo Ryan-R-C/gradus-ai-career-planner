@@ -2,22 +2,31 @@
 task 04.1).
 
 The anonymizer runs in the code (patterns and entity recognition), without an LLM. It receives a
-text and the session's `AnonymizationContext` (the name learned from the resume and the links
-already numbered) and returns the `AnonymizedText`, the new context and the count per marker
-type. When it fails, it raises `AnonymizationFailure`, which carries no text, and nothing goes to
-the LLM (RN-205).
+text, the session's `AnonymizationContext` (the name learned from the resume and the links
+already numbered) and the accepted language, which picks the engine (decision 6 of stage 4;
+messages reuse the resume's language), and returns the `AnonymizedText`, the new context and
+the count per marker type. When it fails, it raises `AnonymizationFailure`, which carries no
+text, and nothing goes to the LLM (RN-205).
 
 `AnonymizedText` is only built by the anonymizer adapter (RN-205; task 04.2 checks it). The
-context lives only in memory and is never persisted (RN-803). No type here shows text, names or
-URLs in `repr` or `str` (RN-804).
+context lives only in memory and is never persisted (RN-803): it cannot be pickled or copied by
+`copy`. `dataclasses.asdict` cannot be blocked cheaply; no code may use it to persist the context.
+No type here shows text, names or URLs in `repr` or `str` (RN-804).
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Protocol
+from typing import Final, NoReturn, Protocol
 
+from gradus.domain.models import ContentLanguage
 from gradus.domain.resume import MarkerType
+
+_NOT_PERSISTABLE: Final = "not persistable (RN-803)"
+
+
+def _refuse_persistence(*_: object) -> NoReturn:
+    raise TypeError(_NOT_PERSISTABLE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,13 +49,15 @@ class AnonymizationContext:
     `name_parts`: the parts of the person's name learned from the resume, so that a message
     without the resume still has the name replaced (RN-207). `links`: the session's URLs in the
     order they were numbered; `links[n - 1]` is the URL of `[LINK_n]` (RN-206). Only in memory:
-    never stored (RN-803).
+    never stored (RN-803), so pickling and `copy` raise TypeError.
     """
 
     name_parts: tuple[str, ...] = ()
     links: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        if any(not isinstance(part, str) or not part.strip() for part in self.name_parts):
+            raise ValueError("a name part must be non-blank text (RN-204)")
         if len(set(self.links)) != len(self.links):
             raise ValueError("the same URL has only one number in the session (RN-206)")
 
@@ -57,7 +68,9 @@ class AnonymizationContext:
 
     def link_url(self, number: int) -> str:
         """RN-206: the URL of `[LINK_number]`; KeyError for a number the session does not have."""
-        if isinstance(number, bool) or not 1 <= number <= len(self.links):
+        if isinstance(number, bool) or not isinstance(number, int):
+            raise TypeError("a link number must be an int (RN-206)")
+        if not 1 <= number <= len(self.links):
             raise KeyError(number)
         return self.links[number - 1]
 
@@ -66,12 +79,18 @@ class AnonymizationContext:
         return f"AnonymizationContext(name_parts={len(self.name_parts)}, links={len(self.links)})"
 
     __str__ = __repr__
+    __reduce_ex__ = _refuse_persistence
+    __getstate__ = _refuse_persistence
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AnonymizationResult:
     """RN-204: the anonymized text, the session's new context and how many markers of each type
-    went in. The counts may go to logs (RN-804: types and counts)."""
+    went in.
+
+    Only `text` goes onward, to the LLM. `context` goes only to the session memory and is never
+    stored (RN-803). The counts may go to logs (RN-804: types and counts).
+    """
 
     text: AnonymizedText
     context: AnonymizationContext
@@ -94,9 +113,11 @@ class AnonymizationResult:
 class AnonymizationFailure(Exception):
     """RN-205: the anonymizer failed, so nothing is sent to the LLM.
 
-    It carries no text from the resume or the message, not even in its message. An adapter that
-    turns another error into this one raises it `from None`, so that the original error, which may
-    quote the text, does not travel with it.
+    It carries no text from the resume or the message, not even in its message. The original
+    error may quote the text, and `raise ... from None` still keeps it in `__context__` (it only
+    hides it). An adapter therefore never raises this inside an `except` block: it uses
+    `fail_without_text`, or records the failure in the `except` and raises after the block, so
+    that `__context__` and `__cause__` are None.
     """
 
     def __init__(self) -> None:
@@ -106,14 +127,31 @@ class AnonymizationFailure(Exception):
         return "anonymization failed"
 
 
+def fail_without_text[T](step: Callable[[], T]) -> T:
+    """RN-205 and RN-804: runs `step`; if it raises any `Exception`, raises a new
+    `AnonymizationFailure` outside the `except` block, so that `__context__` and `__cause__` are
+    None and the original error, which may quote the text, does not travel with it.
+
+    Call it outside any `except` block of your own.
+    """
+    try:
+        return step()
+    except Exception:
+        pass  # leave the except block first, so the new error has no __context__
+    raise AnonymizationFailure
+
+
 class Anonymizer(Protocol):
     """Replaces the personal data of RN-204 with its markers, without an LLM."""
 
-    def anonymize(self, text: str, context: AnonymizationContext) -> AnonymizationResult:
+    def anonymize(
+        self, text: str, context: AnonymizationContext, *, language: ContentLanguage
+    ) -> AnonymizationResult:
         """RN-204, RN-206 and RN-207: the anonymized text, the new context and the counts.
 
-        The same text and context give the same result (the RN-501 cache depends on it). Raises
-        `AnonymizationFailure` when anything fails, the final check of the output included
-        (RN-205); there is no path that returns the original text.
+        `language` is the accepted language of the resume (RN-203), which picks the engine;
+        messages reuse it. The same text, context and language give the same result (the RN-501
+        cache depends on it). Raises `AnonymizationFailure` when anything fails, the final check
+        of the output included (RN-205); there is no path that returns the original text.
         """
         ...
