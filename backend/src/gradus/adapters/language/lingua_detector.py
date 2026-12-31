@@ -10,17 +10,25 @@ never be refused. A smaller set was measured and rejected in task 04.6: with pt,
 de and nl (about 32 MiB of resident memory), a synthetic Polish sentence came out as English with
 confidence 0.83 and a Vietnamese one as Portuguese with 0.81, both above `MIN_LANGUAGE_CONFIDENCE`
 (0.8), so they would go on as accepted languages: a language outside the set is pushed onto the
-nearest one in it. The whole set costs about 180 MiB of
-resident memory and about 10 ms to build, measured on the development container; both are paid
-once per process.
+nearest one in it. Cost of the whole set, measured on the development container: building the
+detector takes about 1 ms; the models load on the first detection (about 11 ms and about 160 to
+178 MiB of resident memory), once per process.
+
+Known limit: a Portuguese resume written mostly in English technical vocabulary may be detected
+as en (it still goes on, by RN-203) or get a confidence below `MIN_LANGUAGE_CONFIDENCE` (refused
+as `LANGUAGE_UNCERTAIN`). A short synthetic line of that kind came out as en with 0.25. The
+anonymizer engine follows the detected language (stage 4, decision 6), so such a resume would be
+anonymized with the English engine: a question for the author, to be calibrated on the stage 3
+set.
 
 lingua's confidence values are relative to this set (they add up to 1 over the configured
 languages), so the confidence reported is that of the top language among them. A text with no
 letters gets every value at 0, which becomes `LanguageDetection(None, 0.0)`.
 
-The detector (lingua's models, in high accuracy mode, preloaded) is built once per process, on
-the first detection, behind a lock; every `LinguaLanguageDetector` instance shares it. Nothing is
-written to disk and nothing is logged (RN-208, RN-804).
+The detector (lingua, high accuracy mode) is built once per process, on the first `detect`,
+behind a lock; lingua 2.2.0 loads the models on that first detection even when asked to preload
+them; every `LinguaLanguageDetector` instance shares it. Nothing is written to disk and nothing
+is logged (RN-208, RN-804).
 """
 
 import threading

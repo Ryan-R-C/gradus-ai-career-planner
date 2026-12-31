@@ -144,7 +144,7 @@ in parallel.
     disagree.
   - Done when: `uv run pytest tests/adapters/reading` passes.
 
-- [ ] **04.6 Language detector with lingua** · RN-203 · Size S · Depends on: 04.3
+- [ ] **04.6 Language detector with lingua** · RN-203 · Size S · Depends on: 04.3 · Partial block: the three tests over the set and the MIN_LANGUAGE_CONFIDENCE calibration wait for 03.3–03.5
   - Test first: `test_rn203_pt_resumes_in_the_set_detected_as_pt`;
     `test_rn203_en_resumes_in_the_set_detected_as_en`;
     `test_rn203_all_cases_pass_the_confidence_threshold` (calibration of

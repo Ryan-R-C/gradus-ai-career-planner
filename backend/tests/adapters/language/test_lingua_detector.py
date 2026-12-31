@@ -160,19 +160,25 @@ def test_rn203_text_without_words_has_no_language(
     )
 
 
+@pytest.mark.parametrize(
+    "text", [SYNTHETIC_PT, SYNTHETIC_EN, SYNTHETIC_ES, *OTHER_LANGUAGES.values()]
+)
 def test_rn203_confidence_is_that_of_the_detected_language(
-    detector: LinguaLanguageDetector,
+    detector: LinguaLanguageDetector, text: str
 ) -> None:
-    detection = detector.detect(SYNTHETIC_PT)
+    detection = detector.detect(text)
+    values = lingua_detector._detector().compute_language_confidence_values(text)
+    top = max(values, key=lambda value: value.value)
 
-    assert 0.0 < detection.confidence <= 1.0
+    assert detection.language == top.language.iso_code_639_1.name.lower()
+    assert detection.confidence == pytest.approx(top.value)
     assert isinstance(detection.confidence, float)
 
 
 # ---------------------------------------------------------------- loaded once per process
 
 
-def test_rn203_creating_the_adapter_does_not_load_the_models(
+def test_lingua_detector_creating_the_adapter_does_not_load_the_models(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     builds: list[int] = []
@@ -184,7 +190,7 @@ def test_rn203_creating_the_adapter_does_not_load_the_models(
     assert builds == []
 
 
-def test_rn203_detector_is_built_once_across_threads_and_instances(
+def test_lingua_detector_is_built_once_across_threads_and_instances(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     real = lingua_detector._build_detector
@@ -224,10 +230,12 @@ def _resumes_in_the_set() -> Iterator[tuple[str, str, str]]:
     case_files = sorted(CASES_FOLDER.glob("*/*.yaml"))
     if not case_files:
         pytest.skip(CASES_MISSING)
+    # Adjust this helper (the import below and the FilledCase fields read in the loop) when
+    # task 03.2 defines `evaluation.cases.load_cases` and `FilledCase`.
     try:
         from evaluation.cases import load_cases  # type: ignore[import-not-found]
     except ModuleNotFoundError as error:
-        if error.name != "evaluation.cases":
+        if error.name not in {"evaluation.cases", "evaluation"}:
             raise
         pytest.skip(CASES_MISSING)
     for folder in sorted({path.parent for path in case_files}):
