@@ -107,7 +107,7 @@ provider.
     tests and for `run --llm fake`; never selectable through `LLM_PROVIDER`).
   - Done when: `uv run pytest tests/adapters/llm tests/architecture` passes.
 
-- [ ] **05.3 Versioned prompts and version registry** · RN-908, RN-501, RN-901, RN-204 · Size S · Depends on: 05.1
+- [x] **05.3 Versioned prompts and version registry** · RN-908, RN-501, RN-901, RN-204 · Size S · Depends on: 05.1
   - Test first: `test_rn908_prompt_changed_without_new_version_fails` (file hash different
     from the one recorded in `versions.json`); `test_rn908_every_registered_version_has_a_file`;
     `test_rn901_prompts_do_not_contain_excerpts_from_the_cases` (no sequence of 8 words from the
