@@ -112,6 +112,36 @@ deles tem de ser travada como qualquer outra dependência.
   número depois, porque também são palavras de tecnologia. Períodos (dois anos com qualquer
   separador), um DDD seguido de um intervalo de anos e números de 8 dígitos sem palavra de
   telefone ficam, então os números da experiência permanecem.
+- **Endereço, data de nascimento e idade** (tarefa 04.9; `AddressRecognizer` e
+  `BirthRecognizer` em `recognizers.py`, na mesma passada e com a mesma regra de sobreposição de
+  documentos e telefones). Logradouro, número e CEP viram `[ENDERECO]`: um logradouro precisa do
+  tipo antes do nome ("Rua", "Av.", "Travessa", "Alameda", "Rodovia", "Estrada", "Praça"... com
+  inicial maiúscula ou todo em maiúsculas, nunca em minúsculas, já que "rua" é palavra comum) ou
+  de um sufixo em inglês depois ("Street", "Ave", "Road", "Lane", "Drive", "Way"...), e de um
+  número ou "s/n"; o complemento depois do número ("apto 12", "bloco B", "casa 2", "12º andar",
+  "Apt 4B", "Suite 210") vai junto. **O bairro fica**, como a cidade e o estado: a RN-204 lista
+  só logradouro, número e CEP, e trocar mais seria uma regra nossa. O CEP é reconhecido pelo
+  formato 5-3 ("01310-100", "01.310-100") ou em qualquer formato depois de "CEP", "código
+  postal", "postal code" ou "ZIP" (um ZIP de cinco dígitos também). Data de nascimento e idade
+  viram `[NASCIMENTO]` só por contexto: uma data completa (numérica, ISO, "12 de março de 1990",
+  "March 12, 1990") depois de uma palavra de nascimento ("nascimento", "nascido/a em", "DN",
+  "born", "date of birth", "DOB"...) na mesma linha, a até 40 caracteres e sem dígito no meio, ou
+  na linha seguinte; mês e ano ou um ano sozinho só logo depois da palavra ("Ano de nascimento:
+  1990"); uma idade com as próprias palavras ("32 anos de idade", "32 years old"), depois de um
+  rótulo de idade ("Idade:", "Age:", "Aged") ou dita de si mesmo no fim de uma frase ou item
+  ("tenho 32 anos.", "I am 32,"). Os rótulos ficam. "5 anos de experiência", "há 3 anos", "5 years
+  of experience" e as datas de experiência e formação ficam (RN-210: a idade é retirada, nunca
+  usada). A verificação final não muda (a decisão 8 cobre só email, URL, CPF e telefone) e
+  continua aceitando essas datas.
+- **Limites de endereço e nascimento.** (1) Uma data completa sem palavra de nascimento não é
+  data de nascimento, então uma data solta no cabeçalho ("12/03/1990" sozinha) fica. (2) Uma
+  idade sem palavra ("brasileira, solteira, 32 anos" num cabeçalho) fica; está perto dos dados
+  sensíveis da #116. (3) Do lado seguro, um tipo ou sufixo de logradouro seguido de nome e
+  número é tomado como endereço mesmo quando não é ("Projeto Rua Segura, 2019", "12 Engineers
+  Drive" numa linha com iniciais maiúsculas), a não ser que o número abra um intervalo de anos
+  ou seja uma medida; "Faixa de idade: 25 a 35 anos" perde o 25. (4) Um ZIP americano de 5
+  dígitos solto depois do estado ("CO 80202") só é pego depois de "ZIP" ou "postal code": o
+  gerador só faz CEPs brasileiros.
 - **Unicode.** Os reconhecedores e a verificação final rodam numa cópia normalizada do texto,
   um caractere por um caractere para os deslocamentos valerem: travessões e hifens Unicode
   (U+2010 a U+2015, U+2212) viram "-", espaços Unicode (U+00A0, U+2009, U+202F e os outros
@@ -146,8 +176,8 @@ escrita como `host.tld` seguido de caminho, consulta, fragmento ou porta (rótul
 o número ignorando só maiúsculas no esquema e no host e uma barra final. O tipo vem do host e de
 `data/proof_domains.yaml` (`proof_domains.py`) pela função pura `domain/proofs.classify_url`; a
 tabela é preenchida na tarefa 04.11.
-Ainda por vir: endereço e data de nascimento (04.9); o nome aprendido do currículo e suas partes no
-contexto (04.12). Elas se encaixam no registro de reconhecedores e na primeira passada.
+Endereço, data de nascimento e idade estão feitos (tarefa 04.9, acima). Ainda por vir: o nome
+aprendido do currículo e suas partes no contexto (04.12).
 
 ## Consequências
 

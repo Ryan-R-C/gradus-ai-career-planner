@@ -109,6 +109,34 @@ to be locked like any other dependency.
   "cell" count only with a colon or a number sign after them, because they are also technology
   words. Periods (two years with any separator), an area code followed by a year range and
   8-digit numbers without a phone word are left alone, so experience numbers stay.
+- **Address, birth date and age** (task 04.9; `AddressRecognizer` and `BirthRecognizer` in
+  `recognizers.py`, in the same pass and under the same overlap rule as documents and phones).
+  Street, number and postal code become `[ENDERECO]`: a street needs its type before the name
+  ("Rua", "Av.", "Travessa", "Alameda", "Rodovia", "Estrada", "Praça"... capitalized or
+  uppercase, never lowercase, since "rua" is an ordinary word) or an English suffix after it
+  ("Street", "Ave", "Road", "Lane", "Drive", "Way"...), and a number or "s/n"; the complement
+  after the number ("apto 12", "bloco B", "casa 2", "12º andar", "Apt 4B", "Suite 210") goes
+  with it. **The neighbourhood stays**, like the city and the state: RN-204 lists only street,
+  number and postal code, and replacing more would be a rule of our own. A CEP is recognized by
+  its 5-3 layout ("01310-100", "01.310-100") or in any layout after "CEP", "código postal",
+  "postal code" or "ZIP" (a five-digit ZIP too). Date of birth and age become `[NASCIMENTO]`
+  only by context: a full date (numeric, ISO, "12 de março de 1990", "March 12, 1990") after a
+  birth word ("nascimento", "nascido/a em", "DN", "born", "date of birth", "DOB"...) on the same
+  line within 40 characters and with no digit in between, or on the next line; a month and year
+  or a lone year only right after the word ("Ano de nascimento: 1990"); an age with its own
+  words ("32 anos de idade", "32 years old"), after an age label ("Idade:", "Age:", "Aged") or
+  said of oneself at the end of a sentence or item ("tenho 32 anos.", "I am 32,"). The labels
+  stay. "5 anos de experiência", "há 3 anos", "5 years of experience" and the dates of
+  experience and education stay (RN-210: the age is removed, never used). The final check is
+  unchanged (decision 8 covers email, URL, CPF and phone only) and still accepts those dates.
+- **Limits of address and birth.** (1) A full date without a birth word is not a birth date, so
+  a bare date in the header ("12/03/1990" alone) stays. (2) An age without a word ("brasileira,
+  solteira, 32 anos" in a header) stays; it is close to the sensitive data of #116. (3) On the
+  safe side, a street type or suffix followed by a name and a number is taken as an address
+  even when it is not ("Projeto Rua Segura, 2019", "12 Engineers Drive" in a title-cased line),
+  unless the number starts a year range or is a measure; "Faixa de idade: 25 a 35 anos" loses
+  the 25. (4) A bare 5-digit US ZIP after a state ("CO 80202") is only caught after "ZIP" or
+  "postal code": the generator only makes Brazilian CEPs.
 - **Unicode.** The recognizers and the final check run on a folded copy of the text, one
   character for one character so the offsets hold: Unicode dashes (U+2010 to U+2015, U+2212)
   become "-", Unicode spaces (U+00A0, U+2009, U+202F and the other typographic spaces) become
@@ -142,8 +170,8 @@ in order of appearance and continuing the context's links; the same URL keeps it
 ignoring only the case of the scheme and host and one trailing slash. The kind comes from the
 host and `data/proof_domains.yaml` (`proof_domains.py`) through the pure
 `domain/proofs.classify_url`; the table is filled in task 04.11.
-Still to come: address and birth date (04.9); the name learned from the resume and its parts in
-the context (04.12). They plug into the registry of recognizers and into the first pass.
+Address, birth date and age are done (task 04.9, above). Still to come: the name learned from
+the resume and its parts in the context (04.12).
 
 ## Consequences
 

@@ -198,7 +198,7 @@ in parallel.
   - Done when: the tests pass, including the property with Hypothesis's default number of
     examples.
 
-- [ ] **04.9 Address, CEP, birth date and age** · RN-204, RN-210 · Size M · Depends on: 04.7
+- [x] **04.9 Address, CEP, birth date and age** · RN-204, RN-210 · Size M · Depends on: 04.7
   - Test first: `test_rn204_street_number_and_cep_become_address_and_city_stays`;
     `test_rn204_english_address_becomes_marker`; `test_rn204_birth_date_becomes_marker`;
     `test_rn204_age_becomes_marker`; `test_rn204_years_of_experience_are_not_age`

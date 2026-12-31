@@ -1,4 +1,4 @@
-"""Anonymizer with Presidio and spaCy (RN-204, RN-205, RN-804; tasks 04.7 and 04.8; stage 4,
+"""Anonymizer with Presidio and spaCy (RN-204, RN-205, RN-804; tasks 04.7, 04.8 and 04.9; stage 4,
 technical decisions 6 to 9; docs/adr/0006).
 
 What is replaced, in three passes over the text, in decision 7 order:
@@ -8,11 +8,14 @@ What is replaced, in three passes over the text, in decision 7 order:
    as `host.tld` followed by a path, query, fragment or port; `links.py`, task 04.10) becomes
    `[LINK_n]`, numbered by the session context: a URL the context already has keeps its number,
    a new one gets the next (RN-206). Where the two overlap, the longer span wins.
-2. Documents and phone numbers (task 04.8), with Gradus's recognizers in `recognizers.py`
-   (CPF, RG and phone by layout; CNH, passport and professional registration after a context
-   word), on the text of pass 1: a document becomes `[DOCUMENTO]` and a phone `[TELEFONE]`. A
-   span that touches a marker of pass 1 is dropped; between the others the longer span wins,
-   then the higher score, then DOCUMENT before PHONE.
+2. Documents and phone numbers (task 04.8), address and birth (task 04.9), with Gradus's
+   recognizers in `recognizers.py` (CPF, RG and phone by layout; CNH, passport and professional
+   registration after a context word; street with its type or suffix and a number, CEP by
+   layout or after its word; birth date and age by context word), on the text of pass 1: a
+   document becomes `[DOCUMENTO]`, a phone `[TELEFONE]`, an address `[ENDERECO]` and a birth
+   date or age `[NASCIMENTO]`. A span that touches a marker of pass 1 is dropped; between the
+   others the longer span wins, then the higher score, then the decision 7 order (DOCUMENT,
+   PHONE, ADDRESS, BIRTH).
 3. The person's name as spaCy recognizes it (PERSON entities, through Presidio's analyzer), on
    the text of pass 2, line by line, so the markers are not read as names and a name is not
    joined with the next line. A recognized span is cut at the markers of passes 1 and 2, and
@@ -23,8 +26,10 @@ output, independently of the passes above; if any matches, `AnonymizationFailure
 on (RN-205). It stays broader than pass 2 (any run of nine digits or more), so a number the
 recognizers miss still fails, on the safe side.
 
-Seams for the later tasks: address and birth (04.9) are recognizers added to `_registry` and to
-pass 2's order; the links, their numbering and their kind live in `links.py` and
+Address and birth (task 04.9) are recognizers of pass 2 too (`AddressRecognizer` and
+`BirthRecognizer` in `recognizers.py`): street, number and postal code become `[ENDERECO]`, the
+date of birth and the age `[NASCIMENTO]`, under the same overlap rule. Seams for the later
+tasks: the links, their numbering and their kind live in `links.py` and
 `proof_domains.py` (04.10); the name learned from the
 resume (04.12) uses `context.name_parts`, which this task keeps unchanged.
 
@@ -71,9 +76,12 @@ from spacy.language import Language
 
 from gradus.adapters.anonymization.links import find_links, link_number
 from gradus.adapters.anonymization.recognizers import (
+    ADDRESS_ENTITY,
+    BIRTH_ENTITY,
     DOCUMENT_ENTITY,
     PHONE_ENTITY,
     GradusRecognizer,
+    address_and_birth_recognizers,
     document_and_phone_recognizers,
     fold,
 )
@@ -292,9 +300,15 @@ def _replace_direct_identifiers(
 
 # ---------------------------------------------------------------- pass 2: documents and phones
 
-_DOCUMENT_AND_PHONE_ENTITIES: Final = (DOCUMENT_ENTITY, PHONE_ENTITY)
+_DOCUMENT_AND_PHONE_ENTITIES: Final = (DOCUMENT_ENTITY, PHONE_ENTITY, ADDRESS_ENTITY, BIRTH_ENTITY)
+"""The entities of pass 2: documents and phones (task 04.8), address and birth (task 04.9)."""
 _MARKER_OF_ENTITY: Final[Mapping[str, MarkerType]] = MappingProxyType(
-    {DOCUMENT_ENTITY: MarkerType.DOCUMENT, PHONE_ENTITY: MarkerType.PHONE}
+    {
+        DOCUMENT_ENTITY: MarkerType.DOCUMENT,
+        PHONE_ENTITY: MarkerType.PHONE,
+        ADDRESS_ENTITY: MarkerType.ADDRESS,
+        BIRTH_ENTITY: MarkerType.BIRTH,
+    }
 )
 
 
@@ -324,7 +338,8 @@ def _replace_documents_and_phones(
     markers: list[tuple[int, int]],
     counts: dict[MarkerType, int],
 ) -> tuple[str, list[tuple[int, int]]]:
-    """Pass 2: documents become `[DOCUMENTO]` and phone numbers `[TELEFONE]`. The ranges returned
+    """Pass 2: documents become `[DOCUMENTO]`, phone numbers `[TELEFONE]`, street, number and
+    postal code `[ENDERECO]` and birth date and age `[NASCIMENTO]` (task 04.9). The ranges returned
     are those of every marker in the new text: the ones of pass 1, moved, and the new ones."""
     spans = _without_overlaps(_find_documents_and_phones(engine, text, markers))
     ranges: list[tuple[int, int, MarkerType | None]] = sorted(
@@ -392,10 +407,11 @@ class _NoContextEnhancer(ContextAwareEnhancer):
 
 def _registry(language: str) -> RecognizerRegistry:
     """Gradus's recognizers, and no predefined one of Presidio's: documents and phone numbers
-    (pass 2, task 04.8), then spaCy's PERSON (pass 3). Task 04.9 adds address and birth here."""
+    (pass 2, task 04.8), address and birth (pass 2, task 04.9), then spaCy's PERSON (pass 3)."""
     return RecognizerRegistry(
         recognizers=[
             *document_and_phone_recognizers(language),
+            *address_and_birth_recognizers(language),
             SpacyRecognizer(supported_language=language, supported_entities=[_PERSON]),
         ],
         supported_languages=[language],

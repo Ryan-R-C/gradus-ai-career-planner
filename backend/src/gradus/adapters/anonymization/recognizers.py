@@ -1,5 +1,5 @@
-"""Gradus's own Presidio recognizers for phone numbers and documents (RN-204; task 04.8; stage 4,
-technical decisions 6 and 7).
+"""Gradus's own Presidio recognizers for phone numbers and documents (RN-204; task 04.8) and for
+address, birth date and age (RN-204, RN-210; task 04.9); stage 4, technical decisions 6 and 7.
 
 RN-204 replaces "CPF, RG, CNH, passport and professional registration numbers" with `[DOCUMENTO]`
 and the phone number with `[TELEFONE]`. Decision 6 splits them in two kinds:
@@ -53,6 +53,23 @@ Out of scope: US and other numbers without a country code ("(555) 010-1234" is r
 final check, a 7-digit "555-0101" is not caught), and a council acronym followed directly by the
 number with no state ("XXX 123456"), which is rule question #134.
 
+Address, birth date and age (task 04.9; see the sections at the end): `AddressRecognizer` takes
+street, number (with its complement: "apto 12", "bloco B", "casa 2", "Apt 4B", "Suite 210") and
+postal code to `[ENDERECO]`; the neighbourhood, the city and the state stay (RN-204 lists only
+street, number and postal code). A street needs its type before the name ("Rua", "Av.",
+"Travessa", "Alameda"... capitalized or uppercase, never lowercase) or its suffix after it
+("Street", "Ave", "Road", "Lane"...), and a number (or "s/n"); a number that starts a year
+range or is followed by a measure ("892 km") is not one. A CEP is recognized by its 5-3 layout
+("01310-100", "01.310-100") or in any layout after "CEP", "código postal", "postal code" or "ZIP"
+(a five-digit ZIP too). `BirthRecognizer` takes the date of birth and the age to `[NASCIMENTO]`,
+only by context (RN-210: the age is removed, never used): a full date ("12/03/1990", "1990-03-12",
+"12 de março de 1990", "March 12, 1990") after a birth word on the same line, within 40
+characters and with no digit in between, or on the line after it; a month and year or a lone
+year only right after the birth word ("Ano de nascimento: 1990"); an age with its own words ("32
+anos de idade", "32 years old"), after an age label ("Idade: 32", "Age: 32", "Aged 32") or said
+of oneself at the end of a sentence or item ("tenho 32 anos.", "I am 32,"). The labels stay.
+"5 anos de experiência", "há 3 anos" and the dates of experience and education stay.
+
 No recognizer logs, writes or keeps text (RN-804, RN-208); Presidio's base class only logs the
 recognizer's name when it is loaded.
 """
@@ -70,6 +87,8 @@ from gradus.domain.resume import MarkerType
 
 DOCUMENT_ENTITY: Final = MarkerType.DOCUMENT.value
 PHONE_ENTITY: Final = MarkerType.PHONE.value
+ADDRESS_ENTITY: Final = MarkerType.ADDRESS.value
+BIRTH_ENTITY: Final = MarkerType.BIRTH.value
 
 CONTEXT_SCORE: Final = 0.95
 LAYOUT_SCORE: Final = 0.85
@@ -494,3 +513,333 @@ def document_and_phone_recognizers(language: str) -> list[EntityRecognizer]:
     return [
         recognizer(supported_language=language) for recognizer in DOCUMENT_AND_PHONE_RECOGNIZERS
     ]
+
+
+# ---------------------------------------------------------------- address (task 04.9)
+
+
+def _title_and_upper(*words: str) -> str:
+    """Each word as written ("Rua", "Av.") and in uppercase ("RUA", "AV."), never in lowercase:
+    "rua" and "via" are ordinary words in a sentence."""
+    variants = dict.fromkeys(v for word in words for v in (word, word.upper()))
+    return "|".join(re.escape(v) for v in sorted(variants, key=len, reverse=True))
+
+
+_PT_STREET_TYPES: Final = _title_and_upper(
+    "Rua",
+    "Avenida",
+    "Travessa",
+    "Alameda",
+    "Rodovia",
+    "Estrada",
+    "Praça",
+    "Largo",
+    "Ladeira",
+    "Beco",
+    "Servidão",
+    "R.",
+    "Av.",
+    "Av",
+    "Avda.",
+    "Tv.",
+    "Trav.",
+    "Al.",
+    "Rod.",
+    "Estr.",
+    "Pça.",
+    "Pç.",
+)
+"""The street types that open a Brazilian address ("Rua das Flores, 12"); a type alone never
+makes an address: a name and a number (or "s/n") must follow it."""
+
+_PT_TOKEN: Final = r"[^\W_][\w'.\-]*"
+"""One word of a street name ("das", "Acácias", "Brig.", "25", "D'Ávila")."""
+
+_STREET_NUMBER_SIGN: Final = r"(?:(?i:n[º°o]|número|numero|num|nr)\.?[ \t]*)?"
+
+_PT_COMPLEMENT: Final = (
+    r"(?:(?:[ \t]*[,\-][ \t]*|[ \t]+)"
+    r"(?i:apartamento|apto|apt|ap|bloco|bl|casa|cs|sala|sl|conjunto|conj|cj|andar|lote|lt"
+    r"|quadra|qd|torre|loja|lj|unidade|unid)(?![^\W\d_])\.?[ \t]*(?:n[º°o]\.?[ \t]*)?"
+    r"(?:\d{1,5}[A-Za-z]?|[A-Za-z])(?![^\W_])"
+    r"|(?:[ \t]*[,\-][ \t]*|[ \t]+)\d{1,3}[º°o]?[ \t]*(?i:andar)(?![^\W_]))"
+)
+"""A complement after the number ("apto 12", "bloco B", "casa 2", "sala 304", "12º andar"): it
+locates the door, so it goes with the number. Its value is a number or a single letter, so a
+neighbourhood after a dash ("- Casa Verde") is not taken for one."""
+
+_NOT_A_MEASURE: Final = r"(?![ \t]*(?i:km|%|mil|anos|years|horas|hours|pessoas|people)(?![^\W_]))"
+"""A street number is not a distance, a share or a count ("Estrada de Ferro Carajás, 892 km")."""
+
+_PT_STREET: Final = re.compile(
+    r"(?<![^\W_])(?:" + _PT_STREET_TYPES + r")(?![^\W_])"
+    r"[ \t]+(?P<name>" + _PT_TOKEN + r"(?:[ \t]+" + _PT_TOKEN + r"){0,7}?)"
+    r"(?:[ \t]*,[ \t]*|[ \t]+)" + _STREET_NUMBER_SIGN + r"(?P<number>\d{1,5}[A-Za-z]?"
+    r"(?![^\W_]|[.,]\d)" + _NOT_A_MEASURE + r"|(?i:s/n|s\.n\.|sem n[úu]mero)(?![^\W_]))"
+    r"(?:" + _PT_COMPLEMENT + r"){0,4}"
+)
+"""RN-204: a Brazilian street, its number and complement ("Rua das Acácias, 123, apto 12",
+"Av. dos Ipês nº 45 bloco B", "Travessa das Hortênsias, s/n"). The neighbourhood, the city and
+the state after it stay."""
+
+_EN_SUFFIXES: Final = _title_and_upper(
+    "Street",
+    "St",
+    "Avenue",
+    "Ave",
+    "Road",
+    "Rd",
+    "Lane",
+    "Ln",
+    "Boulevard",
+    "Blvd",
+    "Drive",
+    "Dr",
+    "Way",
+    "Court",
+    "Ct",
+    "Place",
+    "Pl",
+    "Terrace",
+    "Circle",
+    "Parkway",
+    "Pkwy",
+    "Highway",
+    "Hwy",
+    "Square",
+    "Sq",
+    "Trail",
+    "Crescent",
+    "Close",
+    "Alley",
+    "Plaza",
+)
+"""The street suffixes that close an English street name ("Maple Street", "Cedar Ave")."""
+
+_EN_TOKEN: Final = r"(?:[A-Z][\w'\-]*\.?|\d{1,3}(?:st|nd|rd|th))"
+"""One capitalized word of an English street name, or an ordinal ("5th")."""
+
+_EN_NAME: Final = r"(?:" + _EN_TOKEN + r"[ \t]+){1,4}?(?:" + _EN_SUFFIXES + r")(?![^\W_])\.?"
+
+_EN_UNIT: Final = (
+    r"(?:[ \t]*,?[ \t]*(?:Apt|APT|Apartment|Suite|SUITE|Ste|Unit|UNIT|Fl|Floor|Room|Rm|#)"
+    r"(?![^\W\d_])\.?[ \t]*#?[ \t]*(?:\d{1,5}[A-Za-z]?|[A-Za-z])(?![^\W_]))"
+)
+"""An apartment, suite or unit after the street ("Apt 4B", "Suite 210", "#7")."""
+
+_EN_STREET_NUMBER_FIRST: Final = re.compile(
+    r"(?<![\w.,/\-])(?P<number>\d{1,6}[A-Za-z]?)[ \t]+(?:[NSEW]\.?[ \t]+)?"
+    + _EN_NAME
+    + _EN_UNIT
+    + r"?"
+)
+"""RN-204: "123 Maple Street", "45 N. Cedar Ave, Apt 4B"."""
+
+_EN_STREET_NAME_FIRST: Final = re.compile(
+    r"(?<![^\W_])"
+    + _EN_NAME
+    + r"(?:[ \t]*,[ \t]*|[ \t]+)(?:(?:No|Nº|n[º°]|#)\.?[ \t]*)?"
+    + r"(?P<number>\d{1,6}[A-Za-z]?)(?![^\W_]|[.,]\d)"
+    + _NOT_A_MEASURE
+    + _EN_UNIT
+    + r"?"
+)
+"""RN-204: the street before its number, as an English resume of a person in Brazil writes it
+("Maple Street, 123")."""
+
+_CEP_LAYOUT: Final = re.compile(r"(?<![\d.\-])(?:\d{5}|\d{2}\.\d{3})-\d{3}(?![\d\-])")
+"""RN-204: a CEP in its usual layout, "01310-100" or "01.310-100" (a 5-3 layout no other datum
+here has)."""
+
+_POSTAL_CODE_AFTER_WORD: Final = re.compile(
+    r"(?i:"
+    + _words(
+        r"cep",
+        r"c\.e\.p\.?",
+        r"c[óo]digo postal",
+        r"zip/postal code",
+        r"postal code",
+        r"post code",
+        r"postcode",
+        r"zip code",
+        r"zip",
+    )
+    + r")"
+    + _GAP
+    + r"(?P<value>\d{2}\.?\d{3}[ \t.\-]?\d{3}|\d{5}(?:-\d{4})?)(?!\d)"
+)
+"""RN-204: a postal code after its word: a CEP in any layout ("CEP 01310100", "CEP: 01 310
+100" is not one) or a five-digit ZIP code ("ZIP code 80202", "ZIP 80202-1234")."""
+
+
+def _starts_a_year_range(text: str, start: int) -> bool:
+    return _YEAR_RANGE.match(text, start) is not None
+
+
+class AddressRecognizer(GradusRecognizer):
+    """RN-204: street, number (with its complement) and postal code; the neighbourhood, the city
+    and the state stay. A street needs its type ("Rua", "Av.") or its suffix ("Street", "Ave")
+    and a number; a CEP is recognized by its 5-3 layout or after its word."""
+
+    ENTITY = ADDRESS_ENTITY
+
+    def find(self, text: str) -> Iterator[tuple[int, int, float]]:
+        for pattern in (_PT_STREET, _EN_STREET_NUMBER_FIRST, _EN_STREET_NAME_FIRST):
+            for match in pattern.finditer(text):
+                name = match.groupdict().get("name")
+                if name is not None and not any(c.isalpha() for c in name):
+                    continue  # "Rua 15" without a name
+                if _starts_a_year_range(text, match.start("number")):
+                    continue  # "Rua Comunicação Ltda, 2019-2022": a period, not a number
+                yield match.start(), match.end(), CONTEXT_SCORE
+        for match in _CEP_LAYOUT.finditer(text):
+            yield match.start(), match.end(), LAYOUT_SCORE
+        for match in _POSTAL_CODE_AFTER_WORD.finditer(text):
+            yield match.start("value"), match.end("value"), CONTEXT_SCORE
+
+
+# ---------------------------------------------------------------- birth date and age (04.9)
+
+_BIRTH_WORDS: Final = re.compile(
+    _words(
+        r"data de nascimento",
+        r"ano de nascimento",
+        r"nascimento",
+        r"nascid[oa]s?",
+        r"nasci",
+        r"nasc\.?",
+        r"d\.n\.?",
+        r"dn",
+        r"date of birth",
+        r"year of birth",
+        r"birth ?date",
+        r"birthday",
+        r"birth",
+        r"born",
+        r"d\.o\.b\.?",
+        r"dob",
+    ),
+    re.IGNORECASE,
+)
+"""The words that say a date is the date of birth (pt and en)."""
+
+_BIRTH_WINDOW: Final = 40
+"""How many characters before a full date, on the same line, are searched for a birth word
+("Nascida em Campinas, SP, em 12/03/1990")."""
+
+_MONTHS: Final = (
+    r"(?<![^\W\d_])(?:janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|setembro"
+    r"|outubro|novembro|dezembro|january|february|march|april|may|june|july|august|september"
+    r"|october|november|december|jan|fev|feb|mar|abr|apr|mai|jun|jul|ago|aug|set|sept|sep|out"
+    r"|oct|nov|dez|dec)(?![^\W\d_])\.?"
+)
+
+_ORDINAL: Final = r"(?:[º°o]|st|nd|rd|th)?"
+
+_FULL_DATE: Final = re.compile(
+    r"(?i:"
+    r"(?<![\d/.\-])\d{1,2}[/.\-]\d{1,2}[/.\-](?:\d{4}|\d{2})(?![\d]|[/.\-]\d)"
+    r"|(?<![\d/.\-])(?:19|20)\d\d[/.\-]\d{1,2}[/.\-]\d{1,2}(?![\d]|[/.\-]\d)"
+    r"|(?<!\d)\d{1,2}" + _ORDINAL + r"[ \t]+de[ \t]+" + _MONTHS + r"[ \t]+(?:de[ \t]+)?\d{4}"
+    r"|" + _MONTHS + r"[ \t]+\d{1,2}" + _ORDINAL + r",?[ \t]+\d{4}"
+    r"|(?<!\d)\d{1,2}" + _ORDINAL + r"[ \t]+(?:of[ \t]+)?" + _MONTHS + r",?[ \t]+\d{4}"
+    r")(?!\d)"
+)
+"""A date with day, month and year: "12/03/1990", "12.03.90", "1990-03-12", "12 de março de
+1990", "March 12, 1990", "12 March 1990"."""
+
+_PARTIAL_DATE: Final = re.compile(
+    r"(?i:" + _MONTHS + r"[ \t]+(?:de[ \t]+)?,?\d{4}"
+    r"|(?<![\d/.\-])\d{1,2}/\d{4}"
+    r"|(?<![\d/.\-])" + _YEAR + r")(?![\d/.\-]\d|\d)"
+)
+"""A month and year ("março de 1990", "03/1990") or a lone year: the date of birth only right
+after a birth word ("Ano de nascimento: 1990", "Born in 1990")."""
+
+_TIGHT_BIRTH_GAP: Final = re.compile(r"[ \t]*[:\-]?[ \t]*(?:(?i:em|in|on|no|na)[ \t]+)?")
+"""What may come between a birth word and a month or a lone year."""
+
+
+def _birth_word_before(text: str, start: int, *, tight: bool) -> bool:
+    """Whether a birth word comes before `start`: on the same line, within `_BIRTH_WINDOW`
+    characters and with no digit in between (a full date; `tight` asks for only a colon, a dash
+    or "em"/"in"/"on"), or ending the line before, with only whitespace before `start`."""
+    line_start = text.rfind("\n", 0, start) + 1
+    last: re.Match[str] | None = None
+    for match in _BIRTH_WORDS.finditer(text, max(line_start, start - _BIRTH_WINDOW), start):
+        last = match
+    if last is not None:
+        between = text[last.end() : start]
+        if tight:
+            return _TIGHT_BIRTH_GAP.fullmatch(between) is not None
+        return not any(c.isdigit() for c in between)
+    if line_start == 0 or text[line_start:start].strip():
+        return False
+    previous_start = text.rfind("\n", 0, line_start - 1) + 1
+    window_start = max(previous_start, line_start - 1 - _BIRTH_WINDOW)
+    for match in _BIRTH_WORDS.finditer(text, window_start, line_start - 1):
+        last = match
+    return last is not None and _GAP_TO_END.match(text[last.end() : start]) is not None
+
+
+_AGE_UNIT: Final = (
+    r"(?:anos?(?:[ \t]+de[ \t]+idade)?|years?(?:[ \t\-]+old|[ \t]+of[ \t]+age)?"
+    r"|yrs?\.?(?:[ \t\-]+old)?)(?![^\W_])"
+)
+
+_AGE_WITH_UNIT: Final = re.compile(
+    r"(?<![\w.,/])\d{1,3}[ \t]*(?i:anos?[ \t]+de[ \t]+idade|years?[ \t\-]+old|years?[ \t]+of"
+    r"[ \t]+age|yrs?\.?[ \t\-]+old|y/o|y\.o\.)(?![^\W_])"
+)
+"""An age by its own words, wherever it is: "32 anos de idade", "32 years old", "32 y/o"."""
+
+_AGE_AFTER_LABEL: Final = re.compile(
+    r"(?i:"
+    + _words(r"idade", r"age", r"aged")
+    + r")"
+    + _GAP
+    + r"(?P<value>\d{1,3}(?:[ \t]*(?i:"
+    + _AGE_UNIT
+    + r"))?)(?![\d]|[.,/]\d)"
+)
+"""An age after its label: "Idade: 32 anos", "Idade: 32", "Age: 32", "Aged 32"; the label
+stays."""
+
+_AGE_AFTER_SELF: Final = re.compile(
+    r"(?i:" + _words(r"tenho", r"i am", r"i'm", r"i’m") + r")[ \t]+"
+    r"(?P<value>\d{1,3}(?:[ \t]*(?i:" + _AGE_UNIT + r"))?)"
+    r"(?=[ \t]*(?:\Z|[\r\n,.;:!?)|/]|(?i:e|and)[ \t]+(?!(?i:meio|a half))))"
+)
+"""An age said of oneself, "Tenho 32 anos." or "I am 32, ...": only when the sentence or the
+item ends after it, so "Tenho 5 anos de experiência" and "I am 5 years into my career" stay
+(RN-210)."""
+
+
+class BirthRecognizer(GradusRecognizer):
+    """RN-204: the date of birth and the age become `[NASCIMENTO]` (RN-209 and RN-210: the age is
+    removed, never used). Both only by context: a date is the birth date after a birth word, and
+    a number is an age after an age word or with "anos de idade" / "years old"; dates of
+    experience and education and "anos de experiência" stay."""
+
+    ENTITY = BIRTH_ENTITY
+
+    def find(self, text: str) -> Iterator[tuple[int, int, float]]:
+        for pattern, tight in ((_FULL_DATE, False), (_PARTIAL_DATE, True)):
+            for match in pattern.finditer(text):
+                if _birth_word_before(text, match.start(), tight=tight):
+                    yield match.start(), match.end(), CONTEXT_SCORE
+        for match in _AGE_WITH_UNIT.finditer(text):
+            yield match.start(), match.end(), CONTEXT_SCORE
+        for pattern in (_AGE_AFTER_LABEL, _AGE_AFTER_SELF):
+            for match in pattern.finditer(text):
+                yield match.start("value"), match.end("value"), CONTEXT_SCORE
+
+
+ADDRESS_AND_BIRTH_RECOGNIZERS: Final = (AddressRecognizer, BirthRecognizer)
+"""The recognizers of address and birth, in decision 7 order (after documents and phones)."""
+
+
+def address_and_birth_recognizers(language: str) -> list[EntityRecognizer]:
+    """One instance of each address and birth recognizer for a Presidio language (the same
+    patterns for pt and en)."""
+    return [recognizer(supported_language=language) for recognizer in ADDRESS_AND_BIRTH_RECOGNIZERS]

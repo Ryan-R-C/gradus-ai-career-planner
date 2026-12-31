@@ -31,6 +31,8 @@ from gradus.adapters.anonymization.presidio_anonymizer import (
     has_personal_data_left,
 )
 from gradus.adapters.anonymization.recognizers import (
+    AddressRecognizer,
+    BirthRecognizer,
     ContextDocumentRecognizer,
     CpfRecognizer,
     PhoneRecognizer,
@@ -533,7 +535,8 @@ def test_rn208_only_gradus_recognizers_and_no_tldextract(
 ) -> None:
     """Presidio's predefined recognizers are not loaded: its email recognizer calls tldextract,
     which may fetch a suffix list from the network and cache it on disk. The registry is exactly
-    Gradus's recognizers for documents and phones (task 04.8) and spaCy's PERSON."""
+    Gradus's recognizers for documents and phones (task 04.8), address and birth (task 04.9) and
+    spaCy's PERSON."""
     import tldextract
     from presidio_analyzer.predefined_recognizers import SpacyRecognizer
 
@@ -554,6 +557,8 @@ def test_rn208_only_gradus_recognizers_and_no_tldextract(
             RgRecognizer,
             ContextDocumentRecognizer,
             PhoneRecognizer,
+            AddressRecognizer,
+            BirthRecognizer,
             SpacyRecognizer,
         ]
         assert [r.supported_entities for r in recognizers] == [
@@ -561,6 +566,8 @@ def test_rn208_only_gradus_recognizers_and_no_tldextract(
             ["DOCUMENT"],
             ["DOCUMENT"],
             ["PHONE"],
+            ["ADDRESS"],
+            ["BIRTH"],
             ["PERSON"],
         ]
         assert language == "pt"
