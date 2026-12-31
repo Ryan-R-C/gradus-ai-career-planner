@@ -70,18 +70,19 @@ Each task becomes a `stage-04/<slug>` branch and a PR. Execution order from top 
 After 04.1, the reading track (04.3 to 04.6) and the anonymization track (04.7 to 04.12) can move
 in parallel.
 
-- [ ] **04.1 Ports and types for reading, language and anonymization** · RN-201, RN-203, RN-204, RN-205, RN-804 · Size S · Depends on: stage 1
+- [x] **04.1 Ports and types for reading, language and anonymization** · RN-201, RN-203, RN-204, RN-205, RN-804 · Size S · Depends on: stage 1
   - Test first: `test_rn804_anonymized_text_repr_does_not_show_content`;
     `test_rn804_context_repr_does_not_show_name_or_url`;
-    `test_rn204_marker_types_are_the_ones_in_the_table` (NOME, EMAIL, TELEFONE, ENDERECO,
-    DOCUMENTO, NASCIMENTO, LINK).
+    `test_rn204_marker_types_are_the_ones_in_the_table` (`MarkerType` NAME, EMAIL, PHONE,
+    ADDRESS, DOCUMENT, BIRTH, LINK, whose markers are the table's `[NOME]`, `[EMAIL]`,
+    `[TELEFONE]`, `[ENDERECO]`, `[DOCUMENTO]`, `[NASCIMENTO]`, `[LINK_n]`).
   - Implementation: `ResumeReader.read(input: ResumeInput) -> ExtractedText` (text and
     number of pages, `None` when the format has no pages); `LanguageDetector.detect(text)
     -> LanguageDetection` (language code and confidence); `Anonymizer.anonymize(text, context)
     -> AnonymizationResult` (`AnonymizedText`, new `AnonymizationContext`, count per marker
     type); `AnonymizationFailure`. Enum `RejectionReason` in `domain/resume.py`
-    (`FORMATO_NAO_ACEITO`, `PDF_SEM_TEXTO`, `PAGINAS_DEMAIS`, `CARACTERES_DEMAIS`,
-    `IDIOMA_NAO_ACEITO`, `IDIOMA_INCERTO`).
+    (`FORMAT_NOT_ACCEPTED`, `PDF_WITHOUT_TEXT`, `TOO_MANY_PAGES`, `TOO_MANY_CHARACTERS`,
+    `LANGUAGE_NOT_ACCEPTED`, `LANGUAGE_UNCERTAIN`).
   - Done when: `uv run pytest`, `uv run mypy src` (strict in ports and domain) and
     `uv run lint-imports` pass.
 
