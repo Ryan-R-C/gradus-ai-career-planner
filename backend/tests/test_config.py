@@ -198,3 +198,14 @@ def test_section13_config_plan_item_limits_initial_values_and_environment() -> N
     for name in ("MAX_RESUME_ADJUSTMENTS", "MAX_TOPICS_PER_GAP"):
         with pytest.raises(InvalidParameter, match=name):
             load_parameters({name: "0"})
+
+
+def test_section13_config_search_parameters_initial_values_and_environment() -> None:
+    """MAX_LINKS_PER_TOPIC 3 and SEARCH_CACHE_DAYS 30, both overridable (task 07.25)."""
+    parameters = load_parameters({})
+    assert (parameters.max_links_per_topic, parameters.search_cache_days) == (3, 30)
+    parameters = load_parameters({"MAX_LINKS_PER_TOPIC": "2", "SEARCH_CACHE_DAYS": "7"})
+    assert (parameters.max_links_per_topic, parameters.search_cache_days) == (2, 7)
+    for name in ("MAX_LINKS_PER_TOPIC", "SEARCH_CACHE_DAYS"):
+        with pytest.raises(InvalidParameter, match=name):
+            load_parameters({name: "0"})

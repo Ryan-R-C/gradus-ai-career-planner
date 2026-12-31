@@ -57,6 +57,8 @@ class Parameters:
     max_matrix_competencies: int = 15
     max_resume_adjustments: int = 8
     max_topics_per_gap: int = 3
+    max_links_per_topic: int = 3
+    search_cache_days: int = 30
 
     def __post_init__(self) -> None:
         for parameter in fields(self):
