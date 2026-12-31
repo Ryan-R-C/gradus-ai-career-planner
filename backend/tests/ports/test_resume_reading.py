@@ -4,7 +4,9 @@ The texts here are synthetic (RN-901) and short; what matters is that no `repr` 
 type that carries resume content shows that content.
 """
 
+import copy
 import dataclasses
+import pickle
 
 import pytest
 
@@ -17,6 +19,7 @@ from gradus.ports.resume_reader import (
     ResumeReader,
     ResumeRejected,
     UploadedFile,
+    reject_without_text,
 )
 
 SECRET_TEXT = "Ana Exemplo Sintetica, desenvolvedora em Cidade Ficticia"
@@ -52,7 +55,7 @@ def test_rn202_invalid_page_count_is_refused(pages: int) -> None:
         ExtractedText(text=SECRET_TEXT, pages=pages)
 
 
-def test_rn201_extracted_text_is_immutable() -> None:
+def test_extracted_text_is_immutable() -> None:
     extracted = ExtractedText(text=SECRET_TEXT, pages=1)
     with pytest.raises(dataclasses.FrozenInstanceError):
         extracted.text = "other"  # type: ignore[misc]
@@ -76,7 +79,7 @@ class _FakeDetector:
         return LanguageDetection(language="pt", confidence=1.0)
 
 
-def test_rn201_reader_port_contract() -> None:
+def test_reader_port_contract() -> None:
     reader: ResumeReader = _FakeReader()
     assert reader.read(PastedText(text=SECRET_TEXT)).text == SECRET_TEXT
     with pytest.raises(ResumeRejected) as raised:
@@ -84,6 +87,53 @@ def test_rn201_reader_port_contract() -> None:
     assert raised.value.reason is RejectionReason.FORMAT_NOT_ACCEPTED
 
 
-def test_rn203_language_detector_port_contract() -> None:
+def test_language_detector_port_contract() -> None:
     detector: LanguageDetector = _FakeDetector()
     assert detector.detect(SECRET_TEXT) == LanguageDetection(language="pt", confidence=1.0)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        ExtractedText(text=SECRET_TEXT, pages=1),
+        PastedText(text=SECRET_TEXT),
+        UploadedFile(content=SECRET_TEXT.encode()),
+    ],
+    ids=["extracted_text", "pasted_text", "uploaded_file"],
+)
+def test_rn208_resume_content_cannot_be_pickled(value: object) -> None:
+    with pytest.raises(TypeError, match="RN-208"):
+        pickle.dumps(value)
+    with pytest.raises(TypeError, match="RN-208"):
+        copy.deepcopy(value)
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        RejectionReason.TOO_MANY_PAGES,
+        RejectionReason.TOO_MANY_CHARACTERS,
+        RejectionReason.LANGUAGE_NOT_ACCEPTED,
+        RejectionReason.LANGUAGE_UNCERTAIN,
+    ],
+)
+def test_rn201_reader_rejects_only_for_format_or_missing_text(reason: RejectionReason) -> None:
+    with pytest.raises(ValueError, match="reader"):
+        ResumeRejected(reason)
+
+
+def _leaky_parse() -> ExtractedText:
+    raise ValueError("the parser quotes [synthetic] Ana Exemplo Sintetica")
+
+
+def test_rn201_rejection_built_outside_the_except_block_carries_no_original_error() -> None:
+    with pytest.raises(ResumeRejected) as raised:
+        reject_without_text(_leaky_parse, RejectionReason.PDF_WITHOUT_TEXT)
+    assert raised.value.reason is RejectionReason.PDF_WITHOUT_TEXT
+    assert raised.value.__context__ is None
+    assert raised.value.__cause__ is None
+
+
+def test_rn201_rejection_helper_returns_the_text_when_reading_works() -> None:
+    extracted = ExtractedText(text=SECRET_TEXT, pages=1)
+    assert reject_without_text(lambda: extracted, RejectionReason.PDF_WITHOUT_TEXT) is extracted

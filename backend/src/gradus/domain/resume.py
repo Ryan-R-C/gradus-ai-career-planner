@@ -50,6 +50,9 @@ class MarkerType(StrEnum):
     postal code (city and state stay). DOCUMENT: CPF, RG, CNH, passport and professional
     registration numbers. BIRTH: date of birth and age. LINK: a URL, numbered (RN-206).
 
+    The table is closed as RN-204 stands. Q-04-6 (b) asks for a marker for sensitive data in the
+    header (marital status, children, nationality...); it waits for the rule change in #116.
+
     The code names are English; the text that goes into the anonymized text is the rule's marker
     (`pattern`, `marker()`), which is not translated.
     """
@@ -74,7 +77,11 @@ class MarkerType(StrEnum):
         numbered and take no number.
         """
         if self is MarkerType.LINK:
-            if number is None or isinstance(number, bool) or number < 1:
+            if number is None:
+                raise ValueError("a LINK marker needs a number from 1 (RN-206)")
+            if isinstance(number, bool) or not isinstance(number, int):
+                raise TypeError("a LINK marker number must be an int (RN-206)")
+            if number < 1:
                 raise ValueError("a LINK marker needs a number from 1 (RN-206)")
             return f"[LINK_{number}]"
         if number is not None:

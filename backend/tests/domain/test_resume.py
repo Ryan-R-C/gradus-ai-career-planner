@@ -42,6 +42,12 @@ def test_rn206_link_number_starts_at_one(number: int) -> None:
         MarkerType.LINK.marker(number)
 
 
+@pytest.mark.parametrize("number", [True, 1.0])
+def test_rn206_link_number_must_be_an_integer(number: object) -> None:
+    with pytest.raises(TypeError, match="LINK"):
+        MarkerType.LINK.marker(number)  # type: ignore[arg-type]
+
+
 def test_rn206_link_marker_without_number_is_refused() -> None:
     with pytest.raises(ValueError, match="LINK"):
         MarkerType.LINK.marker()
