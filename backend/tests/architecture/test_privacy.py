@@ -1,0 +1,1177 @@
+"""Privacy architecture guards (task 04.2; RN-205, RN-208, RN-803, RN-804).
+
+Static (AST) checks over the source folders that handle the resume and the anonymizer:
+
+- RN-208: reading, anonymization, language detection and the use cases write nothing to disk
+  and start no process.
+- RN-804: reading, anonymization and language detection neither log nor print, directly or
+  through a logging helper. `print` in the use cases (and anywhere else in `src`) is already
+  refused by ruff's T20 rule, so this module does not repeat it; application logs with IDs only
+  come in stage 8.
+- RN-205: `AnonymizedText` is only built in `adapters/anonymization` (no call, alias, subclass,
+  cast, pydantic model field, `dataclasses.replace`/`copy.replace` or `__setattr__` outside it).
+- RN-803: the anonymizer's context and result stay out of `adapters/llm` and
+  `adapters/persistence`.
+
+A folder that does not exist yet has no files and passes; the guards protect the tasks that
+create it, and a folder test keeps a typo from making a guard vacuous. Every checker is proven on
+small synthetic snippets: each forbidden pattern must be flagged and each allowed one must not.
+
+An AST guard sees names, not types or runtime values. It is conservative where it can decide
+cheaply (a non-literal mode of the builtin `open` is a violation) and blind elsewhere: a write
+through a file object received from elsewhere, `getattr(os, "write")`, `Path.open(mode)` with a
+variable mode, a pydantic model reached through an intermediate base class, or a library that
+logs internally. The runtime tests of the reading and anonymization tasks (no file created,
+caplog at DEBUG without planted data) cover the rest.
+"""
+
+import ast
+import re
+import sys
+import textwrap
+from collections.abc import Callable, Iterable, Iterator
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2] / "src" / "gradus"
+REPOSITORY = ROOT.parents[2]
+STAGE_4_PLAN = REPOSITORY / "docs" / "plan" / "stage-04-reading-and-anonymization.md"
+
+DISK_FREE_FOLDERS = (
+    "adapters/reading",
+    "adapters/anonymization",
+    "adapters/language",
+    "use_cases",
+)
+"""RN-208: folders that touch the resume and must not write anything to disk."""
+
+LOG_FREE_FOLDERS = ("adapters/reading", "adapters/anonymization", "adapters/language")
+"""RN-804: folders that handle the resume's text and must not log or print."""
+
+ANONYMIZER_FOLDER = "adapters/anonymization"
+"""RN-205: the only folder that builds an `AnonymizedText`."""
+
+ANONYMIZED_TEXT_DEFINITION = "ports/anonymizer.py"
+"""The module that defines `AnonymizedText` (task 04.1)."""
+
+ALWAYS_MUTATION_CHECKED = ("adapters/llm", "use_cases")
+"""RN-205: folders where every `replace`/`__setattr__` is checked, naming the type or not."""
+
+CONTEXT_FREE_FOLDERS = ("adapters/llm", "adapters/persistence")
+"""RN-803: folders that never see the anonymizer's context (marker map, name parts, links)."""
+
+ADAPTERS_WITHOUT_RESUME_TEXT = frozenset({"lists", "matrices", "references", "texts", "web_search"})
+"""Adapter folders that never receive the resume's text, so no privacy guard scans them. A new
+adapter folder must be added here or to one of the scanned lists."""
+
+Violation = tuple[int, str]
+Checker = Callable[..., list[Violation]]
+
+
+# ---------------------------------------------------------------- shared helpers
+
+
+def _python_files(folders: Iterable[str]) -> list[Path]:
+    """The `.py` files under each folder; a folder that does not exist yet has none."""
+    files: list[Path] = []
+    for folder in folders:
+        directory = ROOT / folder
+        if directory.is_dir():
+            files.extend(sorted(directory.rglob("*.py")))
+    return files
+
+
+def _all_source_files() -> list[Path]:
+    return sorted(ROOT.rglob("*.py"))
+
+
+def _is_under(file: Path, folder: str) -> bool:
+    return (ROOT / folder) in file.parents
+
+
+def _parse(file: Path) -> ast.Module:
+    return ast.parse(file.read_text(encoding="utf-8"), filename=str(file))
+
+
+def _package_of(file: Path) -> str:
+    """The package a module's relative imports start from (`gradus.use_cases` for
+    `gradus/use_cases/x.py` and for `gradus/use_cases/__init__.py`)."""
+    return ".".join(file.relative_to(ROOT.parent).with_suffix("").parts[:-1])
+
+
+def _report(files: Iterable[Path], checker: Checker) -> list[str]:
+    return [
+        f"{file.relative_to(ROOT)}:{line}: {message}"
+        for file in files
+        for line, message in checker(_parse(file), package=_package_of(file))
+    ]
+
+
+def _absolute_module(node: ast.ImportFrom, package: str | None) -> str | None:
+    """The absolute module of `from <module> import ...`, relative imports resolved."""
+    if node.level == 0:
+        return node.module
+    if not package:
+        return None
+    parts = package.split(".")
+    if node.level - 1 >= len(parts):
+        return None
+    base = parts[: len(parts) - (node.level - 1)]
+    return ".".join([*base, node.module] if node.module else base)
+
+
+class _Names:
+    """Resolves names to the dotted path they were imported as (`p.dump` -> `pickle.dump`)."""
+
+    def __init__(self, tree: ast.Module, package: str | None) -> None:
+        self.aliases: dict[str, str] = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.asname:
+                        self.aliases[alias.asname] = alias.name
+                    else:
+                        top = alias.name.split(".")[0]
+                        self.aliases[top] = top
+            elif isinstance(node, ast.ImportFrom):
+                module = _absolute_module(node, package)
+                for alias in node.names:
+                    if module and alias.name != "*":
+                        self.aliases[alias.asname or alias.name] = f"{module}.{alias.name}"
+
+    def qualified(self, node: ast.expr) -> str | None:
+        """`os.write` for `os.write`, `pickle.dump` for `p.dump` after `import pickle as p`; the
+        bare name for a builtin; None when the base is not a name (e.g. `Path(x).write_text`)."""
+        if isinstance(node, ast.Name):
+            return self.aliases.get(node.id, node.id)
+        if isinstance(node, ast.Attribute):
+            base = self.qualified(node.value)
+            return f"{base}.{node.attr}" if base else None
+        return None
+
+
+def _imported_modules(tree: ast.Module, package: str | None) -> Iterator[tuple[int, str]]:
+    """Each absolute module an `import` or `from ... import` statement brings in."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name
+        elif isinstance(node, ast.ImportFrom):
+            module = _absolute_module(node, package)
+            if module:
+                yield node.lineno, module
+
+
+def _top(module: str) -> str:
+    return module.split(".")[0]
+
+
+DYNAMIC_CODE = {"__import__", "importlib.import_module", "importlib.__import__", "exec", "eval"}
+
+
+def _dynamic_code(tree: ast.Module, names: _Names) -> list[Violation]:
+    """Dynamic imports and `exec`/`eval` would hide any forbidden module from the AST."""
+    return [
+        (node.lineno, f"{names.qualified(node.func)}() hides what is imported or run")
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and names.qualified(node.func) in DYNAMIC_CODE
+    ]
+
+
+# ---------------------------------------------------------------- RN-208: no disk writes
+
+DISK_MODULES = {"tempfile", "shutil", "shelve", "dbm", "sqlite3", "subprocess"}
+
+_SPAWN = ["spawnl", "spawnle", "spawnlp", "spawnlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe"]
+_EXEC = ["execl", "execle", "execlp", "execlpe", "execv", "execve", "execvp", "execvpe"]
+
+DISK_CALLS = {
+    "pickle.dump",
+    "pickle.dumps",
+    "pickle.Pickler",
+    "marshal.dump",
+    "marshal.dumps",
+    "os.write",
+    "os.pwrite",
+    "os.writev",
+    "os.pwritev",
+    "os.makedirs",
+    "os.mkdir",
+    "os.rename",
+    "os.renames",
+    "os.replace",
+    "os.link",
+    "os.symlink",
+    "os.truncate",
+    "os.ftruncate",
+    "os.mkfifo",
+    "os.mknod",
+    "os.sendfile",
+    "os.copy_file_range",
+    "os.system",
+    "os.popen",
+    "os.posix_spawn",
+    "os.posix_spawnp",
+    *(f"os.{name}" for name in _SPAWN + _EXEC),
+}
+"""Functions that write files or start a process (which could write anything)."""
+
+DISK_METHODS = {
+    "write_text",
+    "write_bytes",
+    "touch",
+    "mkdir",
+    "symlink_to",
+    "hardlink_to",
+    "save",
+    "rename",
+}
+"""Methods that create or write files (`pathlib.Path`, images, documents), whatever the receiver
+is called."""
+
+OPEN_WITH_MODE_SECOND = {
+    "open",
+    "builtins.open",
+    "io.open",
+    "io.FileIO",
+    "codecs.open",
+    "os.fdopen",
+    "gzip.open",
+    "gzip.GzipFile",
+    "bz2.open",
+    "bz2.BZ2File",
+    "lzma.open",
+    "lzma.LZMAFile",
+    "tarfile.open",
+    "tarfile.TarFile",
+    "zipfile.ZipFile",
+}
+"""Known functions that open a file and take the mode as the second positional argument; their
+mode must be a literal read mode."""
+
+READ_ONLY_OS_FLAGS = {"os.O_RDONLY"}
+MODE_LIKE = re.compile(r"^[rwxabtU+]{1,4}$")
+READ_MODES = {"r", "rb", "rt", "br", "tr"}
+WRITE_MODE_CHARACTERS = set("wxa+")
+
+
+def _literal_mode_problem(node: ast.expr) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        if set(node.value) & WRITE_MODE_CHARACTERS:
+            return f"opens a file in write mode {node.value!r}"
+        if node.value not in READ_MODES:
+            return f"opens a file with an unrecognized mode {node.value!r}"
+        return None
+    return "opens a file with a non-literal mode, which cannot be proven read-only"
+
+
+def _keyword(call: ast.Call, name: str) -> ast.expr | None:
+    return next((kw.value for kw in call.keywords if kw.arg == name), None)
+
+
+def _has_double_star(call: ast.Call) -> bool:
+    return any(keyword.arg is None for keyword in call.keywords)
+
+
+def _strict_open_problem(call: ast.Call) -> str | None:
+    """A known opener (`open`, `io.open`, `zipfile.ZipFile`...): the mode must be a literal."""
+    if _has_double_star(call) or any(isinstance(arg, ast.Starred) for arg in call.args):
+        return "opens a file with * or ** arguments, so the mode cannot be checked"
+    mode = _keyword(call, "mode")
+    if mode is not None:
+        return _literal_mode_problem(mode)
+    return _literal_mode_problem(call.args[1]) if len(call.args) > 1 else None
+
+
+def _method_open_problem(call: ast.Call) -> str | None:
+    """`.open(...)` on an unknown receiver (`pdfplumber.open(stream)`, `zf.open(info)`,
+    `Path.open('w')`): only a literal write or unrecognized mode-like string in the first two
+    positional arguments, a non-literal `mode=` or `**` arguments are violations; a non-literal
+    positional argument is taken as the thing to open."""
+    if _has_double_star(call):
+        return "opens with ** arguments, so the mode cannot be checked"
+    mode = _keyword(call, "mode")
+    if mode is not None:
+        return _literal_mode_problem(mode)
+    for arg in call.args[:2]:
+        mode_like = (
+            isinstance(arg, ast.Constant)
+            and isinstance(arg.value, str)
+            and MODE_LIKE.match(arg.value) is not None
+        )
+        problem = _literal_mode_problem(arg) if mode_like else None
+        if problem:
+            return problem
+    return None
+
+
+def _os_open_problem(call: ast.Call, names: _Names) -> str | None:
+    if _has_double_star(call) or any(isinstance(arg, ast.Starred) for arg in call.args):
+        return "os.open with * or ** arguments, so the flags cannot be checked"
+    flags = _keyword(call, "flags")
+    if flags is None and len(call.args) > 1:
+        flags = call.args[1]
+    if flags is None or names.qualified(flags) not in READ_ONLY_OS_FLAGS:
+        return "os.open with flags other than os.O_RDONLY may write to disk"
+    return None
+
+
+def find_disk_writes(tree: ast.Module, package: str | None = None) -> list[Violation]:
+    """RN-208: every way the module could write a file, as (line, reason)."""
+    names = _Names(tree, package)
+    violations: list[Violation] = [
+        (line, f"imports {module}, which writes to disk or starts a process")
+        for line, module in _imported_modules(tree, package)
+        if _top(module) in DISK_MODULES
+    ]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module in {"pickle", "marshal", "os"}:
+            violations.extend(
+                (node.lineno, f"imports {node.module}.{alias.name}, which writes to disk")
+                for alias in node.names
+                if f"{node.module}.{alias.name}" in DISK_CALLS
+            )
+        if not isinstance(node, ast.Call):
+            continue
+        qualified = names.qualified(node.func)
+        problem: str | None = None
+        if qualified in DISK_CALLS:
+            problem = f"calls {qualified}, which writes to disk or starts a process"
+        elif qualified == "os.open":
+            problem = _os_open_problem(node, names)
+        elif qualified in OPEN_WITH_MODE_SECOND:
+            problem = _strict_open_problem(node)
+        elif isinstance(node.func, ast.Attribute) and node.func.attr == "open":
+            problem = _method_open_problem(node)
+        elif isinstance(node.func, ast.Attribute) and node.func.attr in DISK_METHODS:
+            problem = f"calls .{node.func.attr}(), which writes to disk"
+        if problem:
+            violations.append((node.lineno, problem))
+    violations.extend(_dynamic_code(tree, names))
+    return sorted(violations)
+
+
+# ---------------------------------------------------------------- RN-804: no logging or print
+
+LOG_MODULES = {"logging", "loguru", "structlog", "warnings", "traceback", "pprint", "faulthandler"}
+LOG_HELPER_MODULE_PARTS = {"logging", "log", "logs", "logger", "observability", "telemetry"}
+"""A `gradus.*` module with one of these parts is a logging helper."""
+LOG_HELPER_NAMES = {"log", "logger", "get_logger", "getLogger"}
+LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical", "log"}
+NUMERIC_MODULES = {"math", "cmath", "numpy"}
+"""`math.log(x)` is a logarithm, not a log."""
+PRINT = {"print", "builtins.print"}
+STANDARD_STREAMS = {"sys.stdout", "sys.stderr", "sys.__stdout__", "sys.__stderr__"}
+
+
+def find_logging_or_print(tree: ast.Module, package: str | None = None) -> list[Violation]:
+    """RN-804: logging (direct or through a helper), warnings, tracebacks, `print` and the
+    standard streams, as (line, reason)."""
+    names = _Names(tree, package)
+    violations: list[Violation] = []
+    for line, module in _imported_modules(tree, package):
+        parts = module.split(".")
+        if parts[0] in LOG_MODULES:
+            violations.append((line, f"imports {module}, which writes text to a log or console"))
+        elif parts[0] == "gradus" and set(parts[1:]) & LOG_HELPER_MODULE_PARTS:
+            violations.append((line, f"imports {module}, a logging helper"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if node.module == "sys" and f"sys.{alias.name}" in STANDARD_STREAMS:
+                    violations.append((node.lineno, f"imports sys.{alias.name}, a console stream"))
+                elif alias.name in LOG_HELPER_NAMES:
+                    violations.append((node.lineno, f"imports {alias.name}, a logging helper"))
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            receiver = names.qualified(node.func.value)
+            numeric = receiver is not None and _top(receiver) in NUMERIC_MODULES
+            if node.func.attr in LOG_METHODS and not numeric:
+                violations.append((node.lineno, f"calls .{node.func.attr}(), a logging method"))
+        if isinstance(node, ast.Name | ast.Attribute) and isinstance(node.ctx, ast.Load):
+            qualified = names.qualified(node)
+            if qualified in PRINT:
+                violations.append((node.lineno, "uses print(), which writes to the console"))
+            elif qualified in STANDARD_STREAMS:
+                violations.append((node.lineno, f"uses {qualified}, a console stream"))
+    violations.extend(_dynamic_code(tree, names))
+    return sorted(violations)
+
+
+# ---------------------------------------------------------------- RN-205: AnonymizedText
+
+ANONYMIZED_TEXT = "AnonymizedText"
+ANONYMIZER_MODULE = "gradus.ports.anonymizer"
+REPLACE_CALLS = {"dataclasses.replace", "copy.replace"}
+TYPE_CHECKS = {"isinstance", "issubclass"}
+STRING_LOOKUPS = {"getattr", "cast", "typing.cast", "setattr", "delattr"}
+VALIDATING_BASES = {"BaseModel", "RootModel", "TypedDict"}
+"""Bases whose annotated fields pydantic fills from raw dicts or JSON."""
+PYDANTIC_DATACLASSES = {"pydantic.dataclasses.dataclass", "pydantic.dataclass"}
+PYDANTIC_VALIDATORS = {
+    "pydantic.TypeAdapter",
+    "pydantic.validate_call",
+    "pydantic.parse_obj_as",
+    "pydantic.create_model",
+}
+"""pydantic entry points that build any annotated type, aliases of `AnonymizedText` included."""
+
+
+def _subtree_ids(node: ast.AST | None) -> set[int]:
+    return {id(child) for child in ast.walk(node)} if node is not None else set()
+
+
+def _is_type_expression(value: ast.expr) -> bool:
+    """`list[X]` or `X | None`: neither builds an `X` when called."""
+    return isinstance(value, ast.Subscript) or (
+        isinstance(value, ast.BinOp) and isinstance(value.op, ast.BitOr)
+    )
+
+
+def _annotation_ids(tree: ast.Module) -> set[int]:
+    """The nodes inside type annotations and type aliases, where naming a type builds nothing.
+
+    Type aliases: `type X = ...` and `X = list[AnonymizedText]` or `X = A | B` (a subscript or
+    a union is not callable). A bare `X = AnonymizedText` is an alias that builds, not this.
+    """
+    ids: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            arguments = node.args
+            every = [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
+            every += [arg for arg in (arguments.vararg, arguments.kwarg) if arg]
+            for argument in every:
+                ids |= _subtree_ids(argument.annotation)
+            ids |= _subtree_ids(node.returns)
+        elif isinstance(node, ast.AnnAssign):
+            ids |= _subtree_ids(node.annotation)
+        elif isinstance(node, ast.TypeAlias) or (
+            isinstance(node, ast.Assign) and _is_type_expression(node.value)
+        ):
+            ids |= _subtree_ids(node.value)
+    return ids
+
+
+def _harmless_reference_ids(tree: ast.Module, names: _Names) -> set[int]:
+    """Annotations, type aliases, the type of `isinstance`/`issubclass` and `match` patterns."""
+    ids = _annotation_ids(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            if names.qualified(node.func) in TYPE_CHECKS and len(node.args) == 2:
+                ids |= _subtree_ids(node.args[1])
+        elif isinstance(node, ast.MatchClass):
+            ids |= _subtree_ids(node.cls)
+    return ids
+
+
+def _mentions(node: ast.AST, identifier: str) -> bool:
+    """A name, attribute or string (annotation, docstring) that names `identifier`."""
+    if isinstance(node, ast.Name):
+        return node.id == identifier
+    if isinstance(node, ast.Attribute):
+        return node.attr == identifier
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return re.search(rf"\b{identifier}\b", node.value) is not None
+    return False
+
+
+def _string_lookup(call: ast.Call, names: _Names, identifiers: Iterable[str]) -> str | None:
+    """A `getattr(module, "AnonymizedText")` or `cast("AnonymizedText", ...)` style reference."""
+    if names.qualified(call.func) not in STRING_LOOKUPS:
+        return None
+    for arg in call.args:
+        for identifier in identifiers:
+            if isinstance(arg, ast.Constant) and _mentions(arg, identifier):
+                return identifier
+    return None
+
+
+def _is_star_import_of_anonymizer(node: ast.AST, package: str | None) -> bool:
+    if not isinstance(node, ast.ImportFrom):
+        return False
+    module = _absolute_module(node, package) or node.module or ""
+    return module.split(".")[-1] == "anonymizer" and any(a.name == "*" for a in node.names)
+
+
+def _imports_anonymizer_module(node: ast.AST, package: str | None) -> bool:
+    """`import gradus.ports.anonymizer` or `from gradus.ports import anonymizer`, relative
+    forms resolved: the whole module, through which every type is reachable."""
+    if isinstance(node, ast.Import):
+        return any(alias.name == ANONYMIZER_MODULE for alias in node.names)
+    if isinstance(node, ast.ImportFrom):
+        module = _absolute_module(node, package)
+        return module == "gradus.ports" and any(a.name == "anonymizer" for a in node.names)
+    return False
+
+
+def _touches_anonymized_text(tree: ast.Module, package: str | None = None) -> bool:
+    """The module names `AnonymizedText` anywhere or imports from the anonymizer port."""
+    for node in ast.walk(tree):
+        if _mentions(node, ANONYMIZED_TEXT) or _imports_anonymizer_module(node, package):
+            return True
+        if isinstance(node, ast.ImportFrom):
+            if any(alias.name == ANONYMIZED_TEXT for alias in node.names):
+                return True
+            if _absolute_module(node, package) == ANONYMIZER_MODULE:
+                return True
+    return False
+
+
+def _base_name(base: ast.expr, names: _Names) -> str | None:
+    if isinstance(base, ast.Subscript):  # RootModel[...], Generic[...]
+        base = base.value
+    qualified = names.qualified(base)
+    return qualified.rsplit(".", 1)[-1] if qualified else None
+
+
+def _is_validated_class(node: ast.ClassDef, names: _Names) -> bool:
+    """A pydantic model, a `TypedDict` or a pydantic dataclass: its fields are built from raw
+    data."""
+    if any(_base_name(base, names) in VALIDATING_BASES for base in node.bases):
+        return True
+    for decorator in node.decorator_list:
+        target = decorator.func if isinstance(decorator, ast.Call) else decorator
+        if names.qualified(target) in PYDANTIC_DATACLASSES:
+            return True
+    return False
+
+
+def find_anonymized_text_construction(
+    tree: ast.Module, package: str | None = None, *, defines_it: bool = False
+) -> list[Violation]:
+    """RN-205: any use of `AnonymizedText` that could build one, as (line, reason).
+
+    Allowed: naming it in an annotation or type alias, in `isinstance`/`issubclass` and in a
+    `match` class pattern, and importing it under its own name. Anything else (a call, an alias,
+    a subclass, `cast`, `functools.partial`, `getattr` by name, a star import, a class of the
+    same name outside its definition module, a field of a pydantic model or `TypedDict`, and any
+    pydantic validator in a module that names it) is only for `adapters/anonymization`.
+    """
+    names = _Names(tree, package)
+    harmless = _harmless_reference_ids(tree, names)
+    touches = _touches_anonymized_text(tree, package)
+    violations: list[Violation] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            violations.extend(
+                (node.lineno, f"imports AnonymizedText as {alias.asname}, which hides its use")
+                for alias in node.names
+                if alias.name == ANONYMIZED_TEXT and alias.asname
+            )
+            if _is_star_import_of_anonymizer(node, package):
+                violations.append((node.lineno, "star import from the anonymizer port"))
+        elif isinstance(node, ast.ClassDef):
+            if node.name == ANONYMIZED_TEXT and not defines_it:
+                violations.append((node.lineno, "defines another class named AnonymizedText"))
+            if _is_validated_class(node, names):
+                violations.extend(
+                    (inner.lineno, "pydantic or TypedDict field builds AnonymizedText from data")
+                    for inner in ast.walk(node)
+                    if isinstance(inner, ast.expr) and _mentions(inner, ANONYMIZED_TEXT)
+                )
+        elif isinstance(node, ast.Name | ast.Attribute):
+            if _mentions(node, ANONYMIZED_TEXT) and id(node) not in harmless:
+                violations.append((node.lineno, "builds, aliases or rebinds AnonymizedText"))
+            elif touches and names.qualified(node) in PYDANTIC_VALIDATORS:
+                violations.append((node.lineno, "pydantic validator next to AnonymizedText"))
+        elif isinstance(node, ast.Call) and _string_lookup(node, names, [ANONYMIZED_TEXT]):
+            violations.append((node.lineno, "reaches AnonymizedText by its name in a string"))
+    return sorted(violations)
+
+
+def _parents(tree: ast.Module) -> dict[int, ast.AST]:
+    return {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+
+
+def _enclosing_method(
+    node: ast.AST, parents: dict[int, ast.AST]
+) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
+    """The function around `node`, if it is defined directly in a class body."""
+    current: ast.AST | None = parents.get(id(node))
+    while current is not None and not isinstance(current, ast.FunctionDef | ast.AsyncFunctionDef):
+        current = parents.get(id(current))
+    if current is None or not isinstance(parents.get(id(current)), ast.ClassDef):
+        return None
+    return current
+
+
+def _allowed_setattr(attribute: ast.Attribute, parents: dict[int, ast.AST]) -> bool:
+    """`object.__setattr__(self, ...)` in a method (the frozen dataclass `__post_init__` idiom)
+    and `super().__setattr__(...)` inside a `__setattr__` override: both only touch an instance
+    of the method's own class."""
+    call = parents.get(id(attribute))
+    if not isinstance(call, ast.Call) or call.func is not attribute:
+        return False
+    method = _enclosing_method(call, parents)
+    if method is None:
+        return False
+    receiver = attribute.value
+    if isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Name):
+        return receiver.func.id == "super" and method.name == "__setattr__"
+    if not (isinstance(receiver, ast.Name) and receiver.id == "object") or not call.args:
+        return False
+    parameters = [*method.args.posonlyargs, *method.args.args]
+    target = call.args[0]
+    return bool(parameters) and isinstance(target, ast.Name) and target.id == parameters[0].arg
+
+
+def find_anonymized_text_mutation(tree: ast.Module, package: str | None = None) -> list[Violation]:
+    """RN-205: copies with changes and writes that bypass the frozen `AnonymizedText`, as
+    (line, reason).
+
+    Without types the AST cannot tell whether the object is an `AnonymizedText`, so in the
+    modules this runs on (see `_mutation_scope`) every `dataclasses.replace`, `copy.replace`,
+    `__replace__` and `__setattr__` is a violation, except the two idioms of `_allowed_setattr`.
+    """
+    names = _Names(tree, package)
+    parents = _parents(tree)
+    violations: list[Violation] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module in {"dataclasses", "copy"}:
+            violations.extend(
+                (node.lineno, f"imports {node.module}.replace, which can forge an AnonymizedText")
+                for alias in node.names
+                if alias.name == "replace"
+            )
+        elif isinstance(node, ast.Attribute):
+            if node.attr == "__replace__":
+                violations.append((node.lineno, "uses __replace__, which can forge AnonymizedText"))
+            elif node.attr == "__setattr__" and not _allowed_setattr(node, parents):
+                violations.append((node.lineno, "uses __setattr__ outside the frozen idioms"))
+            elif names.qualified(node) in REPLACE_CALLS:
+                violations.append((node.lineno, f"uses {names.qualified(node)}"))
+    return sorted(violations)
+
+
+# ---------------------------------------------------------------- RN-803: context and result
+
+CONTEXT_TYPES = ("AnonymizationContext", "AnonymizationResult")
+
+
+def find_context_or_result(tree: ast.Module, package: str | None = None) -> list[Violation]:
+    """RN-803: any reference to the anonymizer's context or result, as (line, reason).
+
+    Importing the whole anonymizer port module (relative forms resolved) is also a violation:
+    through it, the context and the result are reachable without naming them in an import.
+    """
+    names = _Names(tree, package)
+    annotations = _annotation_ids(tree)
+    violations: list[Violation] = []
+    for node in ast.walk(tree):
+        line = getattr(node, "lineno", 0)
+        if _imports_anonymizer_module(node, package):
+            violations.append((line, "imports the whole anonymizer port module"))
+        if isinstance(node, ast.ImportFrom):
+            violations.extend(
+                (node.lineno, f"imports {alias.name}")
+                for alias in node.names
+                if alias.name in CONTEXT_TYPES
+            )
+            if _is_star_import_of_anonymizer(node, package):
+                violations.append((node.lineno, "star import from the anonymizer port"))
+        elif isinstance(node, ast.Name | ast.Attribute):
+            found = next((name for name in CONTEXT_TYPES if _mentions(node, name)), None)
+            if found:
+                violations.append((node.lineno, f"uses {found}"))
+        elif isinstance(node, ast.Call) and (found := _string_lookup(node, names, CONTEXT_TYPES)):
+            violations.append((node.lineno, f"reaches {found} by its name in a string"))
+        elif id(node) in annotations and any(_mentions(node, name) for name in CONTEXT_TYPES):
+            violations.append((line, "names the context or result in an annotation"))
+    return sorted(violations)
+
+
+# ---------------------------------------------------------------- scopes
+
+
+def _anonymized_text_scope() -> list[Path]:
+    """Every source file except the anonymizer adapter, which builds `AnonymizedText`."""
+    return [file for file in _all_source_files() if not _is_under(file, ANONYMIZER_FOLDER)]
+
+
+def _mutation_scope() -> list[Path]:
+    """RN-205: the modules where a `replace` or `__setattr__` could reach an `AnonymizedText`:
+    those that name it or import the anonymizer port, plus every module of `adapters/llm` and
+    `use_cases` (which receive it through results without naming it). Never the domain (it
+    cannot import the port; import-linter) nor the anonymizer adapter."""
+    return [
+        file
+        for file in _anonymized_text_scope()
+        if not _is_under(file, "domain")
+        and (
+            any(_is_under(file, folder) for folder in ALWAYS_MUTATION_CHECKED)
+            or _touches_anonymized_text(_parse(file), _package_of(file))
+        )
+    ]
+
+
+def _stage_4_deliverables() -> str:
+    text = STAGE_4_PLAN.read_text(encoding="utf-8")
+    return text.split("## Deliverables", 1)[1].split("## Tasks", 1)[0]
+
+
+def test_rn208_scanned_resume_folders_are_stage_4_deliverables() -> None:
+    """A typo in a folder name would make a guard pass over nothing."""
+    deliverables = _stage_4_deliverables()
+    for folder in {*DISK_FREE_FOLDERS, *LOG_FREE_FOLDERS, ANONYMIZER_FOLDER}:
+        assert f"{folder}/" in deliverables, f"{folder} is not a stage 4 deliverable"
+    assert (ROOT / ANONYMIZED_TEXT_DEFINITION).is_file()
+
+
+def test_rn803_scanned_folders_are_in_the_planned_structure() -> None:
+    structure = (REPOSITORY / "CLAUDE.md").read_text(encoding="utf-8")
+    for folder in {*CONTEXT_FREE_FOLDERS, *ALWAYS_MUTATION_CHECKED}:
+        assert f"{folder.split('/')[-1]}/" in structure, f"{folder} is not in CLAUDE.md"
+        assert (ROOT / folder).parent.is_dir()
+
+
+def test_rn208_every_existing_adapter_folder_is_classified() -> None:
+    """A new adapter folder must join a scanned list or `ADAPTERS_WITHOUT_RESUME_TEXT`."""
+    scanned = {
+        folder.split("/")[1]
+        for folder in (*DISK_FREE_FOLDERS, *LOG_FREE_FOLDERS, *CONTEXT_FREE_FOLDERS)
+        if folder.startswith("adapters/")
+    }
+    existing = {
+        directory.name
+        for directory in (ROOT / "adapters").iterdir()
+        if directory.is_dir() and not directory.name.startswith("__")
+    }
+    assert existing <= scanned | ADAPTERS_WITHOUT_RESUME_TEXT, sorted(
+        existing - scanned - ADAPTERS_WITHOUT_RESUME_TEXT
+    )
+
+
+def test_rn205_scopes_cover_the_anonymizer_port_and_the_use_cases() -> None:
+    assert ROOT / ANONYMIZED_TEXT_DEFINITION in _anonymized_text_scope()
+    mutation = _mutation_scope()
+    assert ROOT / ANONYMIZED_TEXT_DEFINITION in mutation
+    assert any(_is_under(file, "use_cases") for file in mutation)
+    assert not any(_is_under(file, "domain") for file in mutation)
+
+
+# ---------------------------------------------------------------- the guards over the code
+
+
+def test_rn208_reading_anonymization_and_use_cases_do_not_write_to_disk() -> None:
+    violations = _report(_python_files(DISK_FREE_FOLDERS), find_disk_writes)
+    assert not violations, "RN-208: the resume stays in memory:\n" + "\n".join(violations)
+
+
+def test_rn804_reading_and_anonymization_do_not_use_logging_or_print() -> None:
+    violations = _report(_python_files(LOG_FREE_FOLDERS), find_logging_or_print)
+    assert not violations, "RN-804: no text in logs or console:\n" + "\n".join(violations)
+
+
+def test_rn205_anonymized_text_is_only_built_in_the_anonymizer() -> None:
+    violations = [
+        f"{file.relative_to(ROOT)}:{line}: {message}"
+        for file in _anonymized_text_scope()
+        for line, message in find_anonymized_text_construction(
+            _parse(file),
+            _package_of(file),
+            defines_it=file == ROOT / ANONYMIZED_TEXT_DEFINITION,
+        )
+    ]
+    violations += _report(_mutation_scope(), find_anonymized_text_mutation)
+    assert not violations, (
+        "RN-205: only adapters/anonymization builds an AnonymizedText:\n" + "\n".join(violations)
+    )
+
+
+def test_rn803_context_and_result_stay_out_of_llm_and_persistence() -> None:
+    violations = _report(_python_files(CONTEXT_FREE_FOLDERS), find_context_or_result)
+    assert not violations, "RN-803: the marker map stays in memory:\n" + "\n".join(violations)
+
+
+# ---------------------------------------------------------------- the checkers, on snippets
+
+SNIPPET_PACKAGE = "gradus.adapters.llm"
+"""Snippets are parsed as a module of this package, so `from ...ports import x` resolves to
+`gradus.ports`."""
+
+
+def _check(checker: Checker, source: str) -> list[Violation]:
+    return checker(ast.parse(textwrap.dedent(source)), package=SNIPPET_PACKAGE)
+
+
+def _module_of(dotted: str) -> str:
+    return dotted.rsplit(".", 1)[0]
+
+
+DISK_WRITES = {
+    "open_write": "open(path, 'w')",
+    "open_append": "open(path, 'a')",
+    "open_exclusive": "open(path, 'xb')",
+    "open_update": "open(path, 'r+')",
+    "open_unrecognized_mode": "open(p, 'q')",
+    "open_mode_like_but_invalid": "open(p, 'bt')",
+    "open_mode_keyword": "open(path, mode='wb')",
+    "open_mode_variable": "open(path, mode)",
+    "open_mode_keyword_variable": "open(path, mode=chosen)",
+    "open_unpacked_kwargs": "open(path, **options)",
+    "open_unpacked_args": "open(*arguments)",
+    "open_imported_from_io": "from io import open as o\no(path, 'w')",
+    "path_open_write": "Path(path).open('w')",
+    "path_open_mode_keyword": "Path(path).open(mode='a')",
+    "path_open_mode_keyword_variable": "Path(path).open(mode=chosen)",
+    "method_open_unpacked_kwargs": "archive.open(name, **options)",
+    "method_open_invalid_mode_like": "archive.open(name, 'bt')",
+    "zip_member_open_write": "archive.open('word/document.xml', 'w')",
+    "os_open_write_flags": "import os\nos.open(path, os.O_WRONLY | os.O_CREAT)",
+    "os_open_flags_variable": "import os\nos.open(path, flags)",
+    "os_open_unpacked_args": "import os\nos.open(*arguments)",
+    "os_open_unpacked_kwargs": "import os\nos.open(path, **options)",
+    "os_write_imported": "from os import write\nwrite(fd, data)",
+    "tempfile_from": "from tempfile import NamedTemporaryFile",
+    "shutil_alias": "import shutil as sh",
+    "subprocess_from": "from subprocess import run",
+    "pickle_alias": "import pickle as p\np.dump(value, stream)",
+    "pickle_from_import": "from pickle import dumps",
+    "dynamic_import": "__import__('tempfile')",
+    "importlib": "import importlib\nimportlib.import_module(name)",
+    "exec": "exec(code)",
+    "eval": "eval(code)",
+}
+
+DISK_GENERATED = {
+    **{f"call_{name}": f"import {_module_of(name)}\n{name}(x)" for name in sorted(DISK_CALLS)},
+    **{f"method_{name}": f"target.{name}(x)" for name in sorted(DISK_METHODS)},
+    **{f"module_{name}": f"import {name}" for name in sorted(DISK_MODULES)},
+    **{
+        f"opener_{name}": (
+            f"{name}(p, 'w')" if "." not in name else f"import {_module_of(name)}\n{name}(p, 'w')"
+        )
+        for name in sorted(OPEN_WITH_MODE_SECOND)
+    },
+}
+
+DISK_ALLOWED = {
+    "open_read_default": "open(path)",
+    "open_read_binary": "open(path, 'rb')",
+    "open_read_keyword": "open(path, mode='r', encoding='utf-8')",
+    "path_open_default": "Path(path).open()",
+    "path_open_read": "Path(path).open('rb')",
+    "pdfplumber_stream": "import io, pdfplumber\npdfplumber.open(io.BytesIO(data))",
+    "image_stream": "import io\nfrom PIL import Image\nImage.open(io.BytesIO(b))",
+    "zip_member_by_info": "zf.open(info)",
+    "zip_member_read": "zf.open(name, 'r')",
+    "zip_member_by_keyword": "archive.open(name, mode='r')",
+    "zip_member_literal_name": "archive.open('word/document.xml')",
+    "os_open_read_only": "import os\nos.open(path, os.O_RDONLY)",
+    "bytes_io": "import io\nbuffer = io.BytesIO(data)\nbuffer.write(more)",
+    "pickle_loads": "import pickle\npickle.loads(blob)",
+    "str_replace": "text.replace('a', 'b')",
+    "re_compile": "import re\nre.compile(pattern)",
+    "read_text": "Path(path).read_text()",
+}
+
+
+@pytest.mark.parametrize("source", DISK_WRITES.values(), ids=DISK_WRITES.keys())
+def test_rn208_checker_flags_each_disk_write(source: str) -> None:
+    assert _check(find_disk_writes, source)
+
+
+@pytest.mark.parametrize("source", DISK_GENERATED.values(), ids=DISK_GENERATED.keys())
+def test_rn208_checker_flags_every_listed_writer(source: str) -> None:
+    assert _check(find_disk_writes, source)
+
+
+@pytest.mark.parametrize("source", DISK_ALLOWED.values(), ids=DISK_ALLOWED.keys())
+def test_rn208_checker_allows_reading_in_memory(source: str) -> None:
+    assert _check(find_disk_writes, source) == []
+
+
+LOGGING = {
+    "logging_from": "from logging import getLogger",
+    "logging_submodule": "import logging.handlers",
+    "loguru": "from loguru import logger",
+    "warnings_call": "import warnings\nwarnings.warn(text)",
+    "traceback_call": "import traceback\ntraceback.print_exc()",
+    "pprint_from": "from pprint import pprint",
+    "print": "print(text)",
+    "print_alias": "show = print",
+    "builtins_print": "import builtins\nbuiltins.print(text)",
+    "stdout_write": "import sys\nsys.stdout.write(text)",
+    "stdout_from": "from sys import stdout",
+    "dynamic_import": "__import__('logging')",
+    "helper_module": "from gradus.observability import record\nrecord(text)",
+    "helper_module_relative": "from ...observability import record",
+    "helper_logging_module": "import gradus.adapters.logging",
+    "helper_name_log": "from gradus.support import log",
+    "helper_name_logger": "from gradus.support import logger",
+    "helper_name_get_logger": "from gradus.support import get_logger",
+    **{f"method_{name}": f"helper.{name}('message', text)" for name in sorted(LOG_METHODS)},
+}
+
+LOGGING_GENERATED = {
+    **{f"module_{name}": f"import {name}" for name in sorted(LOG_MODULES)},
+    **{f"stream_{name}": f"import sys\nstream = {name}" for name in sorted(STANDARD_STREAMS)},
+}
+
+LOGGING_ALLOWED = {
+    "sys_version": "import sys\nsys.version_info",
+    "method_named_print": "report.print_summary()",
+    "string_mentioning_print": "label = 'print'",
+    "counter": "from collections import Counter\nCounter(types)",
+    "logarithm": "import math\nmath.log(x)",
+    "log_attribute_read": "level = record.info_count",
+}
+
+
+@pytest.mark.parametrize("source", LOGGING.values(), ids=LOGGING.keys())
+def test_rn804_checker_flags_each_logging_or_print(source: str) -> None:
+    assert _check(find_logging_or_print, source)
+
+
+@pytest.mark.parametrize("source", LOGGING_GENERATED.values(), ids=LOGGING_GENERATED.keys())
+def test_rn804_checker_flags_every_listed_log_module_and_stream(source: str) -> None:
+    assert _check(find_logging_or_print, source)
+
+
+@pytest.mark.parametrize("source", LOGGING_ALLOWED.values(), ids=LOGGING_ALLOWED.keys())
+def test_rn804_checker_allows_code_without_output(source: str) -> None:
+    assert _check(find_logging_or_print, source) == []
+
+
+CONSTRUCTION = {
+    "call": "from gradus.ports.anonymizer import AnonymizedText\nAnonymizedText(raw)",
+    "module_attribute_call": "from gradus.ports import anonymizer\nanonymizer.AnonymizedText(raw)",
+    "alias_import": "from gradus.ports.anonymizer import AnonymizedText as Safe",
+    "relative_alias_import": "from ...ports.anonymizer import AnonymizedText as Safe",
+    "assigned_alias": "from gradus.ports.anonymizer import AnonymizedText\nSafe = AnonymizedText",
+    "annotated_alias": "from typing import TypeAlias\nSafe: TypeAlias = AnonymizedText\nSafe(raw)",
+    "partial": "import functools\nfunctools.partial(AnonymizedText)",
+    "map": "list(map(AnonymizedText, texts))",
+    "dunder_new": "AnonymizedText.__new__(AnonymizedText)",
+    "object_new": "object.__new__(AnonymizedText)",
+    "subclass": "class Fake(AnonymizedText):\n    pass",
+    "cast": "from typing import cast\ncast(AnonymizedText, raw)",
+    "cast_string": "from typing import cast\ncast('AnonymizedText', raw)",
+    "getattr_by_name": "getattr(anonymizer, 'AnonymizedText')(raw)",
+    "rebinding": "AnonymizedText = str",
+    "shadow_class": "class AnonymizedText:\n    text: str",
+    "star_import": "from gradus.ports.anonymizer import *",
+    "pydantic_base_model": (
+        "from pydantic import BaseModel\nclass Request(BaseModel):\n    text: AnonymizedText"
+    ),
+    "pydantic_qualified_base_model": (
+        "import pydantic\nclass Request(pydantic.BaseModel):\n    text: AnonymizedText"
+    ),
+    "pydantic_string_annotation": (
+        "from pydantic import BaseModel\nclass Request(BaseModel):\n    text: 'AnonymizedText'"
+    ),
+    "pydantic_nested_annotation": (
+        "from pydantic import BaseModel\nclass Request(BaseModel):\n    texts: list[AnonymizedText]"
+    ),
+    "pydantic_root_model": (
+        "from pydantic import RootModel\nclass Texts(RootModel[list[AnonymizedText]]):\n    pass"
+    ),
+    "pydantic_root_model_field": (
+        "import pydantic\nclass Texts(pydantic.RootModel):\n    root: AnonymizedText"
+    ),
+    "typed_dict": (
+        "from typing import TypedDict\nclass Payload(TypedDict):\n    text: AnonymizedText"
+    ),
+    "typed_dict_extensions": (
+        "import typing_extensions\n"
+        "class Payload(typing_extensions.TypedDict):\n    text: AnonymizedText"
+    ),
+    "typed_dict_functional": "from typing import TypedDict\nTypedDict('P', {'t': AnonymizedText})",
+    "pydantic_dataclass": (
+        "from pydantic.dataclasses import dataclass\n"
+        "@dataclass\nclass Request:\n    text: AnonymizedText"
+    ),
+    "pydantic_dataclass_called": (
+        "import pydantic\n@pydantic.dataclasses.dataclass(frozen=True)\n"
+        "class Request:\n    text: AnonymizedText"
+    ),
+    "pydantic_dataclass_top_level": (
+        "from pydantic import dataclass\n@dataclass\nclass Request:\n    text: AnonymizedText"
+    ),
+    "type_adapter": "from pydantic import TypeAdapter\nTypeAdapter(AnonymizedText)",
+    "type_adapter_on_alias": (
+        "from pydantic import TypeAdapter\n"
+        "from gradus.ports.anonymizer import AnonymizedText\n"
+        "Texts = list[AnonymizedText]\nTypeAdapter(Texts).validate_python(raw)"
+    ),
+    "validate_call_next_to_it": (
+        "import pydantic\n@pydantic.validate_call\ndef send(text: AnonymizedText) -> None: ..."
+    ),
+}
+
+CONSTRUCTION_ALLOWED = {
+    "import": "from gradus.ports.anonymizer import AnonymizedText",
+    "parameter_annotation": "def send(text: AnonymizedText) -> None: ...",
+    "return_annotation": "def last() -> AnonymizedText | None: ...",
+    "nested_annotation": "def send(texts: list[AnonymizedText], *more: AnonymizedText): ...",
+    "field_annotation": "class Request:\n    text: AnonymizedText",
+    "stdlib_dataclass_field": (
+        "from dataclasses import dataclass\n@dataclass\nclass Request:\n    text: AnonymizedText"
+    ),
+    "string_annotation": "def send(text: 'AnonymizedText') -> None: ...",
+    "isinstance": "isinstance(value, AnonymizedText)",
+    "isinstance_attribute": "isinstance(x, anonymizer.AnonymizedText)",
+    "isinstance_tuple": "isinstance(value, (AnonymizedText, str))",
+    "match_pattern": "match value:\n    case AnonymizedText(text=t):\n        pass",
+    "type_statement": "type Texts = list[AnonymizedText]",
+    "subscript_alias": "Texts = list[AnonymizedText]",
+    "union_alias": "MaybeText = AnonymizedText | None",
+    "attribute_read": "result.text.text",
+    "docstring": '"""Only an AnonymizedText(...) reaches the LLM."""',
+    "pydantic_model_without_it": (
+        "from pydantic import BaseModel\nclass Answer(BaseModel):\n    x: str"
+    ),
+}
+
+
+@pytest.mark.parametrize("source", CONSTRUCTION.values(), ids=CONSTRUCTION.keys())
+def test_rn205_checker_flags_each_construction_outside_the_anonymizer(source: str) -> None:
+    assert _check(find_anonymized_text_construction, source)
+
+
+@pytest.mark.parametrize("source", CONSTRUCTION_ALLOWED.values(), ids=CONSTRUCTION_ALLOWED.keys())
+def test_rn205_checker_allows_annotations_and_type_checks(source: str) -> None:
+    assert _check(find_anonymized_text_construction, source) == []
+
+
+def test_rn205_checker_allows_the_class_in_its_definition_module() -> None:
+    tree = ast.parse("class AnonymizedText:\n    text: str")
+    assert find_anonymized_text_construction(tree, defines_it=True) == []
+
+
+MUTATION = {
+    "dataclasses_replace": "import dataclasses\ndataclasses.replace(text, text=raw)",
+    "dataclasses_replace_alias": "import dataclasses as dc\ndc.replace(text, text=raw)",
+    "replace_imported": "from dataclasses import replace\nreplace(text, text=raw)",
+    "replace_imported_alias": "from dataclasses import replace as r\nr(text, text=raw)",
+    "copy_replace": "import copy\ncopy.replace(text, text=raw)",
+    "copy_replace_imported": "from copy import replace",
+    "dunder_replace": "text.__replace__(text=raw)",
+    "object_setattr_on_other": "object.__setattr__(result.text, 'text', raw)",
+    "object_setattr_module_level": "object.__setattr__(text, 'text', raw)",
+    "object_setattr_on_parameter": (
+        "class Use:\n    def run(self, text):\n        object.__setattr__(text, 'text', raw)"
+    ),
+    "object_setattr_in_function": "def forge(self):\n    object.__setattr__(self, 'text', raw)",
+    "object_setattr_reference": "setter = object.__setattr__",
+    "type_setattr": "type(text).__setattr__(text, 'text', raw)",
+    "super_setattr_outside_override": (
+        "class Use:\n    def run(self):\n        super().__setattr__('text', raw)"
+    ),
+    "super_setattr_in_plain_function": (
+        "def __setattr__(self, name, value):\n    super().__setattr__(name, value)"
+    ),
+}
+
+MUTATION_ALLOWED = {
+    "frozen_init_idiom": (
+        "class Result:\n"
+        "    def __post_init__(self):\n"
+        "        object.__setattr__(self, 'counts', dict(self.counts))"
+    ),
+    "frozen_init_idiom_other_name": (
+        "class Result:\n    def __post_init__(this):\n        object.__setattr__(this, 'a', 1)"
+    ),
+    "super_setattr_in_override": (
+        "class Tracked:\n"
+        "    def __setattr__(self, name, value):\n"
+        "        super().__setattr__(name, value)"
+    ),
+    "str_replace": "text.replace('a', 'b')",
+    "setattr_builtin": "setattr(options, 'flag', True)",
+    "copy_copy": "import copy\ncopy.copy(value)",
+}
+
+
+@pytest.mark.parametrize("source", MUTATION.values(), ids=MUTATION.keys())
+def test_rn205_checker_flags_each_replace_or_setattr(source: str) -> None:
+    assert _check(find_anonymized_text_mutation, source)
+
+
+@pytest.mark.parametrize("source", MUTATION_ALLOWED.values(), ids=MUTATION_ALLOWED.keys())
+def test_rn205_checker_allows_the_frozen_idioms(source: str) -> None:
+    assert _check(find_anonymized_text_mutation, source) == []
+
+
+TOUCHES_ANONYMIZED_TEXT = {
+    "names_it": "def send(text: AnonymizedText) -> None: ...",
+    "imports_it": "from gradus.ports.anonymizer import AnonymizedText",
+    "imports_from_port": "from gradus.ports.anonymizer import Anonymizer",
+    "relative_import_from_port": "from ...ports.anonymizer import Anonymizer",
+    "imports_port_module": "from gradus.ports import anonymizer",
+    "relative_port_module": "from ...ports import anonymizer",
+    "absolute_port_module": "import gradus.ports.anonymizer",
+    "string_annotation": "def send(text: 'AnonymizedText') -> None: ...",
+}
+
+UNRELATED_TO_ANONYMIZED_TEXT = {
+    "domain_like": "from dataclasses import replace\nreplace(gap, distance=0)",
+    "other_port": "from gradus.ports.clock import Clock",
+    "relative_other_port": "from ...ports import clock",
+}
+
+
+@pytest.mark.parametrize("source", TOUCHES_ANONYMIZED_TEXT.values(), ids=TOUCHES_ANONYMIZED_TEXT)
+def test_rn205_mutation_scope_includes_modules_that_reach_the_port(source: str) -> None:
+    assert _touches_anonymized_text(ast.parse(source), SNIPPET_PACKAGE)
+
+
+@pytest.mark.parametrize(
+    "source", UNRELATED_TO_ANONYMIZED_TEXT.values(), ids=UNRELATED_TO_ANONYMIZED_TEXT
+)
+def test_rn205_mutation_scope_skips_modules_without_the_port(source: str) -> None:
+    assert not _touches_anonymized_text(ast.parse(source), SNIPPET_PACKAGE)
+
+
+CONTEXT_USES = {
+    "import_context": "from gradus.ports.anonymizer import AnonymizationContext",
+    "import_result": "from gradus.ports.anonymizer import AnonymizationResult",
+    "import_context_alias": "from gradus.ports.anonymizer import AnonymizationContext as C",
+    "relative_import": "from ...ports.anonymizer import AnonymizationResult",
+    "module_import": "import gradus.ports.anonymizer",
+    "module_import_alias": "import gradus.ports.anonymizer as a",
+    "module_from_import": "from gradus.ports import anonymizer",
+    "relative_module_from_import": "from ...ports import anonymizer",
+    "relative_module_alias": "from ...ports import anonymizer as port",
+    "attribute": "x = anonymizer.AnonymizationContext",
+    "annotation": "def save(context: AnonymizationContext) -> None: ...",
+    "string_annotation": "def save(result: 'AnonymizationResult') -> None: ...",
+    "getattr_by_name": "getattr(module, 'AnonymizationContext')",
+    "star_import": "from gradus.ports.anonymizer import *",
+    "relative_star_import": "from ...ports.anonymizer import *",
+}
+
+CONTEXT_ALLOWED = {
+    "anonymized_text_import": "from gradus.ports.anonymizer import AnonymizedText",
+    "relative_anonymized_text_import": "from ...ports.anonymizer import AnonymizedText",
+    "anonymized_text_annotation": "def complete(text: AnonymizedText) -> str: ...",
+    "failure_import": "from gradus.ports.anonymizer import AnonymizationFailure",
+    "other_port_module": "from ...ports import clock",
+    "docstring": '"""Never receives the AnonymizationContext (RN-803)."""',
+}
+
+
+@pytest.mark.parametrize("source", CONTEXT_USES.values(), ids=CONTEXT_USES.keys())
+def test_rn803_checker_flags_each_use_of_context_or_result(source: str) -> None:
+    assert _check(find_context_or_result, source)
+
+
+@pytest.mark.parametrize("source", CONTEXT_ALLOWED.values(), ids=CONTEXT_ALLOWED.keys())
+def test_rn803_checker_allows_the_anonymized_text_alone(source: str) -> None:
+    assert _check(find_context_or_result, source) == []
+
+
+def test_rn208_guard_scans_nested_modules_and_skips_missing_folders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A module added deep in a scanned folder is checked; a folder not created yet has none."""
+    nested = tmp_path / "gradus" / "adapters" / "reading" / "pdf"
+    nested.mkdir(parents=True)
+    (nested / "reader.py").write_text("open(path, 'w')\n", encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path / "gradus")
+    files = _python_files(["adapters/reading", "adapters/not_created_yet"])
+    assert files == [nested / "reader.py"]
+    assert _package_of(files[0]) == "gradus.adapters.reading.pdf"
+    assert _report(files, find_disk_writes) == [
+        "adapters/reading/pdf/reader.py:1: opens a file in write mode 'w'"
+    ]
