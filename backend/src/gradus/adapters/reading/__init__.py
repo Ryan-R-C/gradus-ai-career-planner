@@ -4,7 +4,7 @@
 or text (`PastedText`), never a file path, and finds the format by the content's signature, not
 by a file name or extension (stage 4, technical decision 1):
 
-- `%PDF-` at the start: PDF;
+- `%PDF-` at the start: PDF (until task 04.5, `NotImplementedError`);
 - a ZIP (`PK\\x03\\x04`) with a `word/document.xml` entry: DOCX;
 - anything else: FORMAT_NOT_ACCEPTED (an image, an old `.doc`, RTF, plain text uploaded as a
   file, another kind of ZIP).
@@ -44,7 +44,8 @@ class DefaultResumeReader:
         text, Q-04-4 option (a)).
 
         Raises `TypeError` for anything that is not an `UploadedFile` with bytes or a
-        `PastedText` with a str (a path included), and `ResumeRejected` as the port describes.
+        `PastedText` with a str (a path included), `ResumeRejected` as the port describes and,
+        for a PDF until task 04.5, `NotImplementedError`.
         """
         if isinstance(resume_input, PastedText):
             return read_pasted_text(resume_input.text)
@@ -71,9 +72,9 @@ def _has_docx_main_part(content: bytes) -> bool:
 def _read_pdf(content: bytes) -> ExtractedText:
     """Seam for task 04.5 (`pdf_reader.py`, with pypdf), which replaces this body.
 
-    Until then a PDF is recognized by its signature but refused with FORMAT_NOT_ACCEPTED, the
-    only reader reason that does not claim the PDF has no text. No caller reaches it before the
-    API exists (task 08.7).
+    Until then a PDF is recognized by its signature and this raises `NotImplementedError` (a
+    missing piece of the code, not a refusal the person should see), with no content in the
+    message. No caller reaches it before the API exists (task 08.7).
     """
     del content
-    raise ResumeRejected(RejectionReason.FORMAT_NOT_ACCEPTED)
+    raise NotImplementedError("PDF reading is task 04.5")

@@ -24,7 +24,7 @@ from docx.oxml.ns import nsdecls
 from docx.shared import Inches
 from evaluation.synthetic import generate
 
-from gradus.adapters.reading import DefaultResumeReader
+from gradus.adapters.reading import DefaultResumeReader, docx_reader
 from gradus.adapters.reading.docx_reader import read_docx
 from gradus.adapters.reading.text_reader import read_pasted_text
 from gradus.domain.resume import RejectionReason
@@ -156,8 +156,8 @@ def test_rn201_docx_first_page_header_is_read() -> None:
 
 
 def test_rn201_docx_content_controls_and_tracked_changes() -> None:
-    """Block and inline content controls are read; inserted text stays, deleted text and text
-    boxes are left out (text boxes: technical decision 3)."""
+    """Block and inline content controls are read; inserted text stays; deleted and moved-from
+    text and text boxes are left out (text boxes: technical decision 3)."""
     document = docx.Document()
     body = document.element.body
     body.insert(
@@ -177,6 +177,7 @@ def test_rn201_docx_content_controls_and_tracked_changes() -> None:
             "<w:ins w:id='1' w:author='x'>"
             "<w:r><w:t xml:space='preserve'> Sênior</w:t></w:r></w:ins>"
             "<w:del w:id='2' w:author='x'><w:r><w:delText> Júnior</w:delText></w:r></w:del>"
+            "<w:moveFrom w:id='3' w:author='x'><w:r><w:t> Movido daqui</w:t></w:r></w:moveFrom>"
             "<w:r><w:tab/><w:t>2024</w:t></w:r>"
             "<w:r><w:pict><w:txbxContent><w:p><w:r><w:t>Caixa de texto</w:t></w:r></w:p>"
             "</w:txbxContent></w:pict></w:r>"
@@ -253,13 +254,65 @@ def test_rn201_docx_identified_by_content_not_by_name() -> None:
     assert DefaultResumeReader().read(UploadedFile(content=_synthetic_docx())).text
 
 
-def test_rn201_pdf_signature_waits_for_the_pdf_reader() -> None:
+def test_pdf_signature_routed_to_the_seam_of_task_04_5() -> None:
     """Placeholder until task 04.5: a PDF is recognized by its signature and routed to the PDF
-    seam, which still refuses it. Task 04.5 replaces this test with real PDF reading."""
+    seam, which is not implemented yet. Task 04.5 replaces this test with real PDF reading."""
+    content = b"%PDF-1.7\n%synthetic\n"
+    with pytest.raises(NotImplementedError) as raised:
+        DefaultResumeReader().read(UploadedFile(content=content))
+    assert "04.5" in str(raised.value)
+    assert "synthetic" not in str(raised.value)
+
+
+def _docx_parser_forbidden(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(docx_reader, "Document", _forbidden("python-docx Document"))
+
+
+def test_rn208_zip_expanding_beyond_ceiling_rejected_without_parsing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A DOCX candidate that would expand beyond the technical ceiling is refused before
+    python-docx parses it, with no error attached."""
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+        archive.writestr("word/document.xml", b"<w:document/>")
+        with archive.open("word/media/filler.bin", "w") as member:
+            chunk = b"\x00" * (1 << 20)
+            for _ in range(docx_reader.MAX_UNCOMPRESSED_BYTES // len(chunk)):
+                member.write(chunk)
+            member.write(b"\x00")
+    content = stream.getvalue()
+    assert len(content) < docx_reader.MAX_UNCOMPRESSED_BYTES // 100
+    _docx_parser_forbidden(monkeypatch)
     with pytest.raises(ResumeRejected) as raised:
-        DefaultResumeReader().read(UploadedFile(content=b"%PDF-1.7\n%synthetic\n"))
+        DefaultResumeReader().read(UploadedFile(content=content))
     assert raised.value.reason is RejectionReason.FORMAT_NOT_ACCEPTED
     assert raised.value.__context__ is None
+    assert raised.value.__cause__ is None
+
+
+def test_rn208_zip_with_too_many_members_rejected_without_parsing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr("word/document.xml", b"<w:document/>")
+        for number in range(docx_reader.MAX_ZIP_MEMBERS):
+            archive.writestr(f"customXml/item{number}.xml", b"")
+    _docx_parser_forbidden(monkeypatch)
+    with pytest.raises(ResumeRejected) as raised:
+        DefaultResumeReader().read(UploadedFile(content=stream.getvalue()))
+    assert raised.value.reason is RejectionReason.FORMAT_NOT_ACCEPTED
+    assert raised.value.__context__ is None
+
+
+def test_rn208_docx_below_the_ceilings_is_still_read() -> None:
+    """The ceilings only refuse what exceeds them: a normal resume is far below both."""
+    content = _synthetic_docx(with_image=True)
+    archive = zipfile.ZipFile(io.BytesIO(content))
+    assert len(archive.infolist()) <= docx_reader.MAX_ZIP_MEMBERS
+    assert sum(i.file_size for i in archive.infolist()) <= docx_reader.MAX_UNCOMPRESSED_BYTES
+    assert DefaultResumeReader().read(UploadedFile(content=content)).text
 
 
 @pytest.mark.parametrize(

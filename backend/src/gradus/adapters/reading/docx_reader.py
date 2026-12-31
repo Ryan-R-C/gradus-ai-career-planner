@@ -9,22 +9,38 @@ body, then the footers of each section. In the body and in headers and footers, 
 tables come in document order, block-level content controls (`w:sdt`) are opened, and a table
 row becomes its cells joined by a tab (a nested table gives its own lines inside the cell). A
 paragraph's text comes from its runs, including those inside hyperlinks, inline content controls,
-fields and tracked insertions; deleted text is left out.
+fields and tracked insertions; deleted and moved-from text is left out.
 
-What is left out: images and every other drawing (RN-204: discarded on extraction), text boxes
-(technical decision 3 and the stage's risks: content, not privacy), comments, footnotes and
-endnotes. Empty paragraphs are skipped. The number of pages is None (Q-04-4, option (a)).
+What is left out: images and every other drawing (RN-204: discarded on extraction); text boxes,
+footnotes and endnotes (technical decision 3 and the stage's risks: lost content, not privacy);
+comments, on purpose (they are reviewers' notes, not the resume, and may name third parties).
+Empty paragraphs are skipped. The number of pages is None (Q-04-4, option (a)).
+
+Before python-docx parses anything, the ZIP's declared expansion is checked against two technical
+ceilings (stage 4, technical decision 14), so that a small upload cannot expand into a huge
+document in memory.
 """
 
 import io
+import zipfile
 from collections.abc import Iterator
+from typing import Final
 
 from docx import Document
 from docx.oxml.ns import qn
 from docx.oxml.xmlchemy import BaseOxmlElement
 
 from gradus.domain.resume import RejectionReason
-from gradus.ports.resume_reader import ExtractedText, reject_without_text
+from gradus.ports.resume_reader import ExtractedText, ResumeRejected, reject_without_text
+
+MAX_UNCOMPRESSED_BYTES: Final = 50 * 1024 * 1024
+"""Technical safety ceiling (stage 4, technical decision 14; the author may revise): a DOCX whose
+members declare more than 50 MiB uncompressed in total is refused before parsing. NOT an RN
+parameter: it is not in section 13 nor in `config.py`."""
+
+MAX_ZIP_MEMBERS: Final = 10_000
+"""Technical safety ceiling (stage 4, technical decision 14; the author may revise): a DOCX with
+more than 10,000 ZIP members is refused before parsing. NOT an RN parameter."""
 
 _P = qn("w:p")
 _TBL = qn("w:tbl")
@@ -35,6 +51,8 @@ _SDT_CONTENT = qn("w:sdtContent")
 _R = qn("w:r")
 _T = qn("w:t")
 _TEXT_BOX = qn("w:txbxContent")
+_MOVED_FROM = qn("w:moveFrom")
+_LEFT_OUT_ANCESTORS = frozenset({_TEXT_BOX, _MOVED_FROM})
 _RUN_CHARACTERS = {
     qn("w:tab"): "\t",
     qn("w:ptab"): "\t",
@@ -48,14 +66,26 @@ def read_docx(content: bytes) -> ExtractedText:
     """RN-201 and RN-208: the text of a DOCX read from its bytes, in memory.
 
     A file python-docx cannot open (a broken ZIP, invalid XML, a macro-enabled or template
-    package) is refused with FORMAT_NOT_ACCEPTED, without the library's error attached (RN-804).
+    package) is refused with FORMAT_NOT_ACCEPTED, without the library's error attached (RN-804),
+    and so is a ZIP above `MAX_UNCOMPRESSED_BYTES` or `MAX_ZIP_MEMBERS`, before it is parsed.
     Which reason a DOCX without text gets is rule question #117, left to task 04.13.
     """
     text = reject_without_text(lambda: _extract(content), RejectionReason.FORMAT_NOT_ACCEPTED)
     return ExtractedText(text=text, pages=None)
 
 
+def _check_expansion(content: bytes) -> None:
+    """Refuses, from the ZIP's central directory alone, a package that would expand too much."""
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        members = archive.infolist()
+    if len(members) > MAX_ZIP_MEMBERS:
+        raise ResumeRejected(RejectionReason.FORMAT_NOT_ACCEPTED)
+    if sum(member.file_size for member in members) > MAX_UNCOMPRESSED_BYTES:
+        raise ResumeRejected(RejectionReason.FORMAT_NOT_ACCEPTED)
+
+
 def _extract(content: bytes) -> str:
+    _check_expansion(content)
     document = Document(io.BytesIO(content))
     sections = list(document.sections)
     headers = [
@@ -107,10 +137,10 @@ def _table_lines(table: BaseOxmlElement) -> Iterator[str]:
 
 
 def _paragraph_text(paragraph: BaseOxmlElement) -> str:
-    """The text of the runs of a paragraph, outside text boxes."""
+    """The text of the runs of a paragraph, outside text boxes and moved-from text."""
     parts: list[str] = []
     for run in paragraph.iter(_R):
-        if _inside_text_box(run, paragraph):
+        if _left_out(run, paragraph):
             continue
         for item in run:
             if item.tag == _T:
@@ -120,10 +150,11 @@ def _paragraph_text(paragraph: BaseOxmlElement) -> str:
     return "".join(parts)
 
 
-def _inside_text_box(run: BaseOxmlElement, paragraph: BaseOxmlElement) -> bool:
+def _left_out(run: BaseOxmlElement, paragraph: BaseOxmlElement) -> bool:
+    """A run inside a text box or moved-from text (deleted text at its old place)."""
     for ancestor in run.iterancestors():
         if ancestor is paragraph:
             return False
-        if ancestor.tag == _TEXT_BOX:
+        if ancestor.tag in _LEFT_OUT_ANCESTORS:
             return True
     return False
