@@ -2,12 +2,13 @@
 
 Static (AST) checks over the source folders that handle the resume and the anonymizer:
 
-- RN-208: reading, anonymization, language detection and the use cases write nothing to disk
-  and start no process.
-- RN-804: reading, anonymization and language detection neither log nor print, directly or
-  through a logging helper. `print` in the use cases (and anywhere else in `src`) is already
-  refused by ruff's T20 rule, so this module does not repeat it; application logs with IDs only
-  come in stage 8.
+- RN-208: reading, anonymization, language detection, the use cases and, from task 05.2, the
+  LLM adapter write nothing to disk and start no process.
+- RN-804: reading, anonymization, language detection and, from task 05.2, the LLM adapter
+  neither log nor print, directly or through a logging helper. In the LLM adapter, every
+  `raise ClientError` inside an `except` block uses `from None`. `print` in the use cases (and
+  anywhere else in `src`) is already refused by ruff's T20 rule, so this module does not repeat
+  it; application logs with IDs only come in stage 8.
 - RN-205: `AnonymizedText` is only built in `adapters/anonymization` (no call, alias, subclass,
   cast, pydantic model field, `dataclasses.replace`/`copy.replace` or `__setattr__` outside it).
 - RN-803: the anonymizer's context and result stay out of `adapters/llm` and
@@ -37,6 +38,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2] / "src" / "gradus"
 REPOSITORY = ROOT.parents[2]
 STAGE_4_PLAN = REPOSITORY / "docs" / "plan" / "stage-04-reading-and-anonymization.md"
+STAGE_5_PLAN = REPOSITORY / "docs" / "plan" / "stage-05-llm-adapter.md"
 
 DISK_FREE_FOLDERS = (
     "adapters/reading",
@@ -45,6 +47,12 @@ DISK_FREE_FOLDERS = (
     "use_cases",
 )
 """RN-208: folders that touch the resume and must not write anything to disk."""
+
+LLM_FOLDERS = ("adapters/llm",)
+"""RN-208, RN-804 and RN-904 (task 05.2): the LLM adapter receives the anonymized resume and
+keeps what it sends only in memory (the recorder), so it writes nothing to disk, neither logs nor
+prints, and never chains a provider error that may quote the request into `ClientError`. A stage
+5 deliverable, kept apart from the stage 4 folders above."""
 
 LOG_FREE_FOLDERS = ("adapters/reading", "adapters/anonymization", "adapters/language")
 """RN-804: folders that handle the resume's text and must not log or print."""
@@ -680,6 +688,52 @@ def find_context_or_result(tree: ast.Module, package: str | None = None) -> list
     return sorted(violations)
 
 
+# ---------------------------------------------------------------- RN-804: chained ClientError
+
+CLIENT_ERROR = "ClientError"
+
+
+def _names_client_error(node: ast.expr | None) -> bool:
+    """`ClientError`, `ClientError(...)`, `client.ClientError` or `client.ClientError(...)`."""
+    if isinstance(node, ast.Call):
+        node = node.func
+    if isinstance(node, ast.Name):
+        return node.id == CLIENT_ERROR
+    return isinstance(node, ast.Attribute) and node.attr == CLIENT_ERROR
+
+
+def _is_from_none(cause: ast.expr | None) -> bool:
+    return isinstance(cause, ast.Constant) and cause.value is None
+
+
+def find_chained_client_error(tree: ast.Module, package: str | None = None) -> list[Violation]:
+    """RN-804: a `raise ClientError` inside an `except` handler without `from None`, as
+    (line, reason). Without it, the provider's error, which may quote the request, travels in
+    `__cause__` or `__context__`. Functions defined inside the handler are not its body."""
+    violations: list[Violation] = []
+
+    def visit(node: ast.AST, in_handler: bool) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+                visit(child, False)
+            elif isinstance(child, ast.ExceptHandler):
+                visit(child, True)
+            else:
+                if (
+                    in_handler
+                    and isinstance(child, ast.Raise)
+                    and _names_client_error(child.exc)
+                    and not _is_from_none(child.cause)
+                ):
+                    violations.append(
+                        (child.lineno, "raises ClientError in except without from None")
+                    )
+                visit(child, in_handler)
+
+    visit(tree, False)
+    return sorted(violations)
+
+
 # ---------------------------------------------------------------- scopes
 
 
@@ -717,6 +771,15 @@ def test_rn208_scanned_resume_folders_are_stage_4_deliverables() -> None:
     assert (ROOT / ANONYMIZED_TEXT_DEFINITION).is_file()
 
 
+def test_rn208_scanned_llm_folders_are_stage_5_deliverables() -> None:
+    """A typo in the LLM folder would make its disk guard pass over nothing."""
+    text = STAGE_5_PLAN.read_text(encoding="utf-8")
+    deliverables = text.split("## Deliverables", 1)[1].split("## Tasks", 1)[0]
+    for folder in LLM_FOLDERS:
+        assert f"{folder}/" in deliverables, f"{folder} is not a stage 5 deliverable"
+        assert (ROOT / folder).is_dir()
+
+
 def test_rn803_scanned_folders_are_in_the_planned_structure() -> None:
     structure = (REPOSITORY / "CLAUDE.md").read_text(encoding="utf-8")
     for folder in {*CONTEXT_FREE_FOLDERS, *ALWAYS_MUTATION_CHECKED}:
@@ -728,7 +791,12 @@ def test_rn208_every_existing_adapter_folder_is_classified() -> None:
     """A new adapter folder must join a scanned list or `ADAPTERS_WITHOUT_RESUME_TEXT`."""
     scanned = {
         folder.split("/")[1]
-        for folder in (*DISK_FREE_FOLDERS, *LOG_FREE_FOLDERS, *CONTEXT_FREE_FOLDERS)
+        for folder in (
+            *DISK_FREE_FOLDERS,
+            *LLM_FOLDERS,
+            *LOG_FREE_FOLDERS,
+            *CONTEXT_FREE_FOLDERS,
+        )
         if folder.startswith("adapters/")
     }
     existing = {
@@ -755,6 +823,25 @@ def test_rn205_scopes_cover_the_anonymizer_port_and_the_use_cases() -> None:
 def test_rn208_reading_anonymization_and_use_cases_do_not_write_to_disk() -> None:
     violations = _report(_python_files(DISK_FREE_FOLDERS), find_disk_writes)
     assert not violations, "RN-208: the resume stays in memory:\n" + "\n".join(violations)
+
+
+def test_rn208_llm_adapters_do_not_write_to_disk() -> None:
+    files = _python_files(LLM_FOLDERS)
+    assert files, "adapters/llm has no Python module: the guard would pass over nothing"
+    violations = _report(files, find_disk_writes)
+    assert not violations, "RN-208: the LLM adapter keeps its records in memory:\n" + "\n".join(
+        violations
+    )
+
+
+def test_rn804_llm_adapters_do_not_use_logging_or_print() -> None:
+    violations = _report(_python_files(LLM_FOLDERS), find_logging_or_print)
+    assert not violations, "RN-804: no text in logs or console:\n" + "\n".join(violations)
+
+
+def test_rn804_llm_adapters_raise_client_error_from_none_inside_except() -> None:
+    violations = _report(_python_files(LLM_FOLDERS), find_chained_client_error)
+    assert not violations, "RN-804: ClientError carries no inner error:\n" + "\n".join(violations)
 
 
 def test_rn804_reading_and_anonymization_do_not_use_logging_or_print() -> None:
@@ -1175,3 +1262,85 @@ def test_rn208_guard_scans_nested_modules_and_skips_missing_folders(
     assert _report(files, find_disk_writes) == [
         "adapters/reading/pdf/reader.py:1: opens a file in write mode 'w'"
     ]
+
+
+CHAINED_CLIENT_ERROR = {
+    "bare": """
+        try:
+            send()
+        except OSError:
+            raise ClientError
+        """,
+    "call": """
+        try:
+            send()
+        except OSError:
+            raise ClientError()
+        """,
+    "from_error": """
+        try:
+            send()
+        except OSError as error:
+            raise ClientError from error
+        """,
+    "attribute": """
+        try:
+            send()
+        except Exception:
+            raise client.ClientError()
+        """,
+    "nested_block": """
+        try:
+            send()
+        except Exception:
+            if retry:
+                raise ClientError
+        """,
+}
+
+CLIENT_ERROR_ALLOWED = {
+    "from_none": """
+        try:
+            send()
+        except OSError:
+            raise ClientError from None
+        """,
+    "after_the_block": """
+        failed = False
+        try:
+            send()
+        except OSError:
+            failed = True
+        if failed:
+            raise ClientError
+        """,
+    "reraise": """
+        try:
+            send()
+        except ClientError:
+            raise
+        """,
+    "other_error": """
+        try:
+            send()
+        except OSError:
+            raise ValueError("no text")
+        """,
+    "function_in_handler": """
+        try:
+            send()
+        except OSError:
+            def later():
+                raise ClientError
+        """,
+}
+
+
+@pytest.mark.parametrize("source", CHAINED_CLIENT_ERROR.values(), ids=CHAINED_CLIENT_ERROR.keys())
+def test_rn804_checker_flags_each_chained_client_error(source: str) -> None:
+    assert _check(find_chained_client_error, source)
+
+
+@pytest.mark.parametrize("source", CLIENT_ERROR_ALLOWED.values(), ids=CLIENT_ERROR_ALLOWED.keys())
+def test_rn804_checker_allows_client_error_from_none_or_outside_except(source: str) -> None:
+    assert not _check(find_chained_client_error, source)
