@@ -137,6 +137,36 @@ deles tem de ser travada como qualquer outra dependência.
 - **Determinismo** (decisão 9): o spaCy na CPU dá as mesmas entidades para o mesmo texto, e as
   substituições seguem uma ordem fixa.
 
+### O nome da pessoa em qualquer lugar do texto (tarefa 04.12, `name.py`)
+
+- **Aprendido no cabeçalho.** Antes das passadas 1 a 3, o nome é aprendido nas linhas antes do
+  primeiro título de seção (no máximo 8 linhas não vazias): uma linha com forma de nome (duas a
+  seis palavras com inicial maiúscula, ou a linha em maiúsculas, sem dígitos) ou uma entidade de
+  pessoa do spaCy numa linha do cabeçalho (uma linha toda em maiúsculas também é lida com iniciais
+  maiúsculas, porque os modelos pequenos deixam passar nomes em maiúsculas). Com um e-mail no
+  texto, um candidato só é aceito quando a parte local do e-mail o confirma (uma parte de três
+  letras ou mais dentro dela, ignorando maiúsculas e acentos); sem e-mail, a primeira entidade de
+  pessoa do cabeçalho. Um candidato precisa de duas partes de nome ou mais, então uma palavra
+  sozinha que o spaCy toma por pessoa ("CPF") nunca é aprendida. Partículas ("de", "da", "dos") e
+  sufixos ("Filho", "Júnior") não são partes do nome. Quando o contexto já tem partes do nome
+  (uma mensagem, RN-207), elas são usadas e nada é aprendido.
+- **Substituído em todo o texto** (resposta do autor à Q-04-2, opção (c), issue #5), depois da
+  passada 2 e antes da passada do spaCy, ignorando maiúsculas e acentos (também acentos
+  decompostos): duas ou mais partes seguidas, com partículas entre elas; o primeiro nome sozinho;
+  handles e formas coladas derivadas das partes ("@joaoaraujo", "JoaoDeAraujo", "joao.araujo",
+  "jaraujo", com "@" opcional e dígitos no fim). Outra parte sozinha fica com o spaCy (um
+  sobrenome que também é cidade fica, a menos que o spaCy marque pessoa). Um possessivo inglês
+  fica depois do marcador ("[NOME]'s"). Toda entidade de pessoa que o spaCy reconhece, inclusive
+  de terceiros, vira `[NOME]` (Q-04-1, opção (b)); as partes do nome no contexto são só as da
+  própria pessoa.
+- **Medido** em 100 currículos sintéticos por idioma (o formato dos testes): nenhuma parte do nome
+  sobrou em pt ou en (antes: 2 pt e 15 en), e nenhuma empresa, cidade, cargo ou data se perdeu.
+- **Limites.** Um primeiro nome que também é palavra comum ("Grace", "Miles") é substituído onde a
+  palavra aparecer, como a opção (c) pede. Iniciais ("F. de Tal") não são tratadas. Um nome de
+  pessoa dentro do nome de uma instituição só é substituído se o spaCy marcar pessoa ali; o
+  `pt_core_news_sm` marca "Escola Estadual" seguido de um nome como lugar (teste marcado `xfail`
+  estrito). Sem e-mail nem entidade de pessoa, um nome em maiúsculas não é aprendido.
+
 ### Para as próximas tarefas
 
 Os links estão feitos (tarefa 04.10, `links.py`): uma URL com esquema, começando com `www.` ou
@@ -146,8 +176,8 @@ escrita como `host.tld` seguido de caminho, consulta, fragmento ou porta (rótul
 o número ignorando só maiúsculas no esquema e no host e uma barra final. O tipo vem do host e de
 `data/proof_domains.yaml` (`proof_domains.py`) pela função pura `domain/proofs.classify_url`; a
 tabela é preenchida na tarefa 04.11.
-Ainda por vir: endereço e data de nascimento (04.9); o nome aprendido do currículo e suas partes no
-contexto (04.12). Elas se encaixam no registro de reconhecedores e na primeira passada.
+Ainda por vir: endereço e data de nascimento (04.9), que se encaixam no registro de
+reconhecedores. O nome aprendido do currículo está feito (tarefa 04.12, acima).
 
 ## Consequências
 
@@ -173,5 +203,5 @@ contexto (04.12). Elas se encaixam no registro de reconhecedores e na primeira p
   também é aceita, ou se precisa de um filtro, cabe ao autor decidir.
 - Limite conhecido: o `en_core_web_sm` deixa passar alguns nomes sozinhos numa linha (15 de 100
   currículos sintéticos en mantiveram uma parte do nome). A tarefa 04.12 aprende o nome no
-  cabeçalho e o substitui em todo o texto, e a métrica das tarefas 04.15 e 04.16 conta o que
-  sobrar.
+  cabeçalho e o substitui em todo o texto (nenhuma sobrou nos mesmos 100 currículos), e a métrica
+  das tarefas 04.15 e 04.16 conta o que sobrar.

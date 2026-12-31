@@ -248,7 +248,7 @@ in parallel.
     Updates the stage 3 generator to use a repository host from the table in the proof links.
   - Done when: the tests pass and the author approves the PR (human review required).
 
-- [ ] **04.12 The person's name anywhere in the text** · RN-204, RN-803 · Size M · Depends on: 04.7, 04.10 · Partial block: Q-04-1 (third-party names), Q-04-2 (isolated parts, homonyms, initials and handles)
+- [x] **04.12 The person's name anywhere in the text** · RN-204, RN-803 · Size M · Depends on: 04.7, 04.10 · Partial block: Q-04-1 (third-party names), Q-04-2 (isolated parts, homonyms, initials and handles)
   - Test first: `test_rn204_name_in_header_becomes_marker`;
     `test_rn204_name_in_uppercase_or_without_accents_becomes_marker`;
     `test_rn204_full_name_repeated_in_body_becomes_marker`;
@@ -267,6 +267,9 @@ in parallel.
     log record (Presidio and spaCy log internally, which the AST guard of 04.2 cannot see).
   - Done when: the unblocked tests pass and the blocked ones are marked `skip` with the
     question ID.
+  - Note: Q-04-1 and Q-04-2 were answered in #5 before the task, so the two blocked tests were
+    written per the answers instead of skipped; a third party's name inside an institution's name
+    is a known limit (`xfail` strict, ADR 0006).
 
 - [ ] **04.13 Use case `prepare_resume`, with no path to the original text** · RN-201, RN-202, RN-203, RN-205, RN-208 · Size M · Depends on: 04.3 to 04.10 (waits for #117 for empty DOCX or pasted text)
   - Test first (fake ports): `test_rn201_rejection_stops_before_anonymizing`;

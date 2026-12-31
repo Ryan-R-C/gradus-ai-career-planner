@@ -133,6 +133,34 @@ to be locked like any other dependency.
 - **Determinism** (decision 9): spaCy on the CPU gives the same entities for the same text and
   the replacements follow a fixed order.
 
+### The person's name anywhere in the text (task 04.12, `name.py`)
+
+- **Learned from the header.** Before passes 1 to 3, the name is learned from the lines before
+  the first section title (at most 8 non-blank lines): a line shaped like a name (two to six
+  capitalized words, or the line in capitals, no digits) or a spaCy person entity in a header
+  line (an all-capitals line is also read title-cased, because the small models miss names in
+  capitals). With an email in the text, a candidate is accepted only when the email's local part
+  confirms it (a part of three letters or more inside it, ignoring case and accents); without
+  one, the first person entity of the header. A candidate needs two name parts or more, so a
+  lone word spaCy takes for a person ("CPF") is never learned. Particles ("de", "da", "dos") and
+  suffixes ("Filho", "Júnior") are not name parts. When the context already has name parts (a
+  message, RN-207), they are used and nothing is learned.
+- **Replaced everywhere** (author's answer to Q-04-2, option (c), issue #5), after pass 2 and
+  before spaCy's pass, ignoring case and accents (also decomposed accents): two or more parts in
+  a row, with particles between them; the first name alone; handles and joined-up forms derived
+  from the parts ("@joaoaraujo", "JoaoDeAraujo", "joao.araujo", "jaraujo", with an optional "@"
+  and trailing digits). Another part alone is left to spaCy (a surname that is also a city stays
+  unless spaCy marks a person). An English possessive stays after the marker ("[NOME]'s").
+  Every person entity spaCy recognizes, a third party's included, becomes `[NOME]` (Q-04-1,
+  option (b)); the name parts in the context are only the person's own.
+- **Measured** on 100 synthetic resumes per language (the layout of the tests): no part of the
+  name left in pt or en (before: 2 pt and 15 en), and no company, city, role or date lost.
+- **Limits.** A first name that is also a common word ("Grace", "Miles") is replaced wherever
+  the word appears, as option (c) asks. Initials ("F. de Tal") are not handled. A person's name
+  inside an institution's name is replaced only if spaCy marks a person there; `pt_core_news_sm`
+  tags "Escola Estadual" followed by a name as a place (test marked `xfail` strict). Without an
+  email or a person entity, a name in capitals is not learned.
+
 ### Left to later tasks
 
 Links are done (task 04.10, `links.py`): a URL with a scheme, starting with `www.` or written as
@@ -142,8 +170,8 @@ in order of appearance and continuing the context's links; the same URL keeps it
 ignoring only the case of the scheme and host and one trailing slash. The kind comes from the
 host and `data/proof_domains.yaml` (`proof_domains.py`) through the pure
 `domain/proofs.classify_url`; the table is filled in task 04.11.
-Still to come: address and birth date (04.9); the name learned from the resume and its parts in
-the context (04.12). They plug into the registry of recognizers and into the first pass.
+Still to come: address and birth date (04.9), which plug into the registry of recognizers. The
+name learned from the resume is done (task 04.12, above).
 
 ## Consequences
 
@@ -169,4 +197,5 @@ the context (04.12). They plug into the registry of recognizers and into the fir
   too, or needs a filter, is for the author to decide.
 - Known limit: `en_core_web_sm` misses some names alone on a line (15 of 100 synthetic en
   resumes kept a part of the name). Task 04.12 learns the name from the header and replaces it
-  everywhere, and the metric of tasks 04.15 and 04.16 counts what is left.
+  everywhere (none left in the same 100 resumes), and the metric of tasks 04.15 and 04.16 counts
+  what is left.
