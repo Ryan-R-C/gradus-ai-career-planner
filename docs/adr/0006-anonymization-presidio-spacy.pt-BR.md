@@ -80,10 +80,20 @@ deles tem de ser travada como qualquer outra dependência.
   cidade") numa só pessoa, o que transformou a cidade em `[NOME]` em 62 de 100 currículos
   sintéticos pt. Cada entidade é cortada nos marcadores da primeira passada e vira `[NOME]`; todo
   outro rótulo (organização, lugar, data etc.) é ignorado, porque a RN-204 os mantém.
-- **Verificação final** (decisão 8): expressões regulares independentes para email, URL (esquema
-  ou `www.`), CPF e telefone (pelo menos nove dígitos, para que um período como "2019-2022" não
-  case) rodam na saída; qualquer ocorrência é `AnonymizationFailure`. Até a tarefa 04.8 substituir
-  telefones e documentos, um texto com um deles falha, do lado seguro.
+- **Verificação final** (decisão 8): na saída, independente das passadas e mais ampla que elas:
+  qualquer `@` ou `＠` de largura total entre dois caracteres que não são espaço (então
+  `nome@localhost` e `nome@[192.168.0.1]` também falham); uma URL com esquema, começando com
+  `www.` ou escrita como `host.tld/caminho` (`github.com/nome`, até a tarefa 04.10 substituí-las);
+  e qualquer sequência de dígitos com espaços, pontos, parênteses, sinais de mais ou hífens entre
+  eles, numa linha, com nove dígitos ou mais (um CPF tem 11, um telefone com código do país e DDD
+  de 9 a 13; uma sequência mais longa pode esconder um). Períodos, datas e versões ("2019-2022",
+  "01/2020 a 03/2023", "Python 3.12.1") têm menos dígitos seguidos, e palavras com pontos
+  ("Node.js", "ASP.NET") não casam. Qualquer ocorrência é `AnonymizationFailure`. Até a tarefa
+  04.8 substituir telefones e documentos, um texto com um deles falha, do lado seguro. Fica para a
+  tarefa 04.8 ou depois: um número local de 8 dígitos sem DDD ("9876-5432") e um email por
+  extenso ("nome (at) domínio"). Falsos positivos do lado seguro: nome de tecnologia seguido de
+  barra ("Node.js/React"), um identificador entre parênteses ("(@nome)") e identificadores longos
+  como um ORCID.
 - **Sem logs, sem disco.** O realçador de contexto do Presidio, que registra em DEBUG as palavras
   em volta de uma entidade, é trocado por um que não muda nada; o reconhecedor de email do
   Presidio, que usa `tldextract` (que pode buscar uma lista de sufixos na rede e guardá-la em
@@ -94,18 +104,31 @@ deles tem de ser travada como qualquer outra dependência.
 
 ### Para as próximas tarefas
 
+A numeração `[LINK_n]` já existe (`_link_number`, em ordem de aparição, continuando os links do
+contexto); a tarefa 04.10 a reaproveita e normaliza o que conta como a mesma URL (maiúsculas no
+host, barra final).
 URLs sem esquema, o tipo do link e `data/proof_domains.yaml` (04.10); telefones e documentos
 (04.8); endereço e data de nascimento (04.9); o nome aprendido do currículo e suas partes no
 contexto (04.12). Elas se encaixam no registro de reconhecedores e na primeira passada.
 
 ## Consequências
 
+- **O spaCy guarda toda string que viu.** O `StringStore` do vocabulário de cada modelo carregado
+  ganha todo token novo de todo texto processado (conferido aqui: um sobrenome sintético está em
+  `nlp.vocab.strings` depois de um texto), então os nomes de todo currículo e mensagem ficam na
+  memória do processo enquanto o motor viver. Nunca é gravado nem registrado em log, mas é dado
+  pessoal em memória além da sessão (RN-803). Próximo passo: reconstruir o motor a cada N textos ou
+  depois de algum tempo, com N ou o tempo a escolher com as medições da tarefa 04.16 (tempo de
+  carga contra memória); registrado como nota na tarefa 04.15 do plano da etapa 4.
+- **Tracebacks guardam o texto.** Os frames de uma `AnonymizationFailure` mantêm o texto bruto nas
+  variáveis locais, embora o erro em si não carregue nenhum. O registro de erros da etapa 8 (e
+  qualquer rastreador de erros) não pode capturar as variáveis locais do traceback.
 - O ambiente do backend cresce cerca de 220 MiB instalados (numpy, blis, spaCy, thinc, setuptools
   e os dois modelos são a maior parte) e o processo cerca de 200 MiB com os dois motores
   carregados.
 - A CI e qualquer máquina precisam de acesso a `github.com` (os arquivos dos releases) no primeiro
   `uv sync`; o hash no `uv.lock` garante os bytes.
-- Limite conhecido, pergunta para o autor: o `pt_core_news_sm` marca como pessoa alguns cargos
+- Limite conhecido, pergunta para o autor (issue #131): o `pt_core_news_sm` marca como pessoa alguns cargos
   com iniciais maiúsculas numa linha própria ("Desenvolvedora Pleno" nos testes, marcado `xfail`
   estrito), então o cargo vira `[NOME]`, contra a RN-204 ("cargos ficam"). A opção (b) da Q-04-1
   (substituir todo nome de pessoa reconhecido) já aceita perder algum contexto; se essa perda

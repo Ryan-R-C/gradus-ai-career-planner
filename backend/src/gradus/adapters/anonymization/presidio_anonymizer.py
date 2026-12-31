@@ -35,6 +35,11 @@ around an entity at DEBUG, is replaced by `_NoContextEnhancer`, Presidio's email
 (which uses tldextract, which may fetch and cache a suffix list) is not used, and the decision
 process tracer stays off. `tests/adapters/anonymization` checks it with caplog at DEBUG.
 
+Memory: spaCy's `StringStore` keeps every token it has seen, names included, while the engine
+lives; rebuilding the engine every N texts is a follow-up (ADR 0006; note on task 04.15). The
+frames of an `AnonymizationFailure` hold the raw text in their locals: error reporting must not
+capture traceback locals (stage 8).
+
 Determinism (decision 9; RN-501): spaCy on the CPU gives the same entities for the same text, and
 the replacements are applied in a fixed order, so the same text, context and language give the
 same result.
@@ -127,26 +132,41 @@ _TRAILING: Final = ".,;:!?)]}>'\""
 _LEFTOVER: Final = re.compile(
     "|".join(
         (
-            # email: anything@anything.anything, broader than _EMAIL
-            r"[\w.%+-]+@[\w-]+\.[\w.-]*\w",
-            # URL: a scheme or www.
+            # email: anything@anything, with the ASCII or the fullwidth at sign; broader than
+            # _EMAIL on purpose ("name@localhost", "name@[192.168.0.1]", "name＠example.org")
+            r"\S[@\uff20]\S",
+            # URL with a scheme or starting with www.
             r"\b[a-z][a-z0-9+.-]*://\S",
             r"\bwww\.\S",
-            # CPF, with or without punctuation
-            r"(?<![\d.])\d{3}[.\s]?\d{3}[.\s]?\d{3}[-.\s]?\d{2}(?![\d])",
-            # phone: optional country code, area code of 2 or 3 digits, 3 to 5 + 4 digits
-            r"(?<![\d.])(?:\+\d{1,3}[\s.-]?)?\(?\d{2,3}\)?[\s.-]?\d{3,5}[\s.-]?\d{4}(?![\d])",
+            # URL without a scheme: host.tld/ ("github.com/name"); task 04.10 replaces these
+            r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/",
         )
     ),
     re.IGNORECASE,
 )
-"""RN-205: personal data that must never be left in the output. At least nine digits for a
-phone number, so periods such as "2019-2022" do not match."""
+"""RN-205: emails and URLs that must never be left in the output. Spelled-out forms such as
+"name (at) example.org" are not caught; they are for task 04.8 or later. A technology name with
+a slash after it ("Node.js/React") also matches and fails, on the safe side."""
+
+_DIGIT_RUN: Final = re.compile(r"\+?\d(?:[ \t\u00a0.()+-]{0,3}\d)*")
+"""Digits with spaces, dots, parentheses, plus signs or hyphens between them, on one line."""
+
+_MIN_LEFTOVER_DIGITS: Final = 9
+"""RN-205: a run of digits this long or longer is taken as a CPF (11 digits) or a phone number
+(9 to 13 digits with country and area code), or as several numbers written together, which may
+hide one. Dates, periods and versions have fewer digits in a run ("2019-2022", "01/2020 a
+03/2023", "Python 3.12.1"). An 8-digit local number without area code ("9876-5432") is not
+caught here: it is task 04.8's, with the phone recognizer."""
 
 
 def has_personal_data_left(text: str) -> bool:
     """RN-205 (decision 8): whether an email, URL, CPF or phone number is left in `text`."""
-    return _LEFTOVER.search(text) is not None
+    if _LEFTOVER.search(text) is not None:
+        return True
+    return any(
+        sum(c.isdigit() for c in run.group()) >= _MIN_LEFTOVER_DIGITS
+        for run in _DIGIT_RUN.finditer(text)
+    )
 
 
 @dataclass(frozen=True, slots=True)

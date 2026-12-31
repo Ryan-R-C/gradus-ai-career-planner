@@ -80,10 +80,19 @@ to be locked like any other dependency.
   into one person, which turned the city into `[NOME]` in 62 of 100 synthetic pt resumes. Each
   entity is cut at the markers of the first pass and becomes `[NOME]`; every other label
   (organization, place, date, and so on) is ignored, because RN-204 keeps them.
-- **Final check** (decision 8): independent regular expressions for email, URL (scheme or
-  `www.`), CPF and phone number (at least nine digits, so that a period such as "2019-2022" does
-  not match) run on the output; any match is an `AnonymizationFailure`. Until task 04.8 replaces
-  phone numbers and documents, a text with one of them fails, on the safe side.
+- **Final check** (decision 8): on the output, independently of the passes, and broader than
+  them: any `@` or fullwidth `＠` between two non-space characters (so `name@localhost` and
+  `name@[192.168.0.1]` fail too); a URL with a scheme, starting with `www.` or written as
+  `host.tld/path` (`github.com/name`, until task 04.10 replaces those); and any run of digits
+  with spaces, dots, parentheses, plus signs or hyphens between them, on one line, with nine
+  digits or more (a CPF has 11, a phone number with country and area code 9 to 13; a longer run
+  may hide one). Periods, dates and versions ("2019-2022", "01/2020 a 03/2023", "Python 3.12.1")
+  have fewer digits in a run, and words with dots ("Node.js", "ASP.NET") do not match. Any match
+  is an `AnonymizationFailure`. Until task 04.8 replaces phone numbers and documents, a text with
+  one of them fails, on the safe side. Not caught here, left to task 04.8 or later: an 8-digit
+  local number without area code ("9876-5432") and an email spelled out ("name (at) domain").
+  False positives on the safe side: a technology name followed by a slash ("Node.js/React"), a
+  handle in parentheses ("(@name)") and long identifiers such as an ORCID.
 - **No logs, no disk.** Presidio's context enhancer, which logs the words around an entity at
   DEBUG, is replaced by one that changes nothing; Presidio's email recognizer, which uses
   `tldextract` (which may fetch a suffix list from the network and cache it on disk), is not
@@ -94,18 +103,31 @@ to be locked like any other dependency.
 
 ### Left to later tasks
 
+`[LINK_n]` numbering already exists (`_link_number`, in order of appearance, continuing the
+context's links); task 04.10 reuses it and normalizes what counts as the same URL (host case,
+trailing slash).
 URLs without a scheme, the link kind and `data/proof_domains.yaml` (04.10); phone numbers and
 documents (04.8); address and birth date (04.9); the name learned from the resume and its parts in
 the context (04.12). They plug into the registry of recognizers and into the first pass.
 
 ## Consequences
 
+- **spaCy keeps every string it has seen.** The vocabulary's `StringStore` of each loaded model
+  gains every new token of every text processed (checked here: a synthetic surname is in
+  `nlp.vocab.strings` after one text), so the names of every resume and message stay in the
+  process's memory for as long as the engine lives. It is never written or logged, but it is
+  personal data in memory beyond the session (RN-803). Follow-up: rebuild the engine every N
+  texts or after some time, with N or the time to be chosen with the measurements of task 04.16
+  (load time against memory); recorded as a note on task 04.15 in the stage 4 plan.
+- **Tracebacks hold the text.** The frames of an `AnonymizationFailure` keep the raw text in
+  their local variables, although the error itself carries none. Stage 8 error reporting (and
+  any error tracker) must not capture traceback locals.
 - The backend's environment grows by about 220 MiB installed (numpy, blis, spaCy, thinc,
   setuptools and the two models are most of it) and the process by about 200 MiB once both
   engines are loaded.
 - CI and any machine need access to `github.com` (the release assets) on the first `uv sync`; the
   hash in `uv.lock` guarantees the bytes.
-- Known limit, question for the author: `pt_core_news_sm` tags some title-cased job titles on
+- Known limit, question for the author (issue #131): `pt_core_news_sm` tags some title-cased job titles on
   their own line as a person ("Desenvolvedora Pleno" in the tests, marked `xfail` strict), so the
   title becomes `[NOME]`, against RN-204 ("job titles stay"). Option (b) of Q-04-1 (replace every
   recognized person's name) already accepts losing some context; whether this loss is accepted

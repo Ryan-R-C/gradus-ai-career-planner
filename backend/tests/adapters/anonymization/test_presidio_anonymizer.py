@@ -145,7 +145,7 @@ def test_rn204_url_is_replaced_whole_before_anything_else(
     assert result.count(MarkerType.LINK) == 2
 
 
-def test_rn204_url_numbering_continues_the_session_context(anonymizer: PresidioAnonymizer) -> None:
+def test_rn206_url_numbering_continues_the_session_context(anonymizer: PresidioAnonymizer) -> None:
     person = generate(8, "en")
     first, second = person.proof_urls
     context = AnonymizationContext(links=(first,))
@@ -225,8 +225,8 @@ TITLE_CASED_ROLES = (
             strict=True,
             reason=(
                 "known limit of pt_core_news_sm: it tags this title-cased job title on its own "
-                "line as PER, so it becomes [NOME] (RN-204 says job titles stay); recorded in "
-                "docs/adr/0006 as a question for the author"
+                "line as PER, so it becomes [NOME] (RN-204 says job titles stay); rule question "
+                "#131, docs/adr/0006"
             ),
         ),
     ),
@@ -396,6 +396,59 @@ def test_rn205_final_check_finds_email_url_cpf_and_phone(
         assert has_personal_data_left(f"Dado: {value}.")
 
 
+def _phone_layouts(person: SyntheticPersonalData) -> tuple[str, ...]:
+    """Other ways people write the generated mobile number (area code + 9 + 8 digits)."""
+    digits = person.phone
+    area, nine, first, last = digits[:2], digits[2], digits[3:7], digits[7:]
+    return (
+        f"({area}) {nine} {first}-{last}",
+        f"+55 {area} {nine} {first} {last}",
+        f"+55 ({area}) {nine}{first}.{last}",
+        f"{area}.{nine}{first}.{last}",
+    )
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_rn205_final_check_finds_phone_in_other_layouts(seed: int) -> None:
+    for layout in _phone_layouts(generate(seed, "pt")):
+        assert has_personal_data_left(f"Telefone: {layout}")
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_rn205_final_check_finds_cpf_glued_to_a_word(seed: int) -> None:
+    cpf = generate(seed, "pt").value("cpf")
+    assert has_personal_data_left(f"CPF.{cpf}")
+    assert has_personal_data_left(f"CPF:{cpf.replace('.', ' ')}")
+
+
+def test_rn205_final_check_finds_toll_free_style_number() -> None:
+    """11 digits, so the digit count catches it although 04.8 has not written its recognizer."""
+    person = generate(3, "pt")
+    assert has_personal_data_left(f"Ligue 0800 {person.phone[3:6]} {person.phone[6:10]}")
+
+
+def test_rn205_final_check_finds_url_without_scheme() -> None:
+    person = generate(12, "pt")
+    handle = person.value("first_name", "no_accents").lower()
+    for url in (
+        f"linkedin.com/in/{handle}-dados",
+        f"github.com/{handle}",
+        "portfolio.example.org/x",
+    ):
+        assert has_personal_data_left(f"Perfil: {url}")
+
+
+@pytest.mark.parametrize(
+    "email",
+    ["{local}@localhost", "{local}@[192.168.0.1]", "{local}\uff20example.org"],
+    ids=["no dot", "ip literal", "fullwidth at"],
+)
+def test_rn205_final_check_finds_email_outside_the_pass_1_pattern(email: str) -> None:
+    local = generate(13, "pt").value("first_name", "no_accents").lower()
+    text = email.format(local=local)
+    assert has_personal_data_left(f"Contato {text}")
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -403,6 +456,10 @@ def test_rn205_final_check_finds_email_url_cpf_and_phone(
         "Experiência de 2019-2022 e 03/2021 a 06/2026, Python 3.12, equipe de 8 pessoas.",
         "Node.js, ASP.NET, Vue.js e C# em 2018 - 2020; 1.500 pedidos por dia.",
         "B.Sc. in Information Systems (2014 to 2018), GPA 3.8.",
+        "Período: 01/2020 a 03/2023; (2014 - 2018); 15.03.2020; 2019-03-15.",
+        "Python 3.12.1, Java 21, Kubernetes 1.29, PostgreSQL 16.4 e .NET 8.",
+        "Ferramentas: Node.js, ASP.NET, Socket.IO, Vue.js e Next.js.",
+        "Equipe de 12 pessoas, 3 squads, 99.9% de disponibilidade.",
     ],
 )
 def test_rn205_final_check_accepts_markers_and_experience_numbers(text: str) -> None:
@@ -470,6 +527,34 @@ def test_rn208_anonymizer_does_not_write_to_disk(
     PresidioAnonymizer().anonymize(resume, EMPTY, language=PT)
 
     assert writes == []
+
+
+# ---------------------------------------------------------------- recognizers in use
+
+
+def test_rn208_only_gradus_recognizers_and_no_tldextract(
+    monkeypatch: pytest.MonkeyPatch, fresh_engines: None
+) -> None:
+    """Presidio's predefined recognizers are not loaded: its email recognizer calls tldextract,
+    which may fetch a suffix list from the network and cache it on disk."""
+    import tldextract
+    from presidio_analyzer.predefined_recognizers import SpacyRecognizer
+
+    def no_tldextract(*_: object, **__: object) -> None:
+        raise AssertionError("tldextract must not be used")
+
+    monkeypatch.setattr(tldextract, "extract", no_tldextract)
+    monkeypatch.setattr(tldextract.TLDExtract, "__call__", no_tldextract)
+    person, resume = RESUMES[PT]
+
+    output = PresidioAnonymizer().anonymize(resume, EMPTY, language=PT).text.text
+
+    assert person.email not in output
+    for (language, _model), engine in presidio_anonymizer._engines.items():
+        recognizers = engine.registry.recognizers
+        assert [type(r) for r in recognizers] == [SpacyRecognizer]
+        assert [r.supported_entities for r in recognizers] == [["PERSON"]]
+        assert language == "pt"
 
 
 # ---------------------------------------------------------------- engine lifetime
