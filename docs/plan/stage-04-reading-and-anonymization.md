@@ -118,7 +118,7 @@ in parallel.
     01.2, with override by environment variable.
   - Done when: `uv run pytest tests/domain/test_resume.py` and `uv run mypy src` pass.
 
-- [ ] **04.4 Reading pasted text and DOCX in memory** · RN-201, RN-202, RN-204, RN-208 · Size M · Depends on: 04.1, 04.3 · Partial block: Q-04-4 (pages of DOCX and text)
+- [x] **04.4 Reading pasted text and DOCX in memory** · RN-201, RN-202, RN-204, RN-208 · Size M · Depends on: 04.1, 04.3 · Partial block: Q-04-4 (pages of DOCX and text)
   - Test first: `test_rn201_pasted_text_accepted`; `test_rn201_docx_read_in_memory` (DOCX
     built in the test with python-docx from a synthetic case: paragraphs, tables,
     header and footer in document order); `test_rn204_docx_discards_images` (minimal PNG image
