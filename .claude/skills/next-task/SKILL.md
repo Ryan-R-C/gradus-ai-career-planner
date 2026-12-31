@@ -30,7 +30,7 @@ If `$ARGUMENTS` has an id, use that task. Otherwise, in `docs/plan/README.md` an
 **first `- [ ]` task** that:
 
 - belongs to the stage in progress (or to the next one, if the current one is done);
-- has its dependencies done (`- [x]` on `origin/main`; an open, unmerged PR does not count);
+- has its dependencies done (`- [x]` on `origin/main`, or in an open PR of the stack the new branch is based on);
 - is not blocked by an open `duvida-rn` issue;
 - has no open PR (look for the id in the branch or the title of the open PRs, with the command
   above; older branches are named `etapa-NN/...`, newer ones `stage-NN/...`).
@@ -40,8 +40,12 @@ If none is free, stop and say which `duvida-rn` issues are holding the work.
 ## 2. Prepare
 
 ```bash
-git fetch origin && git switch -c stage-NN/<id>-<slug> origin/main
+# one worktree per task, from the last open PR of the stack (origin/main when none is open)
+git fetch origin && git worktree add -b stage-NN/<id>-<slug> <scratchpad>/wt/<id> origin/<base>
+cd <scratchpad>/wt/<id>/backend && uv sync --locked
 ```
+
+The PR's base is that same branch, and its first line gives the merge order (`CLAUDE.md`, "Stacked PRs").
 
 Read the task, the RN it cites (full text in `docs/business-rules.md`) and the code it touches.
 
