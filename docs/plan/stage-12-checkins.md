@@ -108,6 +108,11 @@ Each task becomes a `stage-12/<slug>` branch and a PR. Execution order from top 
     `test_rn814_checkin_pauses_at_cost_ceiling_and_does_not_count_as_analysis`.
   - Implementation: `use_cases/do_checkin.py` with fake ports; session in CHECKIN until COMPLETED;
     a link confirmed by the person becomes a public proof only as reinforcement.
+  - Note (from the 04.14 review, Q-04-3 (a), answered in #5): a check-in has no resume in the
+    session, so its messages cannot use `anonymize_message` (which needs a `SessionMemory`);
+    they need another entry point that runs the anonymizer with entity recognition only (no
+    name parts and no name learned from the message, links numbered from 1 in the check-in),
+    plus the metric of Q-04-3 (c).
   - Blocked by: Q-12-6 (only the gap reclassification and the RESUME_ADJUSTMENT from new evidence).
   - Done when: the tests pass; review by `privacy-guardian` with no findings.
 

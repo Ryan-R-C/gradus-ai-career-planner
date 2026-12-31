@@ -234,6 +234,10 @@ Each task becomes a `stage-08/<id>-<slug>` branch and a PR. Execution order from
     and evidenced level, self-perception, and current role, experiences, observed competencies and
     public proofs in JSONB); repository for the ports that stage 5 uses in memory; migration;
     `rn803_map.py` updated.
+  - Note (from the 04.14 review, RN-302): a message's `source_id` (`message_<n>`) is unique only
+    within one session; a later session or check-in starts again at `message_1`. Stored
+    conversation evidence needs its `source_id` qualified (by session or profile version) so
+    that two sessions' ids do not collide.
   - Done when: `uv run pytest -m db -q` passes.
 
 - [ ] **08.12 Persistence of goal, assessments, gaps and session state** · RN-803, RN-501, RN-410, RN-514 · Size M · Depends on: 08.11
@@ -268,6 +272,10 @@ Each task becomes a `stage-08/<id>-<slug>` branch and a PR. Execution order from
   - Implementation: the option from the answer for keeping the `SessionMemory` between requests,
     with discarding when the plan is generated (07.27), on expiry and when the account is deleted
     (08.15).
+  - Note (from the 04.14 review, RN-206, RN-302): `anonymize_message` returns a new
+    `SessionMemory` and the old one becomes stale (`StaleSessionMemory`); keep only the newest,
+    and serialize the message requests of one session (the stale check and the advance are not
+    atomic across threads).
   - Done when: the tests pass and the `privacy-guardian` review has no findings.
 
 - [ ] **08.15 Delete my account** · RN-805, RN-803 · Size M · Depends on: 08.11, 08.12, 08.13

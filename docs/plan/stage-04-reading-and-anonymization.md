@@ -300,7 +300,7 @@ in parallel.
     `test_rn201_empty_docx_or_pasted_text_rejects` is marked `skip` with #117, so the task stays
     open until the answer.
 
-- [x] **04.14 Messages through the same anonymizer** · RN-207, RN-205, RN-206 · Size S · Depends on: 04.12, 04.13
+- [x] **04.14 Messages through the same anonymizer** · RN-207, RN-205, RN-206, RN-302 · Size S · Depends on: 04.12, 04.13
   - Test first: `test_rn207_message_with_name_learned_from_resume_becomes_marker`;
     `test_rn207_message_with_email_and_phone_becomes_marker`;
     `test_rn207_link_in_message_continues_the_session_numbering`;
@@ -318,10 +318,27 @@ in parallel.
     and `analyze_resume.py` re-exports it). The memory is immutable, so `PreparedMessage` holds
     the `AnonymizedMessage` (anonymized text and `source_id` only), the new `SessionMemory`
     (resume's name parts, links continued, `message_count` + 1) and the marker counts. The
-    `source_id` is `message_<n>`, from the memory's `message_count` (no clock, no randomness);
-    the resume's `source_id` cannot take that form. The engine uses the memory's
-    `resume_language` (decision 6). A result whose links do not start with the session's is an
-    `AnonymizationFailed` (RN-206).
+    engine uses the memory's `resume_language` (decision 6).
+  - `source_id`: `message_<n>`, from the memory's `message_count` (no clock, no randomness); the
+    resume's `source_id` cannot take that form. The origin CONVERSATION is implied by the
+    `message_` prefix and is not stored in `AnonymizedMessage`; stages 5 and 6 build the
+    `TextSource(origin=CONVERSATION)` (note in 06.2). The ids are unique per session only (note
+    in 08.11).
+  - Stale memory: every memory derived from the same resume shares a private lineage; a memory
+    that already produced a newer one raises `StaleSessionMemory` (no text) before the
+    anonymizer runs, since reusing it would repeat a `source_id` and give one `[LINK_n]` two
+    URLs. Callers must keep only the returned memory; concurrent calls in one session must be
+    serialized (stage 8, note in 08.14). A failed message leaves the memory current.
+  - Result guards (RN-205, RN-206): `AnonymizationFailed` when the result is not an
+    `AnonymizationResult` with an `AnonymizedText` and an `AnonymizationContext`, when its links
+    do not start with the session's, when a new link is not a URL-shaped literal piece of the
+    message, or when the new links are not exactly the new `[LINK_n]` numbers in the output.
+  - `test_privacy.py` bans `AnonymizedText`, `AnonymizedMessage` and `PreparedMessage` in
+    `adapters/persistence` (RN-803: messages are never stored; an evidence excerpt is stored
+    as the plain `str` of `Evidence.excerpt`).
+  - Open questions, behaviour unchanged until answered: #140 (message language: the resume's or
+    the message's; today the resume's, decision 6) and #141 (resume without a name: adopt a
+    name given in a message? today never, per the 04.12 note).
 
 - [ ] **04.15 Metric of personal data that reaches the LLM** · RN-904, RN-901, RN-804 · Size M · Depends on: 03.2, 04.13, 04.14 · Partial block: Q-04-1, Q-04-2 (counting third-party names and isolated parts of the name)
   - Test first: `test_rn904_cpf_without_punctuation_counts_as_leak`;
