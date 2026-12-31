@@ -373,13 +373,72 @@ PRINT = {"print", "builtins.print"}
 STANDARD_STREAMS = {"sys.stdout", "sys.stderr", "sys.__stdout__", "sys.__stderr__"}
 
 
-def find_logging_or_print(tree: ast.Module, package: str | None = None) -> list[Violation]:
+LIBRARY_LOG_SILENCERS = {"adapters/reading/pdf_reader.py": "pypdf"}
+"""RN-804 (task 04.5): a module that may `import logging` only to mute a library that logs parts
+of the document. There, `import logging` is allowed when every use of `logging` is the statement
+`logging.getLogger("<library>").setLevel(...)`; any other use, a `from logging import ...`, or a
+logging method keeps it a violation. Muting emits nothing; it keeps the library from emitting."""
+
+
+def _muted_logging_name(node: ast.AST, library: str) -> ast.Name | None:
+    """The `logging` name of `logging.getLogger("<library>").setLevel(...)`, or None."""
+    if not (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "setLevel"
+    ):
+        return None
+    inner = node.func.value
+    if (
+        isinstance(inner, ast.Call)
+        and isinstance(inner.func, ast.Attribute)
+        and inner.func.attr == "getLogger"
+        and isinstance(inner.func.value, ast.Name)
+        and inner.func.value.id == "logging"
+        and len(inner.args) == 1
+        and not inner.keywords
+        and isinstance(inner.args[0], ast.Constant)
+        and inner.args[0].value == library
+    ):
+        return inner.func.value
+    return None
+
+
+def _muting_import_lines(tree: ast.Module, library: str | None) -> set[int]:
+    """The lines of `import logging` allowed by `LIBRARY_LOG_SILENCERS`: none unless every use of
+    the `logging` name is a mute call for `library`."""
+    if library is None:
+        return set()
+    lines = {
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        and any(alias.name == "logging" and alias.asname is None for alias in node.names)
+    }
+    allowed_uses = {
+        id(name)
+        for node in ast.walk(tree)
+        if (name := _muted_logging_name(node, library)) is not None
+    }
+    uses = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "logging"]
+    if not uses or any(id(node) not in allowed_uses for node in uses):
+        return set()
+    return lines
+
+
+def find_logging_or_print(
+    tree: ast.Module, package: str | None = None, *, silenced_library: str | None = None
+) -> list[Violation]:
     """RN-804: logging (direct or through a helper), warnings, tracebacks, `print` and the
-    standard streams, as (line, reason)."""
+    standard streams, as (line, reason). With `silenced_library`, `import logging` used only to
+    mute that library's logger is allowed (`LIBRARY_LOG_SILENCERS`)."""
     names = _Names(tree, package)
     violations: list[Violation] = []
+    muting_lines = _muting_import_lines(tree, silenced_library)
     for line, module in _imported_modules(tree, package):
         parts = module.split(".")
+        if module == "logging" and line in muting_lines:
+            continue
         if parts[0] in LOG_MODULES:
             violations.append((line, f"imports {module}, which writes text to a log or console"))
         elif parts[0] == "gradus" and set(parts[1:]) & LOG_HELPER_MODULE_PARTS:
@@ -845,8 +904,23 @@ def test_rn804_llm_adapters_raise_client_error_from_none_inside_except() -> None
 
 
 def test_rn804_reading_and_anonymization_do_not_use_logging_or_print() -> None:
-    violations = _report(_python_files(LOG_FREE_FOLDERS), find_logging_or_print)
+    violations = [
+        f"{file.relative_to(ROOT)}:{line}: {message}"
+        for file in _python_files(LOG_FREE_FOLDERS)
+        for line, message in find_logging_or_print(
+            _parse(file),
+            package=_package_of(file),
+            silenced_library=LIBRARY_LOG_SILENCERS.get(file.relative_to(ROOT).as_posix()),
+        )
+    ]
     assert not violations, "RN-804: no text in logs or console:\n" + "\n".join(violations)
+
+
+def test_rn804_library_log_silencers_exist_in_scanned_folders() -> None:
+    """A typo in `LIBRARY_LOG_SILENCERS` would leave an allowance pointing at nothing."""
+    for module in LIBRARY_LOG_SILENCERS:
+        assert (ROOT / module).is_file(), module
+        assert any(_is_under(ROOT / module, folder) for folder in LOG_FREE_FOLDERS), module
 
 
 def test_rn205_anonymized_text_is_only_built_in_the_anonymizer() -> None:
@@ -1003,6 +1077,39 @@ LOGGING_ALLOWED = {
     "logarithm": "import math\nmath.log(x)",
     "log_attribute_read": "level = record.info_count",
 }
+
+
+MUTE = 'import logging\n\ndef read():\n    logging.getLogger("pypdf").setLevel(100)\n'
+"""The one use of `logging` that `LIBRARY_LOG_SILENCERS` allows."""
+
+NOT_MUTING = {
+    "other_library": MUTE.replace('"pypdf"', '"other"'),
+    "root_logger": MUTE.replace('"pypdf"', ""),
+    "lower_level_kept_by_name": MUTE + "logging.DEBUG\n",
+    "handler_added": MUTE + 'logging.getLogger("pypdf").addHandler(handler)\n',
+    "logger_kept": MUTE + 'pdf_logger = logging.getLogger("pypdf")\n',
+    "basic_config": MUTE + "logging.basicConfig()\n",
+    "log_method": MUTE + 'logging.getLogger("pypdf").warning(text)\n',
+    "from_import": 'from logging import getLogger\ngetLogger("pypdf").setLevel(100)\n',
+    "aliased_import": 'import logging as log\nlog.getLogger("pypdf").setLevel(100)\n',
+    "warnings_too": MUTE + "import warnings\n",
+}
+
+
+def _check_silencing(source: str) -> list[Violation]:
+    return find_logging_or_print(
+        ast.parse(source), package=SNIPPET_PACKAGE, silenced_library="pypdf"
+    )
+
+
+def test_rn804_checker_allows_only_muting_a_library_logger() -> None:
+    assert _check_silencing(MUTE) == []
+    assert _check(find_logging_or_print, MUTE), "without the allowance, the import is flagged"
+
+
+@pytest.mark.parametrize("source", NOT_MUTING.values(), ids=NOT_MUTING.keys())
+def test_rn804_checker_flags_logging_beyond_muting(source: str) -> None:
+    assert _check_silencing(source)
 
 
 @pytest.mark.parametrize("source", LOGGING.values(), ids=LOGGING.keys())

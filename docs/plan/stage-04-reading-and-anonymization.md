@@ -131,7 +131,7 @@ in parallel.
     path.
   - Done when: `uv run pytest tests/adapters/reading` passes.
 
-- [ ] **04.5 Reading PDF with a text layer** · RN-201, RN-202, RN-208 · Size M · Depends on: 04.4 · Partial block: Q-04-5 (threshold for a partially scanned PDF)
+- [x] **04.5 Reading PDF with a text layer** · RN-201, RN-202, RN-208 · Size M · Depends on: 04.4 · Partial block: Q-04-5 (threshold for a partially scanned PDF)
   - Test first: `test_rn201_pdf_with_text_extracts_the_text`;
     `test_rn201_pdf_without_text_rejects_asking_for_docx_or_text` (blank page generated with
     pypdf in the test); `test_rn202_pdf_reports_number_of_pages`;
