@@ -15,6 +15,7 @@ import warnings
 from pathlib import Path
 
 import pytest
+import yaml
 
 from gradus.adapters.llm.prompts import (
     PROMPTS_DIRECTORY,
@@ -238,7 +239,8 @@ def test_rn908_version_must_be_a_positive_integer(version: int) -> None:
     [
         ("No header {{note}}\n", "header"),
         ("---\nperson_variables: note\nNo closing line {{note}}\n", "header"),
-        ("---\nperson_variables: note\ntemperature: 0\n---\n{{note}}\n", "header"),
+        ("---\nperson_variables: note\nmodel: any\n---\n{{note}}\n", "header"),
+        ("---\nperson_variables: note\nperson_variables: note\n---\n{{note}}\n", "twice"),
         ("---\n---\n{{note}}\n", "person_variables"),
         ("---\nperson_variables: note, note\n---\n{{note}}\n", "twice"),
         ("---\nperson_variables: Note\n---\n{{Note}}\n", "variable name"),
@@ -248,13 +250,96 @@ def test_rn908_version_must_be_a_positive_integer(version: int) -> None:
         ("---\nperson_variables:\n---\nnote}}\n", "placeholder"),
     ],
 )
-def test_rn204_invalid_prompt_header_or_placeholders_fail_at_load(
+def test_rn908_invalid_prompt_header_or_placeholders_fail_at_load(
     prompts: Path, content: str, reason: str
 ) -> None:
     _write_prompt(prompts, "broken", "v1", content)
 
     with pytest.raises(PromptError, match=reason):
         load_prompt("broken", directory=prompts)
+
+
+def test_rn908_prompt_exposes_the_file_sha256_and_fingerprint() -> None:
+    prompt = load_prompt("sample_note", version=1, directory=FIXTURES)
+    digest = _sha256(FIXTURES / "sample_note" / "v1.md")
+
+    assert prompt.sha256 == digest
+    assert prompt.fingerprint == f"sample_note@v1#{digest[:12]}"
+    assert digest[:8] in repr(prompt)
+
+
+def test_rn908_in_place_edit_of_a_registered_version_changes_the_fingerprint(
+    prompts: Path,
+) -> None:
+    """The registry is not append-only: a file edited together with its hash still loads, but
+    its fingerprint changes, so it cannot hide in the RN-501 cache or the RN-908 report."""
+    before = load_prompt("sample_note", version=1, directory=prompts)
+    file = prompts / "sample_note" / "v1.md"
+    file.write_text(file.read_text(encoding="utf-8") + "Edited in place.\n", encoding="utf-8")
+    _register(prompts, "sample_note", "v1", file)
+
+    after = load_prompt("sample_note", version=1, directory=prompts)
+
+    assert registry_problems(prompts) == []
+    assert after.version == before.version
+    assert after.fingerprint != before.fingerprint
+    assert after.sha256 == _sha256(file)
+
+
+def test_rn908_rendered_prompt_carries_sha256_and_fingerprint() -> None:
+    prompt = load_prompt("sample_note", directory=FIXTURES)
+
+    rendered = render(prompt, _note_variables())
+
+    assert rendered.sha256 == prompt.sha256
+    assert rendered.fingerprint == prompt.fingerprint
+    assert prompt.sha256[:8] in repr(rendered)
+
+
+def test_prompts_temperature_is_none_without_the_header_key() -> None:
+    assert load_prompt("sample_note", directory=FIXTURES).temperature is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [("0", 0.0), ("0.0", 0.0), ("0.7", 0.7), ("2", 2.0), ("2.00", 2.0)]
+)
+def test_prompts_temperature_header_is_read(prompts: Path, value: str, expected: float) -> None:
+    _write_prompt(
+        prompts, "tempered", "v1", f"---\ntemperature: {value}\nperson_variables:\n---\nx\n"
+    )
+
+    assert load_prompt("tempered", directory=prompts).temperature == expected
+
+
+@pytest.mark.parametrize(
+    "value", ["", "2.1", "3", "-0", "-1", "00", ".5", "1.", "1e0", "abc", "nan", "\u0661", "0,5"]
+)
+def test_prompts_invalid_temperature_fails_at_load(prompts: Path, value: str) -> None:
+    _write_prompt(
+        prompts, "tempered", "v1", f"---\nperson_variables:\ntemperature: {value}\n---\nx\n"
+    )
+
+    with pytest.raises(PromptError, match="temperature"):
+        load_prompt("tempered", directory=prompts)
+
+
+def test_rn908_registry_rejects_duplicate_keys(prompts: Path) -> None:
+    digest = _sha256(prompts / "sample_note" / "v1.md")
+    duplicated = f'{{"sample_note": {{"v1": "{digest}", "v1": "{digest}"}}}}'
+    (prompts / "versions.json").write_text(duplicated, encoding="utf-8")
+
+    problems = registry_problems(prompts)
+
+    assert len(problems) == 1
+    assert "duplicate" in problems[0]
+    with pytest.raises(PromptError, match="duplicate"):
+        load_prompt("sample_note", version=1, directory=prompts)
+
+
+def test_rn908_registry_rejects_duplicate_prompt_names(prompts: Path) -> None:
+    (prompts / "versions.json").write_text('{"a": {}, "a": {}}', encoding="utf-8")
+
+    assert any("duplicate" in problem for problem in registry_problems(prompts))
 
 
 def test_rn804_prompt_repr_does_not_show_the_text() -> None:
@@ -306,7 +391,26 @@ def test_rn204_non_person_variable_must_be_plain_text(value: object) -> None:
         render(prompt, _note_variables(language=value))
 
 
-def test_rn204_render_missing_variable_raises() -> None:
+class _TextSubclass(str):
+    __slots__ = ()
+
+
+def test_rn204_non_person_variable_rejects_str_subclasses() -> None:
+    prompt = load_prompt("sample_note", directory=FIXTURES)
+
+    with pytest.raises(TypeError, match="language"):
+        render(prompt, _note_variables(language=_TextSubclass("Português")))
+
+
+def test_rn204_person_variable_requires_text_inside_anonymized_text() -> None:
+    prompt = load_prompt("sample_note", directory=FIXTURES)
+    hollow = AnonymizedText(3)  # type: ignore[arg-type]
+
+    with pytest.raises(TypeError, match="note"):
+        render(prompt, _note_variables(note=hollow))
+
+
+def test_prompts_render_missing_variable_raises() -> None:
     prompt = load_prompt("sample_note", directory=FIXTURES)
     variables = _note_variables()
     del variables["language"]
@@ -315,7 +419,7 @@ def test_rn204_render_missing_variable_raises() -> None:
         render(prompt, variables)
 
 
-def test_rn204_render_extra_variable_raises() -> None:
+def test_prompts_render_extra_variable_raises() -> None:
     prompt = load_prompt("sample_note", directory=FIXTURES)
 
     with pytest.raises(ValueError, match=r"unexpected.*surplus") as error:
@@ -349,7 +453,7 @@ def test_rn804_rendered_prompt_repr_does_not_show_text() -> None:
         assert "sample_note@v2" in shown
 
 
-def test_rn204_prompt_is_immutable() -> None:
+def test_prompts_prompt_is_immutable() -> None:
     prompt = load_prompt("sample_note", directory=FIXTURES)
 
     with pytest.raises(AttributeError):
@@ -358,15 +462,25 @@ def test_rn204_prompt_is_immutable() -> None:
 
 
 # ---------------------------------------------------------------- RN-901: no case text in prompts
+#
+# The stage 3 cases are YAML files in `evaluation/data/<MATRIX_ID>/<case_id>.yaml`. The persona
+# scripts live in the same case files, so scanning them covers resumes and scripted answers.
+# YAML and JSON files are loaded and only their string values are scanned (recursively), so keys
+# and structure never form a sequence; `.md` and `.txt` files are scanned as raw text. The
+# `{{...}}` markers (synthetic data in the cases, placeholders in the prompts) are removed before
+# the words are counted.
 
 SEQUENCE_LENGTH = 8
 """No sequence of 8 words from the stage 3 cases may appear in a prompt (task 05.3)."""
 
-CASE_SUFFIXES = (".yaml", ".yml", ".json", ".md", ".txt")
+STRUCTURED_SUFFIXES = (".yaml", ".yml", ".json")
+RAW_SUFFIXES = (".md", ".txt")
+_MARKER = re.compile(r"\{\{.*?\}\}", re.DOTALL)
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"\w+", unicodedata.normalize("NFC", text).casefold())
+    without_markers = _MARKER.sub(" ", unicodedata.normalize("NFC", text))
+    return re.findall(r"\w+", without_markers.casefold())
 
 
 def _sequences(text: str) -> set[tuple[str, ...]]:
@@ -377,18 +491,66 @@ def _sequences(text: str) -> set[tuple[str, ...]]:
     }
 
 
-def _case_files() -> list[Path]:
-    if not EVALUATION_DATA.is_dir():
+def _string_values(data: object) -> list[str]:
+    """Every string value in loaded YAML or JSON, recursively; mapping keys are skipped."""
+    if isinstance(data, str):
+        return [data]
+    if isinstance(data, dict):
+        return [text for value in data.values() for text in _string_values(value)]
+    if isinstance(data, list | tuple):
+        return [text for item in data for text in _string_values(item)]
+    return []
+
+
+def _case_texts(file: Path) -> list[str]:
+    content = file.read_text(encoding="utf-8")
+    if file.suffix == ".json":
+        return _string_values(json.loads(content))
+    if file.suffix in STRUCTURED_SUFFIXES:
+        return _string_values(list(yaml.safe_load_all(content)))
+    return [content]
+
+
+def _case_files(data: Path = EVALUATION_DATA) -> list[Path]:
+    if not data.is_dir():
         return []
-    return sorted(
-        file
-        for file in EVALUATION_DATA.rglob("*")
-        if file.is_file() and file.suffix in CASE_SUFFIXES
+    suffixes = STRUCTURED_SUFFIXES + RAW_SUFFIXES
+    return sorted(file for file in data.rglob("*") if file.is_file() and file.suffix in suffixes)
+
+
+def _prompt_files(directory: Path = PROMPTS_DIRECTORY) -> list[Path]:
+    return sorted(file for file in directory.rglob("*.md") if file.is_file())
+
+
+def _has_prompts(directory: Path = PROMPTS_DIRECTORY) -> bool:
+    registry = json.loads((directory / "versions.json").read_text(encoding="utf-8"))
+    return bool(registry) or bool(_prompt_files(directory))
+
+
+def _check_prompts_against_cases(directory: Path, case_files: list[Path]) -> None:
+    """RN-901: fails if a prompt repeats an 8-word sequence of a case. With no case files it
+    passes with a warning only while there is no prompt; once a prompt exists, it fails."""
+    if not case_files:
+        assert not _has_prompts(directory), (
+            "RN-901: prompts are registered but there are no stage 3 case files "
+            "to compare them with"
+        )
+        warnings.warn(
+            "RN-901: no stage 3 case files and no prompts yet; nothing to compare", stacklevel=2
+        )
+        return
+    case_sequences: set[tuple[str, ...]] = set()
+    for file in case_files:
+        for text in _case_texts(file):
+            case_sequences |= _sequences(text)
+    leaks = {
+        file.relative_to(directory).as_posix(): " ".join(sorted(shared)[0])
+        for file in _prompt_files(directory)
+        if (shared := _sequences(file.read_text(encoding="utf-8")) & case_sequences)
+    }
+    assert not leaks, (
+        f"RN-901: prompts repeat {SEQUENCE_LENGTH}-word sequences of the cases: {leaks}"
     )
-
-
-def _prompt_files() -> list[Path]:
-    return sorted(file for file in PROMPTS_DIRECTORY.rglob("*.md") if file.is_file())
 
 
 def test_rn901_checker_finds_an_8_word_sequence_across_case_and_prompt() -> None:
@@ -405,22 +567,83 @@ def test_rn901_checker_ignores_shorter_shared_sequences() -> None:
     assert not _sequences(case) & _sequences(prompt)
 
 
-def test_rn901_prompts_do_not_contain_excerpts_from_the_cases() -> None:
-    case_files = _case_files()
-    if not case_files:
-        warnings.warn(
-            f"RN-901: no stage 3 case files under {EVALUATION_DATA}; nothing to compare yet",
-            stacklevel=1,
-        )
-    case_sequences: set[tuple[str, ...]] = set()
-    for file in case_files:
-        case_sequences |= _sequences(file.read_text(encoding="utf-8"))
+def test_rn901_checker_strips_markers_before_counting() -> None:
+    case = "{{NAME}} liderou a migração {{EMAIL}} do sistema de pagamentos para filas"
 
-    leaks = {
-        file.relative_to(PROMPTS_DIRECTORY).as_posix(): " ".join(sorted(shared)[0])
-        for file in _prompt_files()
-        if (shared := _sequences(file.read_text(encoding="utf-8")) & case_sequences)
-    }
-    assert not leaks, (
-        f"RN-901: prompts repeat {SEQUENCE_LENGTH}-word sequences of the cases: {leaks}"
+    assert "name" not in _words(case)
+    assert ("liderou", "a", "migração", "do", "sistema", "de", "pagamentos", "para") in (
+        _sequences(case)
     )
+
+
+def test_rn901_case_yaml_scans_string_values_not_keys(tmp_path: Path) -> None:
+    case = tmp_path / "case.yaml"
+    case.write_text(
+        "synthetic: true\n"
+        "resume: |\n  liderou a migração do sistema de pagamentos para filas\n"
+        "script:\n  - answer: respondeu sobre testes automatizados em pipelines de integração\n"
+        "one: 1\ntwo: 2\nthree: 3\nfour: 4\nfive: 5\nsix: 6\nseven: 7\neight: 8\n",
+        encoding="utf-8",
+    )
+
+    texts = _case_texts(case)
+
+    assert any("liderou a migração" in text for text in texts)
+    assert any("respondeu sobre testes" in text for text in texts)
+    sequences = set().union(*(_sequences(text) for text in texts))
+    assert ("one", "two", "three", "four", "five", "six", "seven", "eight") not in sequences
+
+
+def test_rn901_case_json_scans_string_values(tmp_path: Path) -> None:
+    case = tmp_path / "case.json"
+    case.write_text(
+        json.dumps({"synthetic": True, "turns": [{"text": "uma resposta sintética"}]}),
+        encoding="utf-8",
+    )
+
+    assert _case_texts(case) == ["uma resposta sintética"]
+
+
+def _prompts_folder(tmp_path: Path, *, with_prompt: bool) -> Path:
+    directory = tmp_path / "prompts"
+    directory.mkdir()
+    (directory / "versions.json").write_text("{}", encoding="utf-8")
+    if with_prompt:
+        _write_prompt(
+            directory,
+            "sample",
+            "v1",
+            "---\nperson_variables:\n---\nliderou a migração do sistema de pagamentos para filas\n",
+        )
+    return directory
+
+
+def test_rn901_no_cases_with_registered_prompts_fails(tmp_path: Path) -> None:
+    directory = _prompts_folder(tmp_path, with_prompt=True)
+
+    with pytest.raises(AssertionError, match="no stage 3 case files"):
+        _check_prompts_against_cases(directory, [])
+
+
+def test_rn901_no_cases_and_no_prompts_warns_and_passes(tmp_path: Path) -> None:
+    directory = _prompts_folder(tmp_path, with_prompt=False)
+
+    with pytest.warns(UserWarning, match="RN-901"):
+        _check_prompts_against_cases(directory, [])
+
+
+def test_rn901_prompt_repeating_a_case_fails(tmp_path: Path) -> None:
+    directory = _prompts_folder(tmp_path, with_prompt=True)
+    case = tmp_path / "case.yaml"
+    case.write_text(
+        "synthetic: true\n"
+        "resume: '{{NAME}} liderou a migração do sistema de pagamentos para filas'\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(AssertionError, match=r"sample/v1\.md"):
+        _check_prompts_against_cases(directory, [case])
+
+
+def test_rn901_prompts_do_not_contain_excerpts_from_the_cases() -> None:
+    _check_prompts_against_cases(PROMPTS_DIRECTORY, _case_files())

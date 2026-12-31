@@ -129,6 +129,10 @@ provider.
   - Implementation: `adapters/llm/structured.py` with `call_with_schema(client, prompt,
     variables, schema) -> LLMResult`, validating with `model_validate_json`; schemas in
     `adapters/llm/schemas.py` with `extra="forbid"`.
+  - Also (from the 05.3 review, RN-501 and RN-908): the prompt's `fingerprint`
+    (`name@vN#<sha256 prefix>`, from `Prompt`/`RenderedPrompt`), not only `name@vN`, goes into
+    the RN-501 cache key and into the `LLMResult` and recorder records, so that an in-place edit
+    of a registered prompt cannot hide behind an unchanged version.
   - Done when: the tests pass.
 
 - [ ] **05.5 Real provider adapter** · RN-501, RN-908 · Size M · Depends on: 05.4 · Blocked by: Q-05-4
@@ -264,6 +268,8 @@ provider.
     anonymized texts kept in the run and against the matrix); `evaluation/gradus_system.py` with
     stages 1 and 2 of the conversation; `run.py` with `--llm real|fake` (fake does not count as
     a measurement of the headline and the report says so).
+  - Also (from the 05.3 review, RN-908): the report shows each prompt's `fingerprint`
+    (`name@vN#<sha256 prefix>`), not only `name@vN`.
   - Done when: `uv run python -m evaluation.run --llm fake` exits with 0 on the 10 cases and the
     tests pass.
 

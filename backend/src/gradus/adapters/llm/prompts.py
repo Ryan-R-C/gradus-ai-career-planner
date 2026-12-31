@@ -4,12 +4,19 @@ Each prompt version is one file, `prompts/<name>/v<N>.md`, never edited after it
 a change is a new file `v<N+1>.md`. `prompts/versions.json` maps each name and version to the
 sha256 of the file's bytes, so that a prompt changed without a new version is caught
 (`registry_problems`, run by the tests, and `load_prompt`, which refuses a file whose hash
-differs). The version recorded with every result (RN-908; the RN-501 cache key) is `name@vN`.
+differs). The version recorded with every result (RN-908) is `name@vN`.
 
-A prompt file starts with a header that declares which variables carry the person's text:
+Limit: the registry is not append-only in CI. Editing a registered file and its hash together
+passes every check. Such an edit changes the prompt's `fingerprint`, `name@vN#<sha256[:12]>`,
+so the RN-501 cache key and the RN-908 report, which use the fingerprint (tasks 05.4 and
+05.14), cannot mistake the edited prompt for the old one.
+
+A prompt file starts with a header that declares which variables carry the person's text and,
+optionally, the call's temperature (stage 5 decision 4; a decimal from 0 to 2):
 
     ---
     person_variables: resume, message
+    temperature: 0
     ---
     Instructions ... {{resume}} ... {{scale}} ...
 
@@ -18,6 +25,11 @@ lowercase identifier; every other `{{` or `}}` is an error. The variables of the
 placeholders; the header names the subset that is the person's. `render` accepts only an
 `AnonymizedText` for a person variable (RN-204: no raw text reaches the LLM) and only a plain
 `str` for the others, and requires exactly the prompt's variables.
+
+Limit of the check: it relies on the header. Raw person text passed in a slot the header does
+not declare as the person's is a plain `str` and passes, so the header must be right (review of
+every prompt PR); the recorder's personal data metric over the full text of the calls (RN-904)
+is the backstop.
 
 RN-804: no error message and no `repr` here shows a variable's value or the rendered text; they
 name only prompt names, versions, variable names and types.
@@ -42,6 +54,13 @@ REGISTRY_FILE: Final = "versions.json"
 
 _HEADER_DELIMITER: Final = "---"
 _PERSON_VARIABLES_KEY: Final = "person_variables"
+_TEMPERATURE_KEY: Final = "temperature"
+_HEADER_KEYS: Final = frozenset({_PERSON_VARIABLES_KEY, _TEMPERATURE_KEY})
+_HEADER_LINE: Final = re.compile(r"([a-z_]+):(.*)")
+_TEMPERATURE: Final = re.compile(r"(?:0|1|2)(?:\.[0-9]+)?", re.ASCII)
+_MAX_TEMPERATURE: Final = 2.0
+_SHORT_HASH: Final = 12
+_REPR_HASH: Final = 8
 _IDENTIFIER: Final = re.compile(r"[a-z][a-z0-9_]*")
 _VERSION_FILE: Final = re.compile(r"v([1-9][0-9]*)\.md")
 _VERSION_KEY: Final = re.compile(r"v([1-9][0-9]*)")
@@ -58,15 +77,31 @@ class PromptError(ValueError):
 class Prompt:
     """RN-908: one registered prompt version.
 
-    `version` is the recorded version, `name@vN`. `person_variables` are the variables declared
-    in the header as the person's text (RN-204); `variables` are all the placeholders of `text`.
+    `version` is the recorded version, `name@vN`; `sha256` is the hash of the file's bytes and
+    `fingerprint` is `name@vN#<sha256[:12]>`, which changes even on an in-place edit.
+    `person_variables` are the variables declared in the header as the person's text (RN-204);
+    `variables` are all the placeholders of `text`; `temperature` is the header's value, or None.
     """
 
     name: str
     version: str
+    sha256: str = field(repr=False)
     text: str = field(repr=False)
     person_variables: frozenset[str]
     variables: frozenset[str]
+    temperature: float | None = None
+
+    @property
+    def fingerprint(self) -> str:
+        """RN-908 and RN-501: `name@vN#<sha256[:12]>`."""
+        return _fingerprint(self.version, self.sha256)
+
+    def __repr__(self) -> str:
+        return (
+            f"Prompt(version={self.version!r}, sha256={self.sha256[:_REPR_HASH]!r}, "
+            f"person_variables={sorted(self.person_variables)}, "
+            f"variables={sorted(self.variables)}, temperature={self.temperature!r})"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,12 +113,25 @@ class RenderedPrompt:
     """
 
     version: str
+    sha256: str
     text: str
 
+    @property
+    def fingerprint(self) -> str:
+        """RN-908 and RN-501: `name@vN#<sha256[:12]>`."""
+        return _fingerprint(self.version, self.sha256)
+
     def __repr__(self) -> str:
-        return f"RenderedPrompt(version={self.version!r}, <{len(self.text)} characters>)"
+        return (
+            f"RenderedPrompt(version={self.version!r}, sha256={self.sha256[:_REPR_HASH]!r}, "
+            f"<{len(self.text)} characters>)"
+        )
 
     __str__ = __repr__
+
+
+def _fingerprint(version: str, sha256: str) -> str:
+    return f"{version}#{sha256[:_SHORT_HASH]}"
 
 
 # ---------------------------------------------------------------- loading
@@ -124,13 +172,21 @@ def load_prompt(
     return _parse(name, number, content, relative)
 
 
+def _reject_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """`object_pairs_hook` for `versions.json`: a repeated key would silently hide a hash."""
+    keys = [key for key, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise PromptError(f"{REGISTRY_FILE} has a duplicate key")
+    return dict(pairs)
+
+
 def _read_registry(directory: Path) -> dict[str, dict[int, str]]:
     """`versions.json` as {name: {N: sha256}}; `PromptError` when missing or malformed."""
     path = directory / REGISTRY_FILE
     if not path.is_file():
         raise PromptError(f"{REGISTRY_FILE} does not exist")
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicates)
     except (UnicodeDecodeError, json.JSONDecodeError):
         raw = None
     if not isinstance(raw, dict):
@@ -169,7 +225,7 @@ def _parse(name: str, number: int, content: bytes, relative: str) -> Prompt:
         )
     except StopIteration:
         raise PromptError(f"{relative}: the header has no closing {_HEADER_DELIMITER}") from None
-    person_variables = _person_variables(lines[1:closing], relative)
+    person_variables, temperature = _header(lines[1:closing], relative)
     text = "".join(lines[closing + 1 :])
     variables = _placeholders(text, relative)
     unused = person_variables - variables
@@ -178,20 +234,39 @@ def _parse(name: str, number: int, content: bytes, relative: str) -> Prompt:
     return Prompt(
         name=name,
         version=f"{name}@v{number}",
+        sha256=hashlib.sha256(content).hexdigest(),
         text=text,
         person_variables=person_variables,
         variables=variables,
+        temperature=temperature,
     )
 
 
-def _person_variables(header: list[str], relative: str) -> frozenset[str]:
-    """The header's only key, `person_variables`: a comma-separated list, possibly empty."""
-    entries = [line.strip() for line in header if line.strip()]
-    if len(entries) != 1 or not entries[0].startswith(f"{_PERSON_VARIABLES_KEY}:"):
-        raise PromptError(
-            f"{relative}: the header must have exactly one line, {_PERSON_VARIABLES_KEY}: ..."
-        )
-    value = entries[0].removeprefix(f"{_PERSON_VARIABLES_KEY}:").strip()
+def _header(header: list[str], relative: str) -> tuple[frozenset[str], float | None]:
+    """The header's keys, each at most once: `person_variables` (required, a comma-separated
+    list, possibly empty) and `temperature` (optional). Any other key is an error."""
+    values: dict[str, str] = {}
+    for line in header:
+        if not line.strip():
+            continue
+        match = _HEADER_LINE.fullmatch(line.strip())
+        if match is None or match.group(1) not in _HEADER_KEYS:
+            raise PromptError(
+                f"{relative}: the header accepts only {sorted(_HEADER_KEYS)} as key: value lines"
+            )
+        if match.group(1) in values:
+            raise PromptError(f"{relative}: the header has {match.group(1)} twice")
+        values[match.group(1)] = match.group(2).strip()
+    if _PERSON_VARIABLES_KEY not in values:
+        raise PromptError(f"{relative}: the header must declare {_PERSON_VARIABLES_KEY}: ...")
+    temperature = values.get(_TEMPERATURE_KEY)
+    return (
+        _person_variables(values[_PERSON_VARIABLES_KEY], relative),
+        None if temperature is None else _temperature(temperature, relative),
+    )
+
+
+def _person_variables(value: str, relative: str) -> frozenset[str]:
     names = [part.strip() for part in value.split(",")] if value else []
     for variable in names:
         if not _IDENTIFIER.fullmatch(variable):
@@ -199,6 +274,13 @@ def _person_variables(header: list[str], relative: str) -> frozenset[str]:
     if len(set(names)) != len(names):
         raise PromptError(f"{relative}: a person variable is declared twice")
     return frozenset(names)
+
+
+def _temperature(value: str, relative: str) -> float:
+    """Stage 5 decision 4: a plain ASCII decimal from 0 to 2 inclusive."""
+    if not _TEMPERATURE.fullmatch(value) or float(value) > _MAX_TEMPERATURE:
+        raise PromptError(f"{relative}: temperature must be a decimal from 0 to 2")
+    return float(value)
 
 
 def _placeholders(text: str, relative: str) -> frozenset[str]:
@@ -261,10 +343,11 @@ def render(prompt: Prompt, variables: Mapping[str, object]) -> RenderedPrompt:
     """RN-204: fills the prompt's placeholders.
 
     `variables` must have exactly the prompt's variables. A person variable takes only an
-    `AnonymizedText`; any other variable takes only a plain `str` (an `AnonymizedText` there
-    means the header failed to declare it). Values are inserted as they are, in one pass, so a
-    `{{...}}` inside a value is not expanded. Errors name variables and types, never values
-    (RN-804).
+    `AnonymizedText` holding a `str`; any other variable takes only a plain `str`, not a
+    subclass (an `AnonymizedText` there means the header failed to declare it). Raw person text
+    in an undeclared slot passes: see the module docstring. Values are inserted as they are, in
+    one pass, so a `{{...}}` inside a value is not expanded. Errors name variables and types,
+    never values (RN-804).
     """
     given = set(variables)
     missing = prompt.variables - given
@@ -280,18 +363,18 @@ def render(prompt: Prompt, variables: Mapping[str, object]) -> RenderedPrompt:
     for variable in prompt.variables:
         value = variables[variable]
         if variable in prompt.person_variables:
-            if not isinstance(value, AnonymizedText):
+            if not isinstance(value, AnonymizedText) or not isinstance(value.text, str):
                 raise TypeError(
                     f"{prompt.version}: person variable {variable} takes only AnonymizedText, "
                     f"not {type(value).__name__}"
                 )
             values[variable] = value.text
         else:
-            if not isinstance(value, str):
+            if type(value) is not str:
                 raise TypeError(
                     f"{prompt.version}: variable {variable} takes only plain text (str), "
                     f"not {type(value).__name__}"
                 )
             values[variable] = value
     text = _PLACEHOLDER.sub(lambda match: values[match.group(1)], prompt.text)
-    return RenderedPrompt(version=prompt.version, text=text)
+    return RenderedPrompt(version=prompt.version, sha256=prompt.sha256, text=text)
