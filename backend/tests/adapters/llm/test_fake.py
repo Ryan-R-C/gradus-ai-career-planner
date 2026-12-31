@@ -33,13 +33,13 @@ def _request(prompt: str, *texts: str) -> ClientRequest:
     )
 
 
-def test_rn904_fake_client_is_an_llm_client() -> None:
+def test_fake_client_is_an_llm_client() -> None:
     client: LLMClient = FakeClient({"profile_extraction": "{}"})
 
     assert client.complete(_request("profile_extraction")).text == "{}"
 
 
-def test_rn904_fake_single_answer_repeats_for_every_call() -> None:
+def test_fake_single_answer_repeats_for_every_call() -> None:
     client = FakeClient({"profile_extraction": '{"experiences": []}'})
 
     answers = [client.complete(_request("profile_extraction")).text for _ in range(3)]
@@ -47,7 +47,7 @@ def test_rn904_fake_single_answer_repeats_for_every_call() -> None:
     assert answers == ['{"experiences": []}'] * 3
 
 
-def test_rn904_fake_answer_list_is_consumed_in_order_then_fails() -> None:
+def test_fake_answer_list_is_consumed_in_order_then_fails() -> None:
     client = FakeClient({"matrix_assessment": ["not json", '{"assessments": []}']})
 
     assert client.complete(_request("matrix_assessment")).text == "not json"
@@ -56,7 +56,7 @@ def test_rn904_fake_answer_list_is_consumed_in_order_then_fails() -> None:
         client.complete(_request("matrix_assessment"))
 
 
-def test_rn904_fake_scripted_client_error_is_raised() -> None:
+def test_fake_scripted_client_error_is_raised() -> None:
     client = FakeClient({"profile_example": [ClientError(), "{}"]})
 
     with pytest.raises(ClientError):
@@ -64,7 +64,7 @@ def test_rn904_fake_scripted_client_error_is_raised() -> None:
     assert client.complete(_request("profile_example")).text == "{}"
 
 
-def test_rn904_fake_unscripted_prompt_fails_with_its_name_only() -> None:
+def test_fake_unscripted_prompt_fails_with_its_name_only() -> None:
     client = FakeClient({"profile_extraction": "{}"})
 
     with pytest.raises(UnscriptedPrompt) as raised:
@@ -74,7 +74,7 @@ def test_rn904_fake_unscripted_prompt_fails_with_its_name_only() -> None:
     assert "NAME_1" not in str(raised.value)
 
 
-def test_rn904_fake_counts_tokens_deterministically_by_words() -> None:
+def test_fake_counts_tokens_deterministically_by_words() -> None:
     client = FakeClient({"profile_extraction": "one two three"})
 
     response = client.complete(_request("profile_extraction", "alpha beta", "gamma"))
@@ -90,7 +90,7 @@ def test_rn804_fake_repr_does_not_show_answers() -> None:
 
 
 @pytest.mark.parametrize("script", [{}, {"": "{}"}, {"p": []}, {"p": [3]}, {"p": 3}])
-def test_rn904_fake_rejects_malformed_script(script: object) -> None:
+def test_fake_rejects_malformed_script(script: object) -> None:
     with pytest.raises(ValueError, match="script"):
         FakeClient(script)  # type: ignore[arg-type]
 
@@ -108,8 +108,11 @@ def _absolute(node: ast.ImportFrom, package: str) -> str:
 
 
 def _names_fake(tree: ast.Module, package: str) -> bool:
-    """Whether a module names `FakeClient` or imports the fake module, in any form."""
+    """Whether a module names `FakeClient`, imports the fake module or imports a module whose
+    name is not a literal (which could be the fake), in any form."""
     for node in ast.walk(tree):
+        if _non_literal_dynamic_import(node):
+            return True
         if isinstance(node, ast.Name) and node.id == "FakeClient":
             return True
         if isinstance(node, ast.Attribute) and node.attr == "FakeClient":
@@ -128,11 +131,27 @@ def _names_fake(tree: ast.Module, package: str) -> bool:
     return False
 
 
+DYNAMIC_IMPORTS = {"__import__", "import_module"}
+
+
+def _non_literal_dynamic_import(node: ast.AST) -> bool:
+    """`import_module(x)` or `__import__(x)` whose module is not a literal string: a provider
+    map built that way could reach the fake without naming it (task 05.5 keeps a literal dict)."""
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+    if name not in DYNAMIC_IMPORTS:
+        return False
+    first = node.args[0] if node.args else next((k.value for k in node.keywords), None)
+    return not (isinstance(first, ast.Constant) and isinstance(first.value, str))
+
+
 def _package_of(file: Path) -> str:
     return ".".join(file.relative_to(SOURCE.parent).with_suffix("").parts[:-1])
 
 
-def test_rn904_fake_client_is_never_selectable_through_llm_provider() -> None:
+def test_fake_client_is_never_selectable_through_llm_provider() -> None:
     """Stage 5 task 05.2: the fake runs only in tests and in `run --llm fake` (outside `src`).
     The provider selection by `LLM_PROVIDER` (task 05.5) lives in `src`, so no module there
     other than `fake.py` may reach the fake client."""
@@ -157,9 +176,13 @@ def test_rn904_fake_client_is_never_selectable_through_llm_provider() -> None:
         "import gradus.adapters.llm.fake",
         "PROVIDERS = {'fake': FakeClient}",
         "importlib.import_module('gradus.adapters.llm.fake')",
+        "importlib.import_module(name)",
+        "import_module(f'gradus.adapters.llm.{provider}')",
+        "__import__(module_name)",
+        "importlib.import_module(name=module_name)",
     ],
 )
-def test_rn904_fake_reachability_checker_flags_each_form(source: str) -> None:
+def test_fake_reachability_checker_flags_each_form(source: str) -> None:
     assert _names_fake(ast.parse(source), "gradus.adapters.llm")
 
 
@@ -169,7 +192,8 @@ def test_rn904_fake_reachability_checker_flags_each_form(source: str) -> None:
         ("from gradus.adapters.web_search.fake import FakeWebSearch", "gradus.api"),
         ("from . import fake", "gradus.adapters.web_search"),
         ("from .fake import FakeWebSearch", "gradus.adapters.web_search"),
+        ("importlib.import_module('gradus.adapters.llm.providers.example')", "gradus.api"),
     ],
 )
-def test_rn904_fake_reachability_checker_allows_other_fakes(source: str, package: str) -> None:
+def test_fake_reachability_checker_allows_other_fakes(source: str, package: str) -> None:
     assert not _names_fake(ast.parse(source), package)

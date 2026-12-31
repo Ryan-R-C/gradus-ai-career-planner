@@ -4,6 +4,8 @@ RN-908).
 Latency comes from an injected monotonic clock; nothing sleeps. All texts are synthetic (RN-901).
 """
 
+import copy
+import pickle
 from collections.abc import Iterator
 
 import pytest
@@ -162,3 +164,56 @@ def test_rn804_recorder_repr_does_not_show_text() -> None:
         assert "TEC_DEV" not in text
     assert "calls=1" in repr(recorder)
     assert "matrix_assessment@v1" in repr(recorder.records[0])
+
+
+def test_rn904_recorder_without_texts_keeps_only_metadata() -> None:
+    """Production cost tracking: tokens, latency, prompt and model, never the texts."""
+    recorder = RecordingClient(
+        _FixedUsage(TokenUsage(input_tokens=7, output_tokens=2)),
+        monotonic=_Ticks(0.0, 0.5),
+        keep_texts=False,
+    )
+
+    recorder.complete(_request(INSTRUCTIONS, MATRIX, PERSON))
+
+    (record,) = recorder.records
+    assert record.texts == ()
+    assert recorder.sent_texts() == ()
+    assert record.usage == TokenUsage(input_tokens=7, output_tokens=2)
+    assert record.latency_seconds == 0.5
+    assert (record.prompt_version, record.model) == ("matrix_assessment@v1", "m-1")
+
+
+def test_rn904_recorder_keeps_texts_by_default_for_the_evaluation() -> None:
+    recorder = RecordingClient(FakeClient({"matrix_assessment": "{}"}), monotonic=_Ticks(0.0, 1.0))
+
+    recorder.complete(_request(INSTRUCTIONS, PERSON))
+
+    assert recorder.sent_texts() == (INSTRUCTIONS, PERSON)
+
+
+def test_rn208_recorder_clear_drops_every_record() -> None:
+    recorder = RecordingClient(
+        FakeClient({"matrix_assessment": "{}"}), monotonic=_Ticks(0.0, 1.0, 2.0, 3.0)
+    )
+    recorder.complete(_request(INSTRUCTIONS, PERSON))
+
+    recorder.clear()
+
+    assert recorder.records == ()
+    assert recorder.sent_texts() == ()
+    recorder.complete(_request(INSTRUCTIONS, PERSON))
+    assert len(recorder.records) == 1
+
+
+def test_rn208_recorder_and_records_refuse_pickle_and_copy() -> None:
+    recorder = RecordingClient(FakeClient({"matrix_assessment": "{}"}), monotonic=_Ticks(0.0, 1.0))
+    recorder.complete(_request(INSTRUCTIONS, PERSON))
+
+    for value in (recorder, recorder.records[0]):
+        with pytest.raises(TypeError, match="RN-208"):
+            pickle.dumps(value)
+        with pytest.raises(TypeError, match="RN-208"):
+            copy.copy(value)
+        with pytest.raises(TypeError, match="RN-208"):
+            copy.deepcopy(value)

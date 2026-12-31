@@ -6,15 +6,30 @@ version (`name@vN`, task 05.3) and the model; the response carries the answer te
 usage (RN-904: cost per session).
 
 The messages are plain `str`: they are the rendered prompt (instructions, matrix and the
-`AnonymizedText` placed by `render`, task 05.3), not the person's raw text. RN-804: no type here
-shows a text in `repr` or `str`, and `ClientError` carries no text, not even in its message.
+`AnonymizedText` placed by `render`, task 05.3), not the person's raw text. The RN-204 boundary
+is `render`: only it turns an `AnonymizedText` into message text. That boundary is NOT yet
+enforced for `Message` and `ClientRequest`, which accept any `str`; task 05.4 adds the AST guard
+that they are built only in `adapters/llm/prompts.py` and `structured.py`, and that `.complete`
+is called only in `structured.py`.
+
+RN-804: no type here shows a text in `repr` or `str`, and `ClientError` carries no text, not
+even in its message or its traceback. RN-208: `Message`, `ClientRequest` and `ClientResponse`
+cannot be pickled or copied by `copy`; `dataclasses.asdict` cannot be blocked cheaply, and no
+code may use it on them.
 """
 
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import Final, NoReturn, Protocol
+
+_NOT_PERSISTABLE: Final = "LLM call data stays in memory, not persistable (RN-208)"
+
+
+def refuse_persistence(*_: object) -> NoReturn:
+    """RN-208: assigned to `__reduce_ex__` and `__getstate__`, so `pickle` and `copy` fail."""
+    raise TypeError(_NOT_PERSISTABLE)
 
 
 class Role(StrEnum):
@@ -48,6 +63,8 @@ class Message:
         return f"Message({self.role.value}, <{len(self.text)} characters>)"
 
     __str__ = __repr__
+    __reduce_ex__ = refuse_persistence
+    __getstate__ = refuse_persistence
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -89,6 +106,8 @@ class ClientRequest:
         )
 
     __str__ = __repr__
+    __reduce_ex__ = refuse_persistence
+    __getstate__ = refuse_persistence
 
 
 def _message_tuple(messages: Iterable[object]) -> tuple[Message, ...]:
@@ -137,19 +156,23 @@ class ClientResponse:
         )
 
     __str__ = __repr__
+    __reduce_ex__ = refuse_persistence
+    __getstate__ = refuse_persistence
 
 
 class ClientError(Exception):
     """The provider call failed (network, quota, refusal). It becomes
     `LLMFailure.PROVIDER_ERROR` after one retry (stage 5 decision 3).
 
-    RN-804: it carries no text, not even in its message. A provider client raises it outside
-    its own `except` block, so the original error, which may quote the request, is not kept in
-    `__context__`.
+    RN-804: it carries no text, not even in its message. The original error may quote the
+    request, so a provider client raises it with `from None` inside an `except` block (checked
+    in `tests/architecture/test_privacy.py`), and `__suppress_context__` is set here as well, so
+    a traceback never shows the inner error.
     """
 
     def __init__(self) -> None:
         super().__init__()
+        self.__suppress_context__ = True
 
     def __str__(self) -> str:
         return "LLM provider call failed"
