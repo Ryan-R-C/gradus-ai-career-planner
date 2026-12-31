@@ -168,6 +168,13 @@ in parallel.
     `adapters/anonymization/presidio_anonymizer.py` with the engine by detected language,
     replacement order and overlap resolution (decision 7) and final check by regular
     expression (decision 8).
+  - Also (RN-205, from the 04.2 review): decide here a runtime guard on `AnonymizedText` that
+    refuses validation from anything but an existing instance (pydantic can build it from a
+    raw dict or JSON; `ports/` may not import pydantic, so the guard must not depend on it).
+    The AST guard of 04.2 only flags pydantic models and `TypedDict`s that name it.
+  - Also (RN-804, from the 04.2 review): `test_rn804_no_planted_data_in_logs_at_debug`, with
+    caplog at DEBUG over the stage 3 cases used in this task: no planted datum appears in any
+    log record (Presidio and spaCy log internally, which the AST guard of 04.2 cannot see).
   - Done when: `uv sync --locked` installs the models from scratch (as in CI) and
     `uv run pytest tests/adapters/anonymization` passes.
 
@@ -182,6 +189,9 @@ in parallel.
   - Implementation: custom recognizers for CPF, RG and phone number (stack) and patterns with a
     context word for CNH, passport and professional registration number, in
     `adapters/anonymization/recognizers.py`.
+  - Also (RN-804, from the 04.2 review): `test_rn804_no_planted_data_in_logs_at_debug`, with
+    caplog at DEBUG over the stage 3 cases used in this task: no planted datum appears in any
+    log record (Presidio and spaCy log internally, which the AST guard of 04.2 cannot see).
   - Done when: the tests pass, including the property with Hypothesis's default number of
     examples.
 
@@ -192,6 +202,9 @@ in parallel.
     (e.g.: "5 anos de experiência" stays); `test_rn204_education_dates_stay`.
   - Implementation: custom CEP recognizer and patterns for street (pt and en), for birth date
     and for age by context word, in `recognizers.py`.
+  - Also (RN-804, from the 04.2 review): `test_rn804_no_planted_data_in_logs_at_debug`, with
+    caplog at DEBUG over the stage 3 cases used in this task: no planted datum appears in any
+    log record (Presidio and spaCy log internally, which the AST guard of 04.2 cannot see).
   - Done when: the tests pass.
 
 - [ ] **04.10 Links: `[LINK_n]`, session map and kind by domain** · RN-206, RN-204, RN-803 · Size M · Depends on: 04.7
@@ -208,6 +221,9 @@ in parallel.
     created here; reading of
     `data/proof_domains.yaml` (schema: version and list of `{domain, kind, source, checked_on}`)
     in the adapter, created with an empty list in this task.
+  - Also (RN-804, from the 04.2 review): `test_rn804_no_planted_data_in_logs_at_debug`, with
+    caplog at DEBUG over the stage 3 cases used in this task: no planted datum appears in any
+    log record (Presidio and spaCy log internally, which the AST guard of 04.2 cannot see).
   - Done when: the tests pass.
 
 - [ ] **04.11 Initial content of `data/proof_domains.yaml`** · RN-206 · Size S · Depends on: 04.10
@@ -233,6 +249,9 @@ in parallel.
     the resume (spaCy PERSON entity before the first section, confirmed by the email when there
     is one), generates variants (uppercase, without accents, English possessive) and replaces the
     occurrences in the whole text; keeps the name parts only in the `AnonymizationContext`.
+  - Also (RN-804, from the 04.2 review): `test_rn804_no_planted_data_in_logs_at_debug`, with
+    caplog at DEBUG over the stage 3 cases used in this task: no planted datum appears in any
+    log record (Presidio and spaCy log internally, which the AST guard of 04.2 cannot see).
   - Done when: the unblocked tests pass and the blocked ones are marked `skip` with the
     question ID.
 
@@ -247,6 +266,9 @@ in parallel.
     ports) -> PreparedResume | Rejection | AnonymizationError` (read → extractable text → size →
     language → anonymize); `use_cases/session_memory.py` with `SessionMemory` (anonymized text
     of the resume with its `source_id`, anonymization context), only in memory.
+  - Also (RN-803, from the 04.2 review): add `SessionMemory` to `CONTEXT_TYPES` in
+    `tests/architecture/test_privacy.py`, and ban `dataclasses.asdict`/`astuple` in
+    `adapters/persistence` there.
   - Done when: `uv run pytest tests/use_cases` and `uv run lint-imports` pass.
 
 - [ ] **04.14 Messages through the same anonymizer** · RN-207, RN-205, RN-206 · Size S · Depends on: 04.12, 04.13
