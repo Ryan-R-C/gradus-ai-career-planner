@@ -1,0 +1,15 @@
+# Kind of a public proof link by its domain (RN-206). Maintained by hand, in its own PR, with
+# human review (CODEOWNERS of /data/). Nothing here is written from memory: each entry records a
+# page of the service itself that shows what it hosts (source) and the date a person checked it
+# (checked_on). A host equal to a listed domain, or a subdomain of it, takes its kind; any other
+# host is OTHER. Created empty in task 04.10; the first entries come in task 04.11.
+#
+# Each entry:
+#   - domain: code.example.org     # bare host in lowercase: no scheme, path or port; once only
+#     kind: REPOSITORY             # REPOSITORY, PUBLICATION, ACADEMIC_CV or PORTFOLIO
+#     source: https://...          # page of the service that shows what it hosts
+#     checked_on: 2026-12-01       # a YAML date
+#
+# Read and validated by backend/src/gradus/adapters/anonymization/proof_domains.py.
+version: "1.0"
+domains: []

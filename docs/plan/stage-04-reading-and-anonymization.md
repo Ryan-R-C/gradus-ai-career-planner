@@ -210,7 +210,7 @@ in parallel.
     log record (Presidio and spaCy log internally, which the AST guard of 04.2 cannot see).
   - Done when: the tests pass.
 
-- [ ] **04.10 Links: `[LINK_n]`, session map and kind by domain** · RN-206, RN-204, RN-803 · Size M · Depends on: 04.7
+- [x] **04.10 Links: `[LINK_n]`, session map and kind by domain** · RN-206, RN-204, RN-803 · Size M · Depends on: 04.7
   - Test first: `test_rn206_each_url_becomes_link_numbered_in_order_of_appearance`;
     `test_rn206_same_url_same_number`; `test_rn206_url_without_scheme_also_becomes_link`
     (`www.` and `domain.tld/path`); `test_rn204_name_inside_link_disappears_with_the_link`;

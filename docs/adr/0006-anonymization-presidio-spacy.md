@@ -83,7 +83,7 @@ to be locked like any other dependency.
 - **Final check** (decision 8): on the output, independently of the passes, and broader than
   them: any `@` or fullwidth `＠` between two non-space characters (so `name@localhost` and
   `name@[192.168.0.1]` fail too); a URL with a scheme, starting with `www.` or written as
-  `host.tld/path` (`github.com/name`, until task 04.10 replaces those); and any run of digits
+  `host.tld/path` (`github.com/name`, which pass 1 replaces from task 04.10); and any run of digits
   with spaces, dots, parentheses, plus signs or hyphens between them, on one line, with nine
   digits or more (a CPF has 11, a phone number with country and area code 9 to 13; a longer run
   may hide one). Periods, dates and versions ("2019-2022", "01/2020 a 03/2023", "Python 3.12.1")
@@ -103,10 +103,12 @@ to be locked like any other dependency.
 
 ### Left to later tasks
 
-`[LINK_n]` numbering already exists (`_link_number`, in order of appearance, continuing the
-context's links); task 04.10 reuses it and normalizes what counts as the same URL (host case,
-trailing slash).
-URLs without a scheme, the link kind and `data/proof_domains.yaml` (04.10); phone numbers and
+Links are done (task 04.10, `links.py`): a URL with a scheme, starting with `www.` or written as
+`host.tld/path` becomes `[LINK_n]`, numbered in order of appearance and continuing the context's
+links; the same URL keeps its number ignoring only the case of the scheme and host and one
+trailing slash. The kind comes from the host and `data/proof_domains.yaml` (`proof_domains.py`)
+through the pure `domain/proofs.classify_link`; the table is filled in task 04.11.
+Still to come: phone numbers and
 documents (04.8); address and birth date (04.9); the name learned from the resume and its parts in
 the context (04.12). They plug into the registry of recognizers and into the first pass.
 

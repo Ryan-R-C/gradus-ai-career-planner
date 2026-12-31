@@ -83,7 +83,8 @@ deles tem de ser travada como qualquer outra dependência.
 - **Verificação final** (decisão 8): na saída, independente das passadas e mais ampla que elas:
   qualquer `@` ou `＠` de largura total entre dois caracteres que não são espaço (então
   `nome@localhost` e `nome@[192.168.0.1]` também falham); uma URL com esquema, começando com
-  `www.` ou escrita como `host.tld/caminho` (`github.com/nome`, até a tarefa 04.10 substituí-las);
+  `www.` ou escrita como `host.tld/caminho` (`github.com/nome`, que a primeira passada substitui a
+  partir da tarefa 04.10);
   e qualquer sequência de dígitos com espaços, pontos, parênteses, sinais de mais ou hífens entre
   eles, numa linha, com nove dígitos ou mais (um CPF tem 11, um telefone com código do país e DDD
   de 9 a 13; uma sequência mais longa pode esconder um). Períodos, datas e versões ("2019-2022",
@@ -104,10 +105,12 @@ deles tem de ser travada como qualquer outra dependência.
 
 ### Para as próximas tarefas
 
-A numeração `[LINK_n]` já existe (`_link_number`, em ordem de aparição, continuando os links do
-contexto); a tarefa 04.10 a reaproveita e normaliza o que conta como a mesma URL (maiúsculas no
-host, barra final).
-URLs sem esquema, o tipo do link e `data/proof_domains.yaml` (04.10); telefones e documentos
+Os links estão feitos (tarefa 04.10, `links.py`): uma URL com esquema, começando com `www.` ou
+escrita como `host.tld/caminho` vira `[LINK_n]`, numerada em ordem de aparição e continuando os
+links do contexto; a mesma URL mantém o número ignorando só maiúsculas no esquema e no host e uma
+barra final. O tipo vem do host e de `data/proof_domains.yaml` (`proof_domains.py`) pela função
+pura `domain/proofs.classify_link`; a tabela é preenchida na tarefa 04.11.
+Ainda por vir: telefones e documentos
 (04.8); endereço e data de nascimento (04.9); o nome aprendido do currículo e suas partes no
 contexto (04.12). Elas se encaixam no registro de reconhecedores e na primeira passada.
 
