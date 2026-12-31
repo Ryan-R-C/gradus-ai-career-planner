@@ -436,57 +436,121 @@ def test_rn204_resume_with_address_and_birth_keeps_city_and_dates(
 
 
 PT_LABELS = {
-    "street_address": ("", "Endereço: ", "Residência: "),
-    "cep": ("CEP ", "CEP: ", "", "Código postal: "),
-    "cep_bare": ("CEP ", "CEP: ", "CEP nº "),
-    "birth_date": ("Data de nascimento: ", "Nascimento: ", "Nascida em ", "DN: ", "Nasc. "),
-    "birth_iso": ("Data de nascimento: ", "Nascimento: "),
-    "birth_long": ("Nascido em ", "Data de nascimento: "),
-    "age": ("Idade: ", "Tenho "),
+    "street_address": (
+        "{} - Campinas/SP",
+        "Endereço: {}",
+        "Residência: {}",
+        "Endereço residencial: {}",
+        "{}, apto 12",
+    ),
+    "street_loose": ("Endereço: {}",),
+    "street_number_first": ("Endereço: {}", "{} - Recife, PE"),
+    "street_dash": ("Endereço: {}",),
+    "street_split": ("{} - Campinas/SP", "Endereço: {}"),
+    "cep": ("CEP {}", "CEP: {}", "{}", "Código postal: {}"),
+    "cep_bare": (
+        "CEP {}",
+        "CEP: {}",
+        "CEP nº {}",
+        "Campinas/SP - {}",
+        "São Paulo, SP, {}",
+        "Recife - PE {}",
+    ),
+    "birth_date": (
+        "Data de nascimento: {}",
+        "Nascimento: {}",
+        "Nascida em {}",
+        "DN: {}",
+        "Nasc. {}",
+    ),
+    "birth_iso": ("Data de nascimento: {}", "Nascimento: {}"),
+    "birth_long": ("Nascido em {}", "Data de nascimento: {}"),
+    "birth_spaced": ("Nascimento: {}", "Data de nascimento\n\n{}"),
+    "birth_digits": ("DN {}", "Nascimento: {}"),
+    "birth_block": ("Dados pessoais\nNacionalidade: brasileira\n{}",),
+    "age": (
+        "Idade: {} anos",
+        "Tenho {} anos",
+        "{} anos",
+        "Brasileira, casada, {} anos",
+        "{}, brasileira, solteira",
+    ),
 }
 EN_LABELS = {
-    "street_address": ("", "Address: ", "Home: "),
-    "street_address_us": ("", "Address: "),
-    "cep": ("CEP ", "Postal code: ", "", "ZIP: "),
-    "cep_bare": ("CEP ", "Postal code: ", "ZIP code "),
-    "birth_date": ("Date of birth: ", "DOB: ", "Born ", "Birth date: "),
-    "birth_iso": ("Date of birth: ", "DOB "),
-    "birth_long": ("Born on ", "Date of birth: "),
-    "age": ("Age: ", "Aged "),
+    "street_address": ("{}, Denver, CO", "Address: {}", "Home address: {}"),
+    "street_address_us": ("{}, Denver, CO", "Address: {}", "{}, Apt 4"),
+    "street_loose": ("Address: {}",),
+    "cep": ("CEP {}", "Postal code: {}", "{}", "ZIP: {}"),
+    "cep_bare": ("CEP {}", "Postal code: {}", "ZIP code {}", "Curitiba, PR, {}", "Campinas/SP {}"),
+    "zip_us": ("Seattle, WA {}", "Denver, CO {}"),
+    "birth_date": ("Date of birth: {}", "DOB: {}", "Born {}", "Birth date: {}"),
+    "birth_iso": ("Date of birth: {}", "DOB {}"),
+    "birth_long": ("Born on {}", "Date of birth: {}"),
+    "birth_year": ("Birth year {}", "Born: Campinas, Brazil, {}", "Year of birth: {}"),
+    "birth_block": ("Personal details\nNationality: Brazilian\n{}",),
+    "age": ("Age: {}", "Aged {}", "{} years old", "{}, Brazilian, married", "I am {}"),
 }
 
 
-def _planted(person: SyntheticPersonalData, kind: str, label: str) -> str:
-    if kind == "street_address":
-        return f"{label}{person.value('street_address')}"
-    if kind == "street_address_us":
-        return f"{label}{person.street_number} {person.street}"
-    if kind == "cep":
-        return f"{label}{person.value('cep')}"
-    if kind == "cep_bare":
-        return f"{label}{person.value('cep', 'no_punctuation')}"
-    if kind == "birth_date":
-        return f"{label}{person.value('birth_date')}"
-    if kind == "birth_iso":
-        return f"{label}{person.value('birth_date', 'iso')}"
-    if kind == "birth_long":
-        dates = _long_dates(person.birth_date)
-        return f"{label}{dates['pt_long' if person.language == 'pt' else 'en_long']}"
-    if person.language == "pt":
-        return f"{label}{person.age} anos"
-    return f"{label}{person.age}" if label.startswith("Age") else f"{label}{person.age} years old"
+def _split_street(street: str) -> str:
+    """The street name split across two lines after its connector ("Rua das\nAcácias")."""
+    words = street.split(" ")
+    for index, word in enumerate(words[:-1]):
+        if word.lower() in {"de", "da", "do", "das", "dos"}:
+            return " ".join(words[: index + 1]) + "\n" + " ".join(words[index + 1 :])
+    return street
+
+
+def _value(person: SyntheticPersonalData, kind: str) -> str:
+    """The generated value of each kind, in the layout the kind names."""
+    street, number, birth = person.street, person.street_number, person.birth_date
+    values = {
+        "street_address": person.value("street_address"),
+        "street_address_us": f"{number} {street}",
+        "street_loose": (
+            f"{street.lower()}, {number}"
+            if person.language == "pt"
+            else f"{number} {street.lower()}"
+        ),
+        "street_number_first": f"{number}, {street}",
+        "street_dash": f"{street} - {number}",
+        "street_split": f"{_split_street(street)}, {number}",
+        "cep": person.value("cep"),
+        "cep_bare": person.value("cep", "no_punctuation"),
+        "zip_us": f"{person.cep[:5]}-{person.cep[1:5]}",
+        "birth_date": person.value("birth_date"),
+        "birth_iso": person.value("birth_date", "iso"),
+        "birth_long": _long_dates(birth)["pt_long" if person.language == "pt" else "en_long"],
+        "birth_spaced": birth.strftime("%d / %m / %Y"),
+        "birth_digits": birth.strftime("%d%m%Y"),
+        "birth_year": str(birth.year),
+        "birth_block": person.value("birth_date"),
+        "age": str(person.age),
+    }
+    return values[kind]
+
+
+def _planted(person: SyntheticPersonalData, kind: str, template: str) -> str:
+    return template.format(_value(person, kind))
+
+
+def _one_line(text: str) -> str:
+    return re.sub(r"\s+", " ", text)
 
 
 def _survives(person: SyntheticPersonalData, kind: str, base: str, output: str) -> bool:
     """Whether a part of the planted value is left: the street's name or its number (more times
-    than in the output of the resume without it), the CEP's digits, the birth year, or the age."""
-    canonical = _canonical(output)
-    if kind.startswith("street_address"):
+    than in the output of the resume without it), the postal code's digits, the birth year, or
+    the age."""
+    canonical = _one_line(_canonical(output))
+    if kind.startswith("street"):
         number = str(person.street_number)
         street_left = _canonical(person.street) in canonical
         return street_left or _numbers(output).count(number) > _numbers(base).count(number)
     if kind.startswith("cep"):
         return _digits_pattern(person.cep).search(canonical) is not None
+    if kind == "zip_us":
+        return _digits_pattern(person.cep[:5]).search(canonical) is not None
     if kind.startswith("birth"):
         return str(person.birth_date.year) in canonical
     return _numbers(output).count(str(person.age)) > _numbers(base).count(str(person.age))
@@ -495,8 +559,8 @@ def _survives(person: SyntheticPersonalData, kind: str, base: str, output: str) 
 @given(
     seed=st.integers(min_value=0, max_value=10**6),
     language=st.sampled_from([PT, EN]),
-    kind_index=st.integers(min_value=0, max_value=7),
-    label_index=st.integers(min_value=0, max_value=4),
+    kind_index=st.integers(min_value=0, max_value=16),
+    label_index=st.integers(min_value=0, max_value=5),
     line=st.integers(min_value=0, max_value=9),
     inline=st.booleans(),
     dash=st.sampled_from(DASHES),
@@ -514,9 +578,11 @@ def test_rn204_property_generated_address_and_birth_never_survive(
     space: str,
     fullwidth: bool,
 ) -> None:
-    """Positions, labels, Unicode dashes and spaces and fullwidth digits drawn at random (the
-    adapter matches on its folded copy, `fold`); the resume around it has the experience time
-    and the education dates that must stay."""
+    """Positions, labels and layouts, Unicode dashes and spaces and fullwidth digits drawn at
+    random (the adapter matches on its folded copy, `fold`); the resume around it has the
+    experience time and the education dates that must stay. A street is planted with an address
+    signal (a label, a complement or a state), since a lone year as the number needs one
+    (docs/adr/0006); a personal-information block starts its own line."""
     person = generate(seed, "pt" if language is PT else "en")
     labels = PT_LABELS if language is PT else EN_LABELS
     kind = sorted(labels)[kind_index % len(labels)]
@@ -528,7 +594,7 @@ def test_rn204_property_generated_address_and_birth_never_survive(
     lines = _resume(person)
     base_output = PresidioAnonymizer().anonymize("\n".join(lines) + "\n", EMPTY, language=language)
     position = line % len(lines)
-    if inline and lines[position]:
+    if inline and lines[position] and not kind.endswith("block"):
         lines[position] = f"{lines[position]} | {planted}"
     else:
         lines.insert(position, planted)
@@ -572,3 +638,258 @@ def test_rn804_no_planted_data_in_logs_at_debug(
     for kind in plants:
         assert not _survives(person, kind, "", logged), kind
         assert not _survives(person, kind, "", warned), kind
+
+
+# ---------------------------------------------------------------- privacy review of 04.9
+
+
+def _street_with_a_year_as_number() -> SyntheticPersonalData:
+    """The first generated person whose street number is shaped like a year."""
+    return next(
+        person
+        for person in (generate(seed, "pt") for seed in range(2000))
+        if 1900 <= person.street_number <= 2099
+    )
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_rn204_bare_cep_next_to_a_street_or_a_state_becomes_address(
+    anonymizer: PresidioAnonymizer, seed: int
+) -> None:
+    person = generate(seed, "pt")
+    bare, cep = person.value("cep", "no_punctuation"), person.cep
+    cases = {
+        f"{person.value('street_address')}, Centro, {bare} São Paulo": (
+            f"{ADDRESS}, Centro, {ADDRESS} São Paulo"
+        ),
+        f"Centro - São Paulo/SP - {bare}": f"Centro - São Paulo/SP - {ADDRESS}",
+        f"São Paulo, SP, {bare}": f"São Paulo, SP, {ADDRESS}",
+        f"Recife - PE {bare}": f"Recife - PE {ADDRESS}",
+        f"CEP: {cep[:2]} {cep[2:5]} {cep[5:]}": f"CEP: {ADDRESS}",
+    }
+    for text, expected in cases.items():
+        result = anonymizer.anonymize(text, EMPTY, language=PT)
+
+        assert result.text.text == expected, text
+        assert set(result.marker_counts) == {MarkerType.ADDRESS}, text
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_rn204_age_next_to_the_birth_date_or_as_a_list_item_becomes_marker(
+    anonymizer: PresidioAnonymizer, seed: int
+) -> None:
+    """The nationality and marital status words are only context and stay (#116)."""
+    person = generate(seed, "pt")
+    age, birth = person.age, person.value("birth_date")
+    cases = {
+        PT: {
+            f"Nascimento: {birth} ({age} anos)": f"Nascimento: {BIRTH} ({BIRTH})",
+            f"{age} anos, brasileira, casada": f"{BIRTH}, brasileira, casada",
+            f"São Paulo - SP, {age} anos": f"São Paulo - SP, {BIRTH}",
+            f"{age} anos": BIRTH,
+            f"brasileira, solteira, {age}": f"brasileira, solteira, {BIRTH}",
+            f"brasileira, casada, {age} anos, 2 filhos": f"brasileira, casada, {BIRTH}, 2 filhos",
+        },
+        EN: {
+            f"{age}, Brazilian, married": f"{BIRTH}, Brazilian, married",
+            f"Date of birth: {birth} ({age})": f"Date of birth: {BIRTH} ({BIRTH})",
+        },
+    }
+    for language, language_cases in cases.items():
+        for text, expected in language_cases.items():
+            result = anonymizer.anonymize(text, EMPTY, language=language)
+
+            assert result.text.text == expected, text
+            assert set(result.marker_counts) == {MarkerType.BIRTH}, text
+
+
+def _dotless(street: str) -> str | None:
+    words = {"Rua": "R", "Avenida": "Av", "Alameda": "Al", "Travessa": "Tv"}
+    first, _, rest = street.partition(" ")
+    return f"{words[first]} {rest}" if first in words else None
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_rn204_street_layouts_after_an_address_label_become_address(
+    anonymizer: PresidioAnonymizer, seed: int
+) -> None:
+    person = generate(seed, "pt")
+    street, number = person.street, person.street_number
+    cases = {
+        f"Endereço: {street.lower()}, {number} - Campinas/SP": f"Endereço: {ADDRESS} - Campinas/SP",
+        f"Endereço: {street} - {number}": f"Endereço: {ADDRESS}",
+        f"Endereço: {number}, {street}": f"Endereço: {ADDRESS}",
+        f"{number}, {street} - Recife, PE": f"{ADDRESS} - Recife, PE",
+        f"Endereço:\n{street}\n{number} - Centro": f"Endereço:\n{ADDRESS} - Centro",
+        f"{street}\n{number} - Centro": f"{ADDRESS} - Centro",
+        f"Endereço: {_split_street(street)}, {number}": f"Endereço: {ADDRESS}",
+        f"{_split_street(street)}, {number} - Recife, PE": f"{ADDRESS} - Recife, PE",
+        f"Residência: {street}, {number}": f"Residência: {ADDRESS}",
+        f"Endereço residencial: {street}, {number}": f"Endereço residencial: {ADDRESS}",
+    }
+    dotless = _dotless(street)
+    if dotless is not None:
+        cases[f"Endereço: {dotless.lower()}, {number}"] = f"Endereço: {ADDRESS}"
+        cases[f"{dotless}, {number} - Salvador, BA"] = f"{ADDRESS} - Salvador, BA"
+    if number >= 1000:
+        thousands = f"{number // 1000}.{number % 1000:03d}"
+        cases[f"{street}, {thousands} - Natal, RN"] = f"{ADDRESS} - Natal, RN"
+    for text, expected in cases.items():
+        result = anonymizer.anonymize(text, EMPTY, language=PT)
+
+        assert result.text.text == expected, text
+        assert set(result.marker_counts) == {MarkerType.ADDRESS}, text
+    english = generate(seed, "en")
+    english_cases = {
+        f"Address: {english.street_number} {english.street.lower()}, Denver, CO": (
+            f"Address: {ADDRESS}, Denver, CO"
+        ),
+        f"PO Box {english.street_number}, Denver, CO": f"{ADDRESS}, Denver, CO",
+    }
+    for text, expected in english_cases.items():
+        assert anonymizer.anonymize(text, EMPTY, language=EN).text.text == expected, text
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_rn204_birth_date_layouts_and_personal_block_become_marker(
+    anonymizer: PresidioAnonymizer, seed: int
+) -> None:
+    pt, en = generate(seed, "pt"), generate(seed, "en")
+    birth, date = pt.value("birth_date"), pt.birth_date
+    month = MONTHS_PT[date.month - 1][:3]
+    tabs = "\t" * 40
+    cases = {
+        PT: {
+            f"Data de nascimento\n\n{birth}": f"Data de nascimento\n\n{BIRTH}",
+            f"Data de nascimento:{tabs}{birth}": f"Data de nascimento:{tabs}{BIRTH}",
+            f"Nascimento: {date:%d} / {date:%m} / {date:%Y}": f"Nascimento: {BIRTH}",
+            f"Nascimento: {date:%d}-{month}-{date:%Y}": f"Nascimento: {BIRTH}",
+            f"DN {date:%d%m%Y}": f"DN {BIRTH}",
+            f"Dados pessoais\nNacionalidade: brasileira\nEstado civil: solteira\n{birth}": (
+                f"Dados pessoais\nNacionalidade: brasileira\nEstado civil: solteira\n{BIRTH}"
+            ),
+        },
+        EN: {
+            f"Birth year {en.birth_date.year}": f"Birth year {BIRTH}",
+            f"Personal details\nNationality: Brazilian\n{en.value('birth_date')}": (
+                f"Personal details\nNationality: Brazilian\n{BIRTH}"
+            ),
+        },
+    }
+    for language, language_cases in cases.items():
+        for text, expected in language_cases.items():
+            result = anonymizer.anonymize(text, EMPTY, language=language)
+
+            assert result.text.text == expected, text
+            assert dict(result.marker_counts) == {MarkerType.BIRTH: 1}, text
+    born = anonymizer.anonymize(
+        f"Born: Campinas, Brazil, {en.birth_date.year}", EMPTY, language=EN
+    ).text.text
+    assert str(en.birth_date.year) not in born
+    assert born.endswith(f", {BIRTH}")
+
+
+def test_rn204_personal_block_ends_at_the_next_section_and_born_to_is_not_birth(
+    anonymizer: PresidioAnonymizer,
+) -> None:
+    for text, language in (
+        ("Dados pessoais\nNacionalidade: brasileira\n\nFormação\nCertificada em 15/03/2020.", PT),
+        ("Personal details\nNationality: Brazilian\n\nEducation\nCertified on 03/15/2020.", EN),
+        ("Born to code since 2010, I build APIs.", EN),
+    ):
+        result = anonymizer.anonymize(text, EMPTY, language=language)
+
+        assert MarkerType.BIRTH not in result.marker_counts, text
+        for number in _numbers(text):
+            assert number in result.text.text, (text, number)
+
+
+NOT_AN_ADDRESS_OR_AGE = {
+    PT: (
+        "Projeto Rua Segura, 2019",
+        "Coordenei o projeto Rua Segura, 200 voluntários",
+        "Av. Brasil, 500 leitos de UTI",
+        "Trabalhei no Beco do Batman, 15 artistas",
+        "Atuei na Avenida Brasil, 30 lojas",
+        "Coordenação da Praça de Alimentação, 2019",
+        "Rodovia dos Bandeirantes, 2018",
+        "Enfermeira na Rua do Hospital, 2 anos",
+        "Faixa de idade: 25 a 35 anos",
+        "Java, 5 anos de experiência; Python, 3 anos de atuação",
+    ),
+    EN: (
+        "Saks Fifth Avenue, 2019",
+        "Analyst at Wall Street, 2019",
+        "Ran Hillside Road, 12 sites",
+        "Worked at 5th Avenue, 3 years",
+        "Python, 5 years of experience",
+    ),
+}
+"""The reviewer's examples: a street word with a year, a count or a duration is not an address,
+and a range or a duration is not an age."""
+
+
+@pytest.mark.parametrize("language", [PT, EN])
+def test_rn204_street_word_with_a_year_or_a_count_is_not_an_address(
+    anonymizer: PresidioAnonymizer, language: ContentLanguage
+) -> None:
+    for text in NOT_AN_ADDRESS_OR_AGE[language]:
+        result = anonymizer.anonymize(text, EMPTY, language=language)
+
+        assert MarkerType.ADDRESS not in result.marker_counts, text
+        assert MarkerType.BIRTH not in result.marker_counts, text
+        for number in _numbers(text):
+            assert number in result.text.text, (text, number)
+
+
+def test_rn204_street_number_shaped_like_a_year_with_an_address_signal_becomes_address(
+    anonymizer: PresidioAnonymizer,
+) -> None:
+    person = _street_with_a_year_as_number()
+    street, number = person.street, person.street_number
+    cases = {
+        f"{street}, {number} - Campinas/SP": f"{ADDRESS} - Campinas/SP",
+        f"{street}, {number}, apto 12": ADDRESS,
+        f"Endereço: {street}, {number}": f"Endereço: {ADDRESS}",
+        f"{street}, nº {number}": ADDRESS,
+        f"{street}, {number} - CEP {person.value('cep')}": f"{ADDRESS} - CEP {ADDRESS}",
+    }
+    for text, expected in cases.items():
+        assert anonymizer.anonymize(text, EMPTY, language=PT).text.text == expected, text
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_rn204_us_zip_after_a_state_becomes_address(
+    anonymizer: PresidioAnonymizer, seed: int
+) -> None:
+    """ "98101-1234" is also shaped like a mobile number; the ZIP after a state wins."""
+    cep = generate(seed, "en").cep
+    for zip_code in (cep[:5], f"{cep[:5]}-{cep[1:5]}"):
+        result = anonymizer.anonymize(f"Seattle, WA {zip_code}", EMPTY, language=EN)
+
+        assert result.text.text == f"Seattle, WA {ADDRESS}", zip_code
+        assert dict(result.marker_counts) == {MarkerType.ADDRESS: 1}, zip_code
+
+
+@pytest.mark.parametrize("language", [PT, EN])
+def test_rn210_age_and_birth_never_reach_the_output_and_periods_stay(
+    anonymizer: PresidioAnonymizer, language: ContentLanguage
+) -> None:
+    """RN-210: age and birth date are removed, never used; periods and experience time stay."""
+    person = generate(52, "pt" if language is PT else "en")
+    lines = _resume(person)
+    birth, age = person.value("birth_date"), person.age
+    if language is PT:
+        lines[1:1] = [
+            f"Nascimento: {birth} ({age} anos)",
+            f"brasileira, solteira, {age} anos",
+        ]
+    else:
+        lines[1:1] = [f"Date of birth: {birth} ({age})", f"{age}, Brazilian, single"]
+    output = anonymizer.anonymize("\n".join(lines) + "\n", EMPTY, language=language).text.text
+
+    assert str(person.birth_date.year) not in output
+    assert str(age) not in _numbers(output)
+    assert output.count(BIRTH) == 3
+    for kept in (lines[5], lines[6], lines[7], lines[-1]):
+        assert kept in output, kept
