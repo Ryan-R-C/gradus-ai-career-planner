@@ -24,6 +24,7 @@ from gradus.domain.models import (
     Evidence,
     EvidenceOrigin,
     ExampleContext,
+    Experience,
     ExternalReference,
     FormalRequirement,
     Gap,
@@ -40,7 +41,10 @@ from gradus.domain.models import (
     PlanItemType,
     PlanRequirement,
     Priority,
+    Profile,
     ProofType,
+    PublicProof,
+    PublicProofKind,
     ReferenceSystem,
     RequirementStatus,
     RequirementType,
@@ -178,6 +182,13 @@ RULES_NAMES: dict[type[StrEnum], tuple[str, ...]] = {
     ReferenceSystem: ("ESCO", "CBO", "QBQ", "ESCADA_PUBLICADA"),
     RequirementType: ("FORMACAO", "REGISTRO_PROFISSIONAL", "CERTIFICACAO_OBRIGATORIA"),
     PlanItemType: ("AJUSTE_CURRICULO", "PROVA", "ESTUDO"),
+    PublicProofKind: (
+        "REPOSITORIO",
+        "PUBLICACAO",
+        "CURRICULO_ACADEMICO",
+        "PORTFOLIO",
+        "OUTRO",
+    ),
 }
 """Each enum's values as section 4 writes them, in the same order."""
 
@@ -1120,3 +1131,229 @@ def test_section4_plan_item_neutral_text_marks_the_neutral_template() -> None:
     for value in (None, 1, "no"):
         with pytest.raises(ValueError, match="neutral_text"):
             _item(neutral_text=value)
+
+
+# ---------------------------------------------------------------- profile (section 4; task 05.1)
+
+SYNTHETIC_ROLE = "Desenvolvedora fictícia"
+SYNTHETIC_ORGANIZATION = "Empresa Fictícia Alfa"
+SYNTHETIC_LABEL = "Filas de mensagens fictícias"
+SYNTHETIC_PROOF_URL = "https://repo.example.org/projeto-ficticio"
+"""Made-up values (RN-901); the URL uses a reserved name (RFC 2606)."""
+
+
+def _experience(**values: object) -> Experience:
+    base: dict[str, object] = {
+        "id": "exp-1",
+        "role": SYNTHETIC_ROLE,
+        "organization": SYNTHETIC_ORGANIZATION,
+        "start": date(2021, 3, 1),
+        "end": None,
+        "evidence_id": "ev-cv-1",
+    }
+    return Experience(**{**base, **values})  # type: ignore[arg-type]
+
+
+def _proof(**values: object) -> PublicProof:
+    base: dict[str, object] = {
+        "id": "proof-1",
+        "url": SYNTHETIC_PROOF_URL,
+        "kind": PublicProofKind.REPOSITORY,
+        "competency_ids": ("obs-1",),
+    }
+    return PublicProof(**{**base, **values})  # type: ignore[arg-type]
+
+
+def _role() -> CurrentRole:
+    return CurrentRole(matrix_id=None, rung_id=None, text=SYNTHETIC_ROLE, area=Area.TECHNOLOGY)
+
+
+def _profile(**values: object) -> Profile:
+    base: dict[str, object] = {
+        "account_id": "account-1",
+        "version": 1,
+        "resume_language": ContentLanguage.PT,
+        "current_role": _role(),
+        "experiences": (_experience(),),
+        "observed_competencies": (
+            _observed(
+                label=SYNTHETIC_LABEL, level=2, evidence_ids=("ev-cv-1",), indicator_id="GEN_2"
+            ),
+        ),
+        "public_proofs": (_proof(),),
+        "self_reported_level": 2,
+        "evidenced_level": 2,
+        "self_perception": SelfPerception.ALIGNED,
+    }
+    return Profile(**{**base, **values})  # type: ignore[arg-type]
+
+
+def test_section4_profile_experience_and_public_proof_have_exactly_the_rules_fields() -> None:
+    """Section 4: no field beyond the contract (RN-209, RN-210: nothing sensitive, no age,
+    employment gap or length of experience)."""
+    assert [f.name for f in dataclasses.fields(Profile)] == [
+        "account_id",
+        "version",
+        "resume_language",
+        "current_role",
+        "experiences",
+        "observed_competencies",
+        "public_proofs",
+        "self_reported_level",
+        "evidenced_level",
+        "self_perception",
+    ]
+    assert [f.name for f in dataclasses.fields(Experience)] == [
+        "id",
+        "role",
+        "organization",
+        "start",
+        "end",
+        "evidence_id",
+    ]
+    assert [f.name for f in dataclasses.fields(PublicProof)] == [
+        "id",
+        "url",
+        "kind",
+        "competency_ids",
+    ]
+
+
+def test_section4_profile_keeps_its_fields_as_tuples_and_enums() -> None:
+    profile = _profile(
+        resume_language="EN",
+        self_perception="ALIGNED",
+        experiences=[_experience()],
+        public_proofs=[_proof(kind="PORTFOLIO")],
+    )
+    assert profile.resume_language is ContentLanguage.EN
+    assert profile.self_perception is SelfPerception.ALIGNED
+    assert isinstance(profile.experiences, tuple)
+    assert isinstance(profile.observed_competencies, tuple)
+    assert profile.public_proofs[0].kind is PublicProofKind.PORTFOLIO
+
+
+def test_rn301_profile_rejects_competency_with_level_without_evidence() -> None:
+    with pytest.raises(ValueError, match="RN-301"):
+        _observed(level=1, evidence_ids=(), indicator_id="GEN_1")
+    forged = _observed(level=2, evidence_ids=("ev-cv-1",), indicator_id="GEN_2")
+    object.__setattr__(forged, "evidence_ids", ())  # bypasses the entity's own check
+    with pytest.raises(ValueError, match="RN-301"):
+        _profile(observed_competencies=(forged,))
+
+
+def test_rn301_profile_accepts_competency_at_level_0_without_evidence() -> None:
+    profile = _profile(
+        observed_competencies=(_observed(level=0, evidence_ids=(), indicator_id=None),),
+        evidenced_level=0,
+        self_perception=SelfPerception.NO_EVIDENCE_OF_STATED_LEVEL,
+    )
+    assert profile.evidenced_level == 0
+
+
+def test_rn308_profile_evidenced_level_is_the_highest_observed_level() -> None:
+    with pytest.raises(ValueError, match="RN-308"):
+        _profile(evidenced_level=1, self_perception=SelfPerception.UNDERESTIMATION)
+    empty = _profile(
+        observed_competencies=(),
+        evidenced_level=0,
+        self_perception=SelfPerception.NO_EVIDENCE_OF_STATED_LEVEL,
+    )
+    assert empty.evidenced_level == 0
+
+
+@pytest.mark.parametrize(
+    ("self_reported_level", "self_perception"),
+    [
+        (1, SelfPerception.UNDERESTIMATION),
+        (2, SelfPerception.ALIGNED),
+        (3, SelfPerception.NO_EVIDENCE_OF_STATED_LEVEL),
+    ],
+)
+def test_rn308_profile_self_perception_matches_the_two_levels(
+    self_reported_level: int, self_perception: SelfPerception
+) -> None:
+    profile = _profile(self_reported_level=self_reported_level, self_perception=self_perception)
+    assert profile.self_perception is self_perception
+    wrong = next(value for value in SelfPerception if value is not self_perception)
+    with pytest.raises(ValueError, match="RN-308"):
+        _profile(self_reported_level=self_reported_level, self_perception=wrong)
+
+
+def test_section4_profile_levels_and_version_respect_their_ranges() -> None:
+    for changes in (
+        {"self_reported_level": 0},
+        {"self_reported_level": 5},
+        {"self_reported_level": True},
+    ):
+        with pytest.raises(ValueError, match="self_reported_level"):
+            _profile(**changes)
+    with pytest.raises(ValueError, match="evidenced_level"):
+        _profile(evidenced_level=5)
+    for version in (0, "1", True):
+        with pytest.raises(ValueError, match="version"):
+            _profile(version=version)
+    with pytest.raises(ValueError, match="account_id"):
+        _profile(account_id=" ")
+
+
+def test_section4_profile_collections_only_accept_their_entities() -> None:
+    for name, wrong in (
+        ("experiences", ("exp-1",)),
+        ("observed_competencies", (_experience(),)),
+        ("public_proofs", ({"url": SYNTHETIC_PROOF_URL},)),
+        ("experiences", "exp-1"),
+    ):
+        with pytest.raises(ValueError, match=name):
+            _profile(**{name: wrong})
+    with pytest.raises(ValueError, match="current_role"):
+        _profile(current_role=SYNTHETIC_ROLE)
+
+
+def test_section4_profile_ids_of_experiences_and_proofs_are_unique() -> None:
+    with pytest.raises(ValueError, match="experiences"):
+        _profile(experiences=(_experience(), _experience()))
+    with pytest.raises(ValueError, match="public_proofs"):
+        _profile(public_proofs=(_proof(), _proof()))
+
+
+def test_section4_experience_checks_its_shape() -> None:
+    experience = _experience(start=None, end=date(2023, 1, 31))
+    assert (experience.start, experience.end) == (None, date(2023, 1, 31))
+    for name in ("id", "role", "organization", "evidence_id"):
+        with pytest.raises(ValueError, match=name):
+            _experience(**{name: " "})
+    for name in ("start", "end"):
+        with pytest.raises(ValueError, match=name):
+            _experience(**{name: datetime(2021, 3, 1, tzinfo=UTC)})
+        with pytest.raises(ValueError, match=name):
+            _experience(**{name: "2021-03"})
+
+
+def test_section4_public_proof_checks_its_shape() -> None:
+    proof = _proof(kind="OTHER", competency_ids=["obs-1", "obs-2"])
+    assert proof.kind is PublicProofKind.OTHER
+    assert proof.competency_ids == ("obs-1", "obs-2")
+    with pytest.raises(ValueError, match="url"):
+        _proof(url="repo.example.org/projeto")
+    with pytest.raises(ValueError, match="competency_ids"):
+        _proof(competency_ids=("obs-1", "obs-1"))
+    with pytest.raises(ValueError, match="id"):
+        _proof(id="")
+    with pytest.raises(ValueError, match="BLOG"):
+        _proof(kind="BLOG")
+
+
+def test_rn804_profile_entities_repr_do_not_show_text() -> None:
+    profile = _profile()
+    for shown in (repr(profile), str(profile), repr(_experience()), repr(_proof())):
+        for text in (SYNTHETIC_ROLE, SYNTHETIC_ORGANIZATION, SYNTHETIC_LABEL, SYNTHETIC_PROOF_URL):
+            assert text not in shown
+        assert "2021" not in shown
+
+
+def test_section4_profile_entities_survive_copy_and_pickle() -> None:
+    profile = _profile()
+    assert copy.deepcopy(profile) == profile
+    assert pickle.loads(pickle.dumps(profile)) == profile
+    assert dataclasses.replace(profile, version=2).version == 2

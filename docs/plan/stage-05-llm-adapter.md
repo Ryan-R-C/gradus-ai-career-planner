@@ -77,7 +77,7 @@ Each task becomes a `stage-05/<slug>` branch and a PR. Execution order from top 
 Until the answer to Q-05-4, everything runs with the fake client; only 05.5 and 05.15 need the
 provider.
 
-- [ ] **05.1 Profile entities and the `LLM` port** · RN-204, RN-207, RN-209, RN-306, RN-501, RN-502 · Size M · Depends on: stage 1, 04.1
+- [x] **05.1 Profile entities and the `LLM` port** · RN-204, RN-207, RN-209, RN-306, RN-501, RN-502 · Size M · Depends on: stage 1, 04.1
   - Test first: `test_rn204_llm_port_only_receives_anonymized_text` (through
     `typing.get_type_hints`: every parameter that carries the person's text is `AnonymizedText`);
     `test_rn209_proposals_have_closed_list_of_fields` (the fields of each proposal are exactly
@@ -88,8 +88,8 @@ provider.
     `ports/llm.py`, the port with `extract_profile`, `assess_against_matrix` and `structure_example`
     (stage 6 adds `write_question` and `structure_answer`), the proposals as
     dataclasses (`ExtractionProposal`, `AssessmentProposal`, `ExampleProposal`) and
-    `LLMResult` (value or failure `SCHEMA_INVALIDO`/`ERRO_PROVEDOR`, always with prompt version
-    and model).
+    `LLMResult` (value or failure `LLMFailure.SCHEMA_INVALID`/`LLMFailure.PROVIDER_ERROR`, always
+    with prompt version and model).
   - Done when: `uv run pytest`, `uv run mypy src` (strict in ports and domain) and
     `uv run lint-imports` pass.
 
@@ -124,7 +124,7 @@ provider.
     `test_rn306_second_failure_returns_failure_without_value` (nothing to assign);
     `test_rn306_output_valid_on_first_try_does_not_repeat`;
     `test_rn306_provider_error_follows_the_same_rule` (one retry, then failure
-    `ERRO_PROVEDOR`); `test_rn204_retry_does_not_add_person_text` (the second request
+    `PROVIDER_ERROR`); `test_rn204_retry_does_not_add_person_text` (the second request
     has the same person content as the first, plus a fixed instruction).
   - Implementation: `adapters/llm/structured.py` with `call_with_schema(client, prompt,
     variables, schema) -> LLMResult`, validating with `model_validate_json`; schemas in

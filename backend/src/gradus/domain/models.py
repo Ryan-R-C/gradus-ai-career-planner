@@ -169,6 +169,16 @@ class PlanItemStatus(StrEnum):
     DISCARDED = "DISCARDED"
 
 
+class PublicProofKind(StrEnum):
+    """Section 4 (`PublicProof.kind`); RN-206: the kind comes from the link's domain."""
+
+    REPOSITORY = "REPOSITORY"
+    PUBLICATION = "PUBLICATION"
+    ACADEMIC_CV = "ACADEMIC_CV"
+    PORTFOLIO = "PORTFOLIO"
+    OTHER = "OTHER"
+
+
 class RequirementStatus(StrEnum):
     """Section 4 (`PlanRequirement.status`), RN-608: without an answer, NOT_PROVIDED."""
 
@@ -759,6 +769,143 @@ class CurrentRole:
             raise ValueError("rung_id only exists together with matrix_id (curated role)")
         _require_text("text", self.text)
         object.__setattr__(self, "area", Area(self.area))
+
+
+def _require_optional_date(name: str, value: object) -> None:
+    if value is not None and (isinstance(value, datetime) or not isinstance(value, date)):
+        raise ValueError(f"{name} must be a date or None: {type(value).__name__}")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Experience:
+    """Section 4. One experience of the resume, supported by the excerpt that describes it.
+
+    `role` and `organization` come from the resume, so `repr` does not show them, nor the dates
+    (RN-804). The entity only checks the shape: the excerpt behind `evidence_id` is checked by
+    RN-302 when the evidence is created, and which dates stay is the use case's (Q-05-3).
+    """
+
+    id: str
+    role: str = field(repr=False)
+    organization: str = field(repr=False)
+    start: date | None = field(repr=False)
+    end: date | None = field(repr=False)
+    evidence_id: str
+
+    def __post_init__(self) -> None:
+        _require_text("id", self.id)
+        _require_text("role", self.role)
+        _require_text("organization", self.organization)
+        _require_optional_date("start", self.start)
+        _require_optional_date("end", self.end)
+        _require_text("evidence_id", self.evidence_id)
+
+
+@dataclass(frozen=True, kw_only=True)
+class PublicProof:
+    """Section 4, RN-206 and RN-307: a link the person confirmed as public proof.
+
+    It only reinforces the competencies the person chose; it never assigns or raises a level
+    (RN-307). The URL is not shown in `repr` (RN-804).
+    """
+
+    id: str
+    url: str = field(repr=False)
+    kind: PublicProofKind
+    competency_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        _require_text("id", self.id)
+        _require_url("url", self.url)
+        object.__setattr__(self, "kind", PublicProofKind(self.kind))
+        object.__setattr__(self, "competency_ids", _id_tuple("competency_ids", self.competency_ids))
+
+
+def _self_perception_for(evidenced_level: int, self_reported_level: int) -> SelfPerception:
+    """RN-308: the comparison table (the same as `self_perception.assess_self_perception`)."""
+    if evidenced_level > self_reported_level:
+        return SelfPerception.UNDERESTIMATION
+    if evidenced_level == self_reported_level:
+        return SelfPerception.ALIGNED
+    return SelfPerception.NO_EVIDENCE_OF_STATED_LEVEL
+
+
+@dataclass(frozen=True, kw_only=True)
+class Profile:
+    """Section 4. A version of the person's profile; a new one on each analysis or check-in.
+
+    Invariants: every observed competency with level 1 or above has evidence and an indicator
+    (RN-301 and RN-304, checked again here even if the competency was built elsewhere);
+    `evidenced_level` is the highest observed level, 0 without any, and `self_perception` is the
+    RN-308 comparison of it with `self_reported_level`; experience and public proof IDs are
+    unique. `repr` shows only IDs, version, levels and counts, never the resume's text (RN-804).
+    """
+
+    account_id: str
+    version: int
+    resume_language: ContentLanguage
+    current_role: CurrentRole
+    experiences: tuple[Experience, ...]
+    observed_competencies: tuple[ObservedCompetency, ...]
+    public_proofs: tuple[PublicProof, ...]
+    self_reported_level: int
+    evidenced_level: int
+    self_perception: SelfPerception
+
+    def __post_init__(self) -> None:
+        _require_text("account_id", self.account_id)
+        _require_min_int("version", self.version, 1)
+        object.__setattr__(self, "resume_language", ContentLanguage(self.resume_language))
+        if not isinstance(self.current_role, CurrentRole):
+            raise ValueError("current_role must be a CurrentRole")
+        for name, kind in (
+            ("experiences", Experience),
+            ("observed_competencies", ObservedCompetency),
+            ("public_proofs", PublicProof),
+        ):
+            object.__setattr__(self, name, _tuple_of(name, getattr(self, name), kind))
+        _unique_ids("experiences", (experience.id for experience in self.experiences))
+        _unique_ids("public_proofs", (proof.id for proof in self.public_proofs))
+        for competency in self.observed_competencies:
+            _require_support(
+                "observed level", competency.level, competency.evidence_ids, competency.indicator_id
+            )
+        if not _is_int(self.self_reported_level) or not (
+            MIN_LEVEL + 1 <= self.self_reported_level <= MAX_LEVEL
+        ):
+            raise ValueError(
+                f"self_reported_level must be an integer from {MIN_LEVEL + 1} to {MAX_LEVEL}: "
+                f"{self.self_reported_level!r}"
+            )
+        _require_level("evidenced_level", self.evidenced_level)
+        highest = max((c.level for c in self.observed_competencies), default=MIN_LEVEL)
+        if self.evidenced_level != highest:
+            raise ValueError(
+                f"RN-308: evidenced_level {self.evidenced_level} is not the highest observed "
+                f"level, {highest}"
+            )
+        object.__setattr__(self, "self_perception", SelfPerception(self.self_perception))
+        expected = _self_perception_for(self.evidenced_level, self.self_reported_level)
+        if self.self_perception is not expected:
+            raise ValueError(
+                f"RN-308: evidenced {self.evidenced_level} against self-reported "
+                f"{self.self_reported_level} is {expected}, not {self.self_perception}"
+            )
+
+    def __repr__(self) -> str:
+        """RN-804: IDs, version, levels and counts; no role, label, excerpt, date or URL."""
+        return (
+            f"Profile(account_id={self.account_id!r}, version={self.version}, "
+            f"resume_language={self.resume_language.value}, "
+            f"experiences={len(self.experiences)}, "
+            f"observed_competencies={len(self.observed_competencies)}, "
+            f"public_proofs={len(self.public_proofs)}, "
+            f"self_reported_level={self.self_reported_level}, "
+            f"evidenced_level={self.evidenced_level}, "
+            f"self_perception={self.self_perception.value})"
+        )
+
+    __str__ = __repr__
 
 
 @dataclass(frozen=True, kw_only=True)
