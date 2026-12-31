@@ -106,10 +106,12 @@ deles tem de ser travada como qualquer outra dependência.
 ### Para as próximas tarefas
 
 Os links estão feitos (tarefa 04.10, `links.py`): uma URL com esquema, começando com `www.` ou
-escrita como `host.tld/caminho` vira `[LINK_n]`, numerada em ordem de aparição e continuando os
+escrita como `host.tld` seguido de caminho, consulta, fragmento ou porta (rótulos com acentos e
+`_` incluídos; a verificação final usa a mesma forma; um domínio sozinho espera a #133) vira
+`[LINK_n]`, numerada em ordem de aparição e continuando os
 links do contexto; a mesma URL mantém o número ignorando só maiúsculas no esquema e no host e uma
 barra final. O tipo vem do host e de `data/proof_domains.yaml` (`proof_domains.py`) pela função
-pura `domain/proofs.classify_link`; a tabela é preenchida na tarefa 04.11.
+pura `domain/proofs.classify_url`; a tabela é preenchida na tarefa 04.11.
 Ainda por vir: telefones e documentos
 (04.8); endereço e data de nascimento (04.9); o nome aprendido do currículo e suas partes no
 contexto (04.12). Elas se encaixam no registro de reconhecedores e na primeira passada.

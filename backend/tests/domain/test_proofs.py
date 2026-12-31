@@ -10,7 +10,13 @@ import datetime
 import pytest
 
 from gradus.domain.models import PublicProofKind
-from gradus.domain.proofs import ProofDomain, ProofDomainTable, classify_link
+from gradus.domain.proofs import (
+    ProofDomain,
+    ProofDomainTable,
+    classify_link,
+    classify_url,
+    link_host,
+)
 
 CHECKED_ON = datetime.date(2026, 12, 1)
 SOURCE = "https://www.example.org/about"
@@ -163,3 +169,36 @@ def test_rn206_proof_domain_kind_accepts_the_enum_value_text() -> None:
     )
 
     assert entry.kind is PublicProofKind.REPOSITORY
+
+
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        ("https://code.example.org/x", "code.example.org"),
+        ("HTTPS://User:secret@Team.Code.Example.org:8443/x?y=1#z", "team.code.example.org"),
+        ("https://code.example.org?tab=1", "code.example.org"),
+        ("www.Example.net/x", "www.example.net"),
+        ("code.example.org/x/y", "code.example.org"),
+        ("code.example.org#top", "code.example.org"),
+        ("code.example.org:8080", "code.example.org"),
+        ("Jo\u00e3o.example.org/x", "Jo\u00e3o.example.org"),
+    ],
+)
+def test_rn206_link_host_is_the_lowercase_host_without_user_or_port(url: str, host: str) -> None:
+    assert link_host(url) == host
+
+
+@pytest.mark.parametrize(
+    ("url", "kind"),
+    [
+        ("https://code.example.org/projeto", PublicProofKind.REPOSITORY),
+        ("https://team.code.example.org/projeto", PublicProofKind.REPOSITORY),
+        ("www.code.example.org/projeto", PublicProofKind.REPOSITORY),
+        ("papers.example.net/artigo-1", PublicProofKind.PUBLICATION),
+        ("https://notcode.example.org/projeto", PublicProofKind.OTHER),
+        ("https://other.example.com/projeto", PublicProofKind.OTHER),
+        ("https://c\u00f3de.example.org/projeto", PublicProofKind.OTHER),
+    ],
+)
+def test_rn206_kind_of_a_url_by_its_host(url: str, kind: PublicProofKind) -> None:
+    assert classify_url(url, TABLE) is kind

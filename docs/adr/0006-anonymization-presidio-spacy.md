@@ -104,10 +104,11 @@ to be locked like any other dependency.
 ### Left to later tasks
 
 Links are done (task 04.10, `links.py`): a URL with a scheme, starting with `www.` or written as
-`host.tld/path` becomes `[LINK_n]`, numbered in order of appearance and continuing the context's
+`host.tld` followed by a path, query, fragment or port (labels with accents and `_` included;
+the final check uses the same form; a bare domain waits for #133) becomes `[LINK_n]`, numbered in order of appearance and continuing the context's
 links; the same URL keeps its number ignoring only the case of the scheme and host and one
 trailing slash. The kind comes from the host and `data/proof_domains.yaml` (`proof_domains.py`)
-through the pure `domain/proofs.classify_link`; the table is filled in task 04.11.
+through the pure `domain/proofs.classify_url`; the table is filled in task 04.11.
 Still to come: phone numbers and
 documents (04.8); address and birth date (04.9); the name learned from the resume and its parts in
 the context (04.12). They plug into the registry of recognizers and into the first pass.

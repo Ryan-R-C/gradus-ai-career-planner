@@ -132,8 +132,10 @@ _LEFTOVER: Final = re.compile(
             # URL with a scheme or starting with www.
             r"\b[a-z][a-z0-9+.-]*://\S",
             r"\bwww\.\S",
-            # URL without a scheme: host.tld/ ("github.com/name"); pass 1 replaces these
-            r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/",
+            # URL without a scheme: host.tld/, ?x, #x or :port ("github.com/name",
+            # "joão.example.org/x", "example.org?tab=1"); labels may have accents and "_";
+            # pass 1 replaces these
+            r"(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}(?:/|[?#]\S|:\d{1,5}(?!\d))",
         )
     ),
     re.IGNORECASE,

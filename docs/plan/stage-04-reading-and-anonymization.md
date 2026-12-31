@@ -232,6 +232,11 @@ in parallel.
     continuing the context's links, same URL same number). This task reuses it, moves it to
     `links.py` and normalizes what counts as the same URL (host case, trailing slash); the final
     check already refuses a `host.tld/path` URL left in the output.
+  - Note (from the 04.10 review): a URL without a scheme is `host.tld` followed by a path, a
+    query, a fragment or a port, with accents and `_` allowed in the labels, in both pass 1 and
+    the final check. A bare domain with nothing after the TLD (`name.example.com.br`) waits for
+    rule question #133. The use-case half of `test_rn206_map_stays_only_in_the_session_context`
+    (no field of the use case result has the URL) moves to 04.13, where `prepare_resume` exists.
   - Done when: the tests pass.
 
 - [ ] **04.11 Initial content of `data/proof_domains.yaml`** · RN-206 · Size S · Depends on: 04.10
@@ -269,7 +274,9 @@ in parallel.
     `test_rn205_anonymizer_failure_becomes_error_without_text` (the result only has the error
     code); `test_rn205_any_anonymizer_exception_becomes_failure` (Hypothesis over exception
     types); `test_rn208_result_does_not_keep_the_original_text`;
-    `test_rn204_prepared_resume_only_has_anonymized_text`.
+    `test_rn204_prepared_resume_only_has_anonymized_text`;
+    `test_rn206_prepared_resume_has_no_url_outside_the_session_memory` (from 04.10: no field of
+    the result but the `SessionMemory` context has a URL of the resume).
   - Implementation: `use_cases/analyze_resume.py` with `prepare_resume(input,
     ports) -> PreparedResume | Rejection | AnonymizationError` (read → extractable text → size →
     language → anonymize); `use_cases/session_memory.py` with `SessionMemory` (anonymized text
@@ -357,7 +364,8 @@ in parallel.
 10. **`[LINK_n]`:** numbering per session, in order of appearance, continuing in the messages;
     same URL, same number. Kind: host equal to or a subdomain of a domain in the table; outside
     it, OTHER. The classification is a pure function in the domain; reading the YAML stays in the
-    anonymization adapter, with no new port.
+    anonymization adapter, with no new port. When listed domains overlap, the longest (most
+    specific) one decides; OTHER is not listable, because it means "outside the table".
 11. **Session memory** (`SessionMemory`, `AnonymizationContext`) only in memory, with a `repr` that
     hides the content. How it crosses requests without being "stored" (RN-803) is a decision of
     stage 8.
@@ -391,6 +399,12 @@ in parallel.
 - **False positive** (company, city or role becomes a marker) removes context from the
   competencies. Mitigation: "stay" tests with texts from the cases; questions Q-04-1 and Q-04-2
   decide the limit.
+- **Dotted name with a slash becomes a link** ("Node.js/React", "ASP.NET/C#"): it has the shape
+  `host.tld/path`, so pass 1 replaces it with `[LINK_n]` rather than let the final check fail the
+  whole text (test `test_rn206_known_false_positive_dotted_name_with_slash_becomes_link`). The
+  technology disappears from what the LLM sees, and in 05.8 the person would be asked to confirm
+  it as a proof. Filtering link candidates (for example by a known TLD) would be a new rule, so it
+  waits for the author.
 - **spaCy models in CI** do not come from PyPI. Mitigation: installation locked in `uv.lock` and
   described in the ADR; 04.7 only closes if `uv sync --locked` works from scratch.
 - **Load time and memory** of Presidio, spaCy and lingua. Mitigation: load once per process;

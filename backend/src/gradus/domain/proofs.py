@@ -5,14 +5,20 @@ The table comes from `data/proof_domains.yaml`, read and validated in the anonym
 (no new port). Here it is only data: each entry is a bare host, its kind, the source that shows
 what the service hosts and the date a person checked it. The classification is pure: a host equal
 to a listed domain, or below it by whole labels, takes that domain's kind; anything else is OTHER.
+
+`classify_url` takes a link as the anonymizer numbered it (`AnonymizationContext.link_url(n)`), so
+a use case that receives the `ProofDomainTable` from the composition root computes the kind
+without importing an adapter (task 05.8).
 """
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Final
 
 from gradus.domain.models import PublicProofKind, is_valid_host
 
-__all__ = ["ProofDomain", "ProofDomainTable", "classify_link"]
+__all__ = ["ProofDomain", "ProofDomainTable", "classify_link", "classify_url", "link_host"]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -79,3 +85,22 @@ def classify_link(host: str, table: ProofDomainTable) -> PublicProofKind:
     if not covering:
         return PublicProofKind.OTHER
     return max(covering, key=lambda entry: len(entry.domain)).kind
+
+
+_AUTHORITY: Final = re.compile(r"(?:[a-z][a-z0-9+.-]*://)?(?P<authority>[^/?#]*)", re.IGNORECASE)
+"""The optional scheme and the authority (user, host, port) at the start of a link."""
+
+
+def link_host(url: str) -> str:
+    """RN-206: the host of a link (with a scheme, starting with `www.` or `host.tld/path`),
+    without user, password or port; in lowercase when it is ASCII (Unicode case folding would turn
+    some letters into ASCII ones)."""
+    match = _AUTHORITY.match(url)
+    authority = "" if match is None else match["authority"]
+    host = authority.rpartition("@")[2].partition(":")[0]
+    return host.lower() if host.isascii() else host
+
+
+def classify_url(url: str, table: ProofDomainTable) -> PublicProofKind:
+    """RN-206 (decision 10): the kind of a link by its host and the table; OTHER outside it."""
+    return classify_link(link_host(url), table)

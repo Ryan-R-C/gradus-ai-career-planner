@@ -8,10 +8,13 @@ What counts as a URL (`find_links`):
 
 - with a scheme (`https://...`, `ftp://...`);
 - starting with `www.`;
-- without either, written as `host.tld/path` (`code.example.org/name`): the same form the final
-  check refuses (decision 8), so pass 1 replaces everything that check would find there. A word
-  with dots and no slash ("Node.js", "ASP.NET", "example.org"), a version ("3.12/3.13") and an
-  email are not links. A technology name followed by a slash ("Node.js/React") is, on the safe
+- without either, written as `host.tld` followed by a path, a query, a fragment or a port
+  (`code.example.org/name`, `joão.example.org/x`, `example.org?tab=1`, `example.org:8080`): the
+  same form the final check refuses (decision 8), so pass 1 replaces everything that check would
+  find there. Host labels may have accents and `_`. A word with dots alone ("Node.js",
+  "ASP.NET"), a version ("3.12/3.13") and an email are not links. A bare domain with nothing
+  after the TLD ("name.example.com.br") is not a link for now: whether it is a URL is rule
+  question #133. A technology name followed by a slash ("Node.js/React") is, on the safe
   side, like in the final check.
 
 Trailing sentence punctuation (`.`, `,`, `)` without its `(` and so on) is left out of the link.
@@ -22,10 +25,11 @@ Nothing more aggressive: the path keeps its case, `http` and `https` differ, `ww
 a URL with a scheme differs from the same one without, and the query and fragment count. The form
 first seen is the one kept in the context.
 
-The kind (`link_kind`) comes from the link's host and the table of `data/proof_domains.yaml`
-(`proof_domains.py`), through `domain.proofs.classify_link`. The port's context keeps only the
-URLs (`AnonymizationContext.links`), so the kind is derived from `context.link_url(n)` when needed;
-nothing about the kind is kept in the anonymized text.
+The kind comes from the link's host and the table of `data/proof_domains.yaml`
+(`proof_domains.py`), through the pure `domain.proofs.classify_url`. The port's context keeps only
+the URLs (`AnonymizationContext.links`), so the kind is derived from `context.link_url(n)` when
+needed (task 05.8, with the table handed by the composition root); nothing about the kind is kept
+in the anonymized text.
 
 Nothing here logs or writes anything (RN-804, RN-208).
 """
@@ -33,12 +37,19 @@ Nothing here logs or writes anything (RN-804, RN-208).
 import re
 from typing import Final
 
-from gradus.domain.models import PublicProofKind
-from gradus.domain.proofs import ProofDomainTable, classify_link
-
-__all__ = ["find_links", "link_host", "link_kind", "link_number"]
+__all__ = ["find_links", "link_number"]
 
 _NOT_IN_URL: Final = r"[^\s<>\"']"
+
+_HOST: Final = r"(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}"
+"""A dotted host whose labels are Unicode letters, digits, `_` or `-` ("joão.example.org",
+"meu_site.example.org") and whose last label has only letters. The lookbehind keeps a match from
+starting inside a word or a label, so no part of an accented label is left outside the link. A
+`/` or `@` before it does not stop it (a host after a path or an at sign is still replaced)."""
+
+_AFTER_HOST: Final = r"(?:/|[?#](?=\S)|:\d{1,5}(?!\d))"
+"""What makes a dotted host a link without a scheme: a path, a query or fragment that is not just
+a sentence's `?`, or a port (as in `domain/safeguards.py`, RN-607 step 5)."""
 
 LINK: Final = re.compile(
     "|".join(
@@ -47,8 +58,9 @@ LINK: Final = re.compile(
             rf"\b[a-z][a-z0-9+.-]*://{_NOT_IN_URL}+",
             # starting with www.
             rf"\bwww\.{_NOT_IN_URL}+",
-            # without a scheme: host.tld/path, the same prefix the final check refuses
-            rf"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{{2,}}/{_NOT_IN_URL}*",
+            # without a scheme: host.tld followed by a path, a query, a fragment or a port, the
+            # same prefix the final check refuses
+            rf"{_HOST}{_AFTER_HOST}{_NOT_IN_URL}*",
         )
     ),
     re.IGNORECASE,
@@ -62,7 +74,8 @@ _PARTS: Final = re.compile(
     r"(?P<scheme>[a-z][a-z0-9+.-]*://)?(?P<authority>[^/?#]*)(?P<rest>.*)",
     re.IGNORECASE | re.DOTALL,
 )
-"""A link split into its scheme (optional), authority (user, host, port) and the rest."""
+"""A link split into its scheme (optional), authority (user, host, port) and the rest (the host is
+read for the kind by `domain.proofs.link_host`)."""
 
 
 def _strip_trailing(text: str, start: int, end: int) -> int:
@@ -111,17 +124,3 @@ def link_number(url: str, links: list[str]) -> int:
             return number
     links.append(url)
     return len(links)
-
-
-def link_host(url: str) -> str:
-    """RN-206: the host of a link found by `find_links`, without user, password or port, in
-    lowercase when it is ASCII."""
-    authority = _PARTS.fullmatch(url)
-    raw = "" if authority is None else authority["authority"]
-    host = raw.rpartition("@")[2].partition(":")[0]
-    return _lower_ascii(host)
-
-
-def link_kind(url: str, table: ProofDomainTable) -> PublicProofKind:
-    """RN-206 (decision 10): the kind of the link by its host and the table; OTHER outside it."""
-    return classify_link(link_host(url), table)

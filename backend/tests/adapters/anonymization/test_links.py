@@ -16,13 +16,13 @@ import pytest
 from evaluation.synthetic import SyntheticPersonalData, generate
 
 from gradus.adapters.anonymization import presidio_anonymizer
-from gradus.adapters.anonymization.links import find_links, link_host, link_kind, link_number
+from gradus.adapters.anonymization.links import find_links, link_number
 from gradus.adapters.anonymization.presidio_anonymizer import (
     PresidioAnonymizer,
     has_personal_data_left,
 )
 from gradus.domain.models import ContentLanguage, PublicProofKind
-from gradus.domain.proofs import ProofDomain, ProofDomainTable
+from gradus.domain.proofs import ProofDomain, ProofDomainTable, classify_url
 from gradus.domain.resume import MarkerType
 from gradus.ports.anonymizer import AnonymizationContext, AnonymizationResult, AnonymizedText
 
@@ -154,10 +154,95 @@ def test_rn206_url_without_scheme_also_becomes_link(
         "Node.js, ASP.NET, Vue.js, Socket.IO e Next.js em produção.",
         "Python 3.12.1, Java 21, Kubernetes 1.29, PostgreSQL 16.4 e .NET 8.",
         "Versões 1.2/1.3 e 3.12/3.13, de 2019/2020; B.Sc. in Information Systems.",
-        "Domínio example.org sem caminho, e.g. o site da empresa.",
+        "Ferramentas: e.g. Node.js? Sim; ASP.NET: sim.",
     ],
 )
-def test_rn206_technology_names_versions_and_bare_domains_are_not_links(text: str) -> None:
+def test_rn206_technology_names_and_versions_are_not_links(text: str) -> None:
+    assert find_links(text) == []
+    assert not has_personal_data_left(text)
+
+
+def test_rn206_bare_domain_waits_for_rule_question_133() -> None:
+    """A bare domain with nothing after the TLD ("name.example.com.br") is rule question #133:
+    whether it is a URL is not decided, so nothing is asserted here."""
+    pytest.skip("RN-206: is a bare domain a URL? waits for #133")
+
+
+def test_rn206_known_false_positive_dotted_name_with_slash_becomes_link(
+    anonymizer: PresidioAnonymizer,
+) -> None:
+    """Known false positive, on the safe side (stage 4 risks): a technology name with a slash
+    after it has the shape `host.tld/path`, so it becomes a link like in the final check."""
+    result = anonymizer.anonymize("Stack: Node.js/React e Python.", EMPTY, language=PT)
+
+    assert result.text.text == "Stack: [LINK_1] e Python."
+    assert result.context.links == ("Node.js/React",)
+
+
+@pytest.mark.parametrize("language", [PT, EN])
+@pytest.mark.parametrize(
+    "template",
+    [
+        "Site: {first}.example.org/portfolio",
+        "Site: {first}-{last}.example.org/portfolio",
+        "Site: www.{first}.example.net",
+        "Site: https://{first}.example.org",
+    ],
+)
+def test_rn204_name_with_accents_in_schemeless_host_disappears_with_the_link(
+    anonymizer: PresidioAnonymizer, language: ContentLanguage, template: str
+) -> None:
+    first, last = "joão", "conceição"  # accented labels as people write them in a host
+    text = template.format(first=first, last=last)
+
+    output = anonymizer.anonymize(text, EMPTY, language=language).text.text
+
+    assert output == "Site: [LINK_1]"
+    assert has_personal_data_left(text)  # the final check refuses it too
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "meu_site.example.org/portfolio",
+        "dados.meu_site.example.org/x",
+        "a_b-c.example.org/",
+    ],
+)
+def test_rn204_host_label_with_underscore_disappears_with_the_link(
+    anonymizer: PresidioAnonymizer, url: str
+) -> None:
+    output = anonymizer.anonymize(f"Site: {url} ok", EMPTY, language=PT).text.text
+
+    assert output == "Site: [LINK_1] ok"
+    assert has_personal_data_left(f"Site: {url} ok")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "code.example.org:8080/x",
+        "code.example.org:8080",
+        "example.org?tab=1",
+        "example.org#projetos",
+        "code.example.org/x?tab=1#topo",
+    ],
+)
+def test_rn206_schemeless_host_with_port_query_or_fragment_becomes_link(
+    anonymizer: PresidioAnonymizer, url: str
+) -> None:
+    result = anonymizer.anonymize(f"Veja {url} hoje", EMPTY, language=PT)
+
+    assert result.text.text == "Veja [LINK_1] hoje"
+    assert result.context.links == (url,)
+    assert has_personal_data_left(f"Veja {url} hoje")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Você conhece example.org? Sim.", "Linguagens: Node.js: 4 anos", "Na ASP.NET: 8 equipes"],
+)
+def test_rn206_question_mark_or_colon_after_a_dotted_name_alone_is_not_a_link(text: str) -> None:
     assert find_links(text) == []
 
 
@@ -268,21 +353,6 @@ TABLE = ProofDomainTable(
 
 
 @pytest.mark.parametrize(
-    ("url", "host"),
-    [
-        ("https://code.example.org/x", "code.example.org"),
-        ("HTTPS://User:secret@Team.Code.Example.org:8443/x?y=1#z", "team.code.example.org"),
-        ("https://code.example.org?tab=1", "code.example.org"),
-        ("www.Example.net/x", "www.example.net"),
-        ("code.example.org/x/y", "code.example.org"),
-        ("code.example.org#top", "code.example.org"),
-    ],
-)
-def test_rn206_link_host_is_the_lowercase_host_without_user_or_port(url: str, host: str) -> None:
-    assert link_host(url) == host
-
-
-@pytest.mark.parametrize(
     ("url", "kind"),
     [
         ("https://code.example.org/projeto", PublicProofKind.REPOSITORY),
@@ -294,7 +364,7 @@ def test_rn206_link_host_is_the_lowercase_host_without_user_or_port(url: str, ho
     ],
 )
 def test_rn206_kind_by_domain_per_table(url: str, kind: PublicProofKind) -> None:
-    assert link_kind(url, TABLE) is kind
+    assert classify_url(url, TABLE) is kind
 
 
 def test_rn206_kind_of_each_numbered_link_from_the_session_context(
@@ -305,7 +375,7 @@ def test_rn206_kind_of_each_numbered_link_from_the_session_context(
 
     context = anonymizer.anonymize(text, EMPTY, language=PT).context
 
-    assert [link_kind(context.link_url(n), TABLE) for n in (1, 2)] == [
+    assert [classify_url(context.link_url(n), TABLE) for n in (1, 2)] == [
         PublicProofKind.REPOSITORY,
         PublicProofKind.OTHER,
     ]
@@ -337,7 +407,7 @@ def test_rn804_no_planted_data_in_logs_at_debug(
         for text in texts:
             context = anonymizer.anonymize(text, context, language=language).context
         for number in range(1, context.next_link_number):
-            link_kind(context.link_url(number), TABLE)
+            classify_url(context.link_url(number), TABLE)
 
     logged = "\n".join(
         f"{record.getMessage()} {record.args!r} {record.exc_text or ''}"
