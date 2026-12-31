@@ -8,6 +8,7 @@ requires-python = ">=3.12,<3.13"
 # (FastAPI, SQLAlchemy, Presidio etc.), never before. See docs/adr/0001.
 dependencies = [
     "pydantic>=2.14.4",
+    "python-docx>=1.2.0",
     "pyyaml>=6.0.4",
 ]
 

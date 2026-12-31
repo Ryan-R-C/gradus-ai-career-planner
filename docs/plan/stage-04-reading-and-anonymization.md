@@ -118,7 +118,7 @@ in parallel.
     01.2, with override by environment variable.
   - Done when: `uv run pytest tests/domain/test_resume.py` and `uv run mypy src` pass.
 
-- [ ] **04.4 Reading pasted text and DOCX in memory** · RN-201, RN-202, RN-204, RN-208 · Size M · Depends on: 04.1, 04.3 · Partial block: Q-04-4 (pages of DOCX and text)
+- [x] **04.4 Reading pasted text and DOCX in memory** · RN-201, RN-202, RN-204, RN-208 · Size M · Depends on: 04.1, 04.3 · Partial block: Q-04-4 (pages of DOCX and text)
   - Test first: `test_rn201_pasted_text_accepted`; `test_rn201_docx_read_in_memory` (DOCX
     built in the test with python-docx from a synthetic case: paragraphs, tables,
     header and footer in document order); `test_rn204_docx_discards_images` (minimal PNG image
@@ -354,6 +354,13 @@ in parallel.
 13. **Report and exit of `run`:** `evaluation/reports/YYYY-MM-DD.md` (a run on the same day
     overwrites it); code 0 (zero targets met), 1 (some zero target above 0), 2 (execution
     error, invalid set or incomplete evaluation).
+14. **ZIP expansion ceilings for DOCX** (technical; the author may revise). Before python-docx
+    parses a DOCX, the reader sums the declared uncompressed size of the ZIP's members and counts
+    them; above 50 MiB in total or above 10,000 members, the file is refused with
+    FORMAT_NOT_ACCEPTED, without the library's error attached. Like the byte ceiling of the
+    upload in task 09.2, these are technical safety constants (module-level in
+    `adapters/reading/docx_reader.py`), not RN parameters: they are not in section 13 nor in
+    `config.py`.
 
 ## Risks
 
@@ -369,8 +376,9 @@ in parallel.
   numbers noted in the PRs.
 - **PDF helper without accents** may not cover every character. Mitigation: accents tested in
   DOCX and text; the PDF tests extraction and pages.
-- **DOCX text boxes** may be lost (content, not privacy). Mitigation: recorded as a limitation;
-  future test case if it shows up.
+- **DOCX text boxes, footnotes and endnotes** may be lost (content, not privacy). Mitigation:
+  recorded as a limitation; future test case if it shows up. Comments are left out on purpose:
+  they are reviewers' notes, not the resume, and may name third parties.
 - **The evaluation workflow starts running from 04.16 on** (`evaluation.yml` runs when
   `evaluation/run.py` exists), before stage 6, including on PRs that only touch `domain/`.
   Mitigation: in this stage `run` does not need an LLM key and only measures personal data; the
