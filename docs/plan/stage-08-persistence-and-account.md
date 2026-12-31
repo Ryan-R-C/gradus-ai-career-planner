@@ -172,7 +172,10 @@ Each task becomes a `stage-08/<id>-<slug>` branch and a PR. Execution order from
     (assembles the adapters according to `config.py`); `api/log.py` (global configuration:
     structured output with only the allowed fields, such as `event`, `*_id`, `stage`, `state`,
     `kind`, `count`, `duration_ms`, `cost_usd`; message arguments discarded; access log without
-    query string; `account_id` left off the list by the provisional reading of Q-08-2);
+    query string; `account_id` left off the list by the provisional reading of Q-08-2; it never
+    names `pypdf` or `pypdf.*`, whose logger the PDF reader of task 04.5 keeps above CRITICAL
+    because pypdf's warnings quote the document, and it does not use `dictConfig` options that
+    reset existing loggers);
     `api/errors.py` (responses with a `code`, without received text; log with only the exception
     type and the request id, never `str(exc)`).
   - Done when: `uv run fastapi dev src/gradus/api/main.py` starts, `/api/health` answers 200 and

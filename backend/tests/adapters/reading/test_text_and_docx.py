@@ -6,15 +6,10 @@ versioned (stage 4, technical decision 4). Which reason an empty DOCX or empty p
 rule question #117 and is left to task 04.13, so no test here decides it.
 """
 
-import builtins
 import io
-import os
 import struct
-import tempfile
 import zipfile
 import zlib
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
 from pathlib import Path
 
 import docx
@@ -35,6 +30,7 @@ from gradus.ports.resume_reader import (
     ResumeRejected,
     UploadedFile,
 )
+from tests.adapters.reading.runtime_guards import disk_forbidden, forbidden
 
 PERSON = generate(7, "pt")
 
@@ -254,18 +250,8 @@ def test_rn201_docx_identified_by_content_not_by_name() -> None:
     assert DefaultResumeReader().read(UploadedFile(content=_synthetic_docx())).text
 
 
-def test_pdf_signature_routed_to_the_seam_of_task_04_5() -> None:
-    """Placeholder until task 04.5: a PDF is recognized by its signature and routed to the PDF
-    seam, which is not implemented yet. Task 04.5 replaces this test with real PDF reading."""
-    content = b"%PDF-1.7\n%synthetic\n"
-    with pytest.raises(NotImplementedError) as raised:
-        DefaultResumeReader().read(UploadedFile(content=content))
-    assert "04.5" in str(raised.value)
-    assert "synthetic" not in str(raised.value)
-
-
 def _docx_parser_forbidden(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(docx_reader, "Document", _forbidden("python-docx Document"))
+    monkeypatch.setattr(docx_reader, "Document", forbidden("python-docx Document"))
 
 
 def test_rn208_zip_expanding_beyond_ceiling_rejected_without_parsing(
@@ -340,48 +326,22 @@ def test_default_reader_satisfies_the_port() -> None:
 # ---------------------------------------------------------------- RN-208 and RN-804 at runtime
 
 
-def _forbidden(name: str) -> Callable[..., object]:
-    def fail(*_: object, **__: object) -> object:
-        raise AssertionError(f"{name} was called while reading the resume (RN-208)")
-
-    return fail
-
-
-@contextmanager
-def _disk_forbidden(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    with monkeypatch.context() as patch:
-        for module, name in (
-            (builtins, "open"),
-            (io, "open"),
-            (io, "FileIO"),
-            (os, "open"),
-            (tempfile, "mkstemp"),
-            (tempfile, "mkdtemp"),
-            (tempfile, "NamedTemporaryFile"),
-            (tempfile, "TemporaryFile"),
-            (tempfile, "SpooledTemporaryFile"),
-            (tempfile, "TemporaryDirectory"),
-        ):
-            patch.setattr(module, name, _forbidden(f"{module.__name__}.{name}"))
-        yield
-
-
 def test_rn208_docx_reader_does_not_touch_the_disk(monkeypatch: pytest.MonkeyPatch) -> None:
     content = _synthetic_docx(with_image=True)
-    with _disk_forbidden(monkeypatch):
+    with disk_forbidden(monkeypatch):
         extracted = DefaultResumeReader().read(UploadedFile(content=content))
     assert PERSON.full_name in extracted.text
 
 
 def test_rn208_text_reader_does_not_touch_the_disk(monkeypatch: pytest.MonkeyPatch) -> None:
-    with _disk_forbidden(monkeypatch):
+    with disk_forbidden(monkeypatch):
         extracted = DefaultResumeReader().read(PastedText(text=HEADER))
     assert extracted.text == HEADER
 
 
 def test_rn208_rejection_does_not_touch_the_disk(monkeypatch: pytest.MonkeyPatch) -> None:
     content = _zip({"word/document.xml": b"<not-xml", "[Content_Types].xml": b"<broken"})
-    with _disk_forbidden(monkeypatch), pytest.raises(ResumeRejected):
+    with disk_forbidden(monkeypatch), pytest.raises(ResumeRejected):
         DefaultResumeReader().read(UploadedFile(content=content))
 
 
