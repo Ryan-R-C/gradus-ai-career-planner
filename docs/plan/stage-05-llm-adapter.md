@@ -93,7 +93,7 @@ provider.
   - Done when: `uv run pytest`, `uv run mypy src` (strict in ports and domain) and
     `uv run lint-imports` pass.
 
-- [ ] **05.2 Provider client, recorder and fake client** · RN-904, RN-908, RN-205, RN-804 · Size M · Depends on: 05.1
+- [x] **05.2 Provider client, recorder and fake client** · RN-904, RN-908, RN-205, RN-804 · Size M · Depends on: 05.1
   - Test first: `test_rn904_recorder_records_all_text_sent` (instructions, matrix, anonymized
     text and retry); `test_rn904_recorder_records_tokens_and_latency_per_call`;
     `test_rn908_recorder_records_prompt_version_and_model`;
@@ -125,7 +125,12 @@ provider.
     `test_rn306_output_valid_on_first_try_does_not_repeat`;
     `test_rn306_provider_error_follows_the_same_rule` (one retry, then failure
     `PROVIDER_ERROR`); `test_rn204_retry_does_not_add_person_text` (the second request
-    has the same person content as the first, plus a fixed instruction).
+    has the same person content as the first, plus a fixed instruction);
+    `test_rn204_client_requests_built_only_by_render_and_structured` (AST guard in
+    `tests/architecture`: `Message` and `ClientRequest` are built only in
+    `adapters/llm/prompts.py` and `adapters/llm/structured.py`, and `.complete` is called only in
+    `structured.py`, so the `AnonymizedText` boundary of `render` holds; from the 05.2 privacy
+    review).
   - Implementation: `adapters/llm/structured.py` with `call_with_schema(client, prompt,
     variables, schema) -> LLMResult`, validating with `model_validate_json`; schemas in
     `adapters/llm/schemas.py` with `extra="forbid"`.
@@ -135,11 +140,16 @@ provider.
   - Test first: `test_rn908_provider_and_model_come_from_the_environment`;
     `test_rn908_unknown_provider_fails_at_composition`;
     `test_rn501_request_temperature_reaches_the_provider` (HTTP client simulated in the test);
-    `test_rn904_token_usage_from_the_response_goes_to_the_recorder`; an integration test marked
+    `test_rn904_token_usage_from_the_response_goes_to_the_recorder`;
+    `test_rn804_provider_maps_every_exception_to_client_error_from_none` (every `Exception` of
+    the provider's client becomes `ClientError` raised `from None`, with no inner error in
+    `__cause__` or in the formatted traceback); an integration test marked
     `llm_integration`, skipped without `LLM_API_KEY`.
   - Implementation: ADR "LLM provider and client" with the choice from Q-05-4; `uv add` of the
     client; `adapters/llm/providers/<provider>.py`; selection by `LLM_PROVIDER` and `LLM_MODEL` at
-    the composition point.
+    the composition point, through a literal dict of providers (no `import_module` or
+    `__import__` on a non-literal name; the 05.2 static check in `tests/adapters/llm/test_fake.py`
+    already refuses it in `src/`, so the fake can never be selected).
   - Done when: the tests pass and `uv run pytest -m llm_integration` passes with the key in `.env`.
 
 - [ ] **05.6 Stage 1 extraction: prompt and schema** · RN-306, RN-209, RN-210, RN-310 · Size M · Depends on: 05.4
