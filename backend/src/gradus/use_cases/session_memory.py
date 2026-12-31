@@ -3,8 +3,9 @@ RN-803, RN-804; task 04.13).
 
 `SessionMemory` holds the anonymized resume text with its `source_id` (the source the resume
 evidence points to, RN-302), the anonymizer's context (the name parts learned from the resume
-and the `n → url` map of the links, RN-206) and the accepted language of the resume, which the
-anonymizer reuses for the person's messages (RN-207, decision 6 of stage 4).
+and the `n → url` map of the links, RN-206) and the accepted language of the resume
+(`resume_language`, as in `Profile`), which the anonymizer reuses for the person's messages
+(RN-207, decision 6 of stage 4).
 
 It lives only in memory and is never stored (RN-803; RN-208: the anonymized resume text is
 discarded when the plan is generated, stage 7). Like the `AnonymizationContext`, it refuses
@@ -33,19 +34,19 @@ class SessionMemory:
     """RN-206, RN-208 and RN-803: the anonymized resume, its source and the anonymizer's context,
     held only in memory and read-only."""
 
-    __slots__ = ("_context", "_language", "_resume_source_id", "_resume_text")
+    __slots__ = ("_context", "_resume_language", "_resume_source_id", "_resume_text")
 
     _resume_text: AnonymizedText
     _resume_source_id: str
     _context: AnonymizationContext
-    _language: ContentLanguage
+    _resume_language: ContentLanguage
 
     def __init__(
         self,
         *,
         resume_text: AnonymizedText,
         context: AnonymizationContext,
-        language: ContentLanguage,
+        resume_language: ContentLanguage,
         resume_source_id: str = RESUME_SOURCE_ID,
     ) -> None:
         """RN-204: the resume text must be an `AnonymizedText` (only the anonymizer builds one,
@@ -59,7 +60,7 @@ class SessionMemory:
         object.__setattr__(self, "_resume_text", resume_text)
         object.__setattr__(self, "_resume_source_id", resume_source_id)
         object.__setattr__(self, "_context", context)
-        object.__setattr__(self, "_language", ContentLanguage(language))
+        object.__setattr__(self, "_resume_language", ContentLanguage(resume_language))
 
     @property
     def resume_text(self) -> AnonymizedText:
@@ -77,9 +78,9 @@ class SessionMemory:
         return self._context
 
     @property
-    def language(self) -> ContentLanguage:
+    def resume_language(self) -> ContentLanguage:
         """RN-203: the accepted language of the resume, reused for the messages (RN-207)."""
-        return self._language
+        return self._resume_language
 
     def __setattr__(self, name: str, value: object) -> NoReturn:
         raise AttributeError("the session memory is read-only")
@@ -91,7 +92,7 @@ class SessionMemory:
         """RN-804: sizes and counts only, never the text, a name or a URL."""
         return (
             f"SessionMemory(resume_text=<{len(self._resume_text.text)} characters>, "
-            f"language={self._language.value}, context={self._context!r})"
+            f"resume_language={self._resume_language.value}, context={self._context!r})"
         )
 
     __str__ = __repr__

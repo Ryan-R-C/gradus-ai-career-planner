@@ -602,6 +602,13 @@ def _is_star_import_of_anonymizer(node: ast.AST, package: str | None) -> bool:
     return module.split(".")[-1] == "anonymizer" and any(a.name == "*" for a in node.names)
 
 
+def _is_star_import_of_session_memory(node: ast.ImportFrom, package: str | None) -> bool:
+    """`from gradus.use_cases.session_memory import *` (relative forms resolved), which brings
+    `SessionMemory` in without naming it (task 04.13)."""
+    module = _absolute_module(node, package) or node.module or ""
+    return module.split(".")[-1] == "session_memory" and any(a.name == "*" for a in node.names)
+
+
 def _imports_anonymizer_module(node: ast.AST, package: str | None) -> bool:
     """`import gradus.ports.anonymizer` or `from gradus.ports import anonymizer`, relative
     forms resolved: the whole module, through which every type is reachable."""
@@ -669,6 +676,8 @@ def find_anonymized_text_construction(
             )
             if _is_star_import_of_anonymizer(node, package):
                 violations.append((node.lineno, "star import from the anonymizer port"))
+            if _is_star_import_of_session_memory(node, package):
+                violations.append((node.lineno, "star import from the session memory"))
         elif isinstance(node, ast.ClassDef):
             if node.name == ANONYMIZED_TEXT and not defines_it:
                 violations.append((node.lineno, "defines another class named AnonymizedText"))
@@ -780,6 +789,8 @@ def find_context_or_result(tree: ast.Module, package: str | None = None) -> list
             )
             if _is_star_import_of_anonymizer(node, package):
                 violations.append((node.lineno, "star import from the anonymizer port"))
+            if _is_star_import_of_session_memory(node, package):
+                violations.append((node.lineno, "star import from the session memory"))
         elif isinstance(node, ast.Name | ast.Attribute):
             found = next((name for name in CONTEXT_TYPES if _mentions(node, name)), None)
             if found:
@@ -1431,6 +1442,8 @@ CONTEXT_USES = {
     "session_memory_attribute": "x = session_memory.SessionMemory",
     "session_memory_annotation": "def save(memory: 'SessionMemory') -> None: ...",
     "session_memory_by_name": "getattr(module, 'SessionMemory')",
+    "session_memory_star_import": "from gradus.use_cases.session_memory import *",
+    "relative_session_memory_star_import": "from ...use_cases.session_memory import *",
 }
 
 CONTEXT_ALLOWED = {

@@ -21,7 +21,7 @@ def _memory() -> SessionMemory:
         context=AnonymizationContext(
             name_parts=(PERSON.first_name, PERSON.last_name), links=(PERSON.personal_url,)
         ),
-        language=ContentLanguage.PT,
+        resume_language=ContentLanguage.PT,
     )
 
 
@@ -29,7 +29,7 @@ def test_rn208_memory_holds_the_resume_with_its_source_id() -> None:
     memory = _memory()
     assert memory.resume_source_id == RESUME_SOURCE_ID
     assert memory.resume_text.text.startswith("[NOME]")
-    assert memory.language is ContentLanguage.PT
+    assert memory.resume_language is ContentLanguage.PT
     assert memory.context.link_url(1) == PERSON.personal_url
 
 
@@ -67,7 +67,7 @@ def test_blank_source_id_is_refused(source_id: str) -> None:
         SessionMemory(
             resume_text=AnonymizedText("x"),
             context=AnonymizationContext(),
-            language=ContentLanguage.EN,
+            resume_language=ContentLanguage.EN,
             resume_source_id=source_id,
         )
 
@@ -77,5 +77,5 @@ def test_rn803_memory_refuses_a_context_of_another_type() -> None:
         SessionMemory(
             resume_text=AnonymizedText("x"),
             context={"links": (PERSON.personal_url,)},  # type: ignore[arg-type]
-            language=ContentLanguage.EN,
+            resume_language=ContentLanguage.EN,
         )

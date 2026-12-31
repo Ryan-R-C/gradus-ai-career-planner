@@ -7,8 +7,10 @@ here, and every personal datum comes from the stage 3 generator (RN-901).
 """
 
 import builtins
+import copy
 import dataclasses
 import inspect
+import pickle
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 
@@ -35,7 +37,7 @@ from gradus.ports.resume_reader import (
 )
 from gradus.use_cases.analyze_resume import (
     ANONYMIZATION_FAILED,
-    AnonymizationError,
+    AnonymizationFailed,
     PreparedResume,
     Rejection,
     ResumePorts,
@@ -177,7 +179,7 @@ def _ports(
 
 def _prepare(
     ports: ResumePorts, resume_input: ResumeInput | None = None
-) -> PreparedResume | Rejection | AnonymizationError:
+) -> PreparedResume | Rejection | AnonymizationFailed:
     return prepare_resume(resume_input or UploadedFile(b"%PDF-1.7 synthetic"), ports, **LIMITS)
 
 
@@ -245,13 +247,13 @@ def test_rn204_prepared_resume_holds_the_session_memory() -> None:
     memory = result.memory
     assert isinstance(memory, SessionMemory)
     assert memory.resume_source_id == RESUME_SOURCE_ID
-    assert memory.language is ContentLanguage.PT
+    assert memory.resume_language is ContentLanguage.PT
     assert memory.context.links == _urls(person)
     assert result.count(MarkerType.LINK) == 2
     assert result.count(MarkerType.BIRTH) == 0
 
 
-def test_rn204_anonymizer_starts_from_an_empty_context() -> None:
+def test_rn206_anonymizer_starts_from_an_empty_context() -> None:
     """A resume opens the session: nothing learned yet, the link numbering starts at 1."""
     person = _person()
     ports, _, _, anonymizer = _ports(person)
@@ -314,7 +316,7 @@ def test_rn201_rejection_stops_before_anonymizing(case: str) -> None:
     assert [f.name for f in dataclasses.fields(result)] == ["reason"]
 
 
-def test_rn201_rejection_by_size_does_not_detect_the_language() -> None:
+def test_rn202_rejection_by_size_does_not_detect_the_language() -> None:
     """The order is read → extractable text → size → language → anonymize."""
     person = _person()
     ports, _, detector, _ = _ports(
@@ -333,6 +335,24 @@ def test_rn202_exactly_the_limits_goes_on() -> None:
         person, extracted=ExtractedText(text=text, pages=PARAMETERS.max_resume_pages)
     )
     assert isinstance(_prepare(ports), PreparedResume)
+
+
+def test_rn202_truncated_pdf_over_the_page_limit_is_too_many_pages() -> None:
+    """RN-202: a PDF whose extraction the reader cut short (more pages than its ceiling) may have
+    no visible character in the part read; the size decides, not the visible-text re-check."""
+    person = _person()
+    ports, *_ = _ports(
+        person, extracted=ExtractedText(text=" \n ", pages=PARAMETERS.max_resume_pages + 1)
+    )
+    assert _prepare(ports) == Rejection(reason=RejectionReason.TOO_MANY_PAGES)
+
+
+def test_rn202_truncated_pdf_over_the_character_limit_is_too_many_characters() -> None:
+    """RN-202: a PDF cut short past the character ceiling, all invisible, is too long first."""
+    person = _person()
+    invisible = " " * (PARAMETERS.max_resume_characters + 1)
+    ports, *_ = _ports(person, extracted=ExtractedText(text=invisible, pages=1))
+    assert _prepare(ports) == Rejection(reason=RejectionReason.TOO_MANY_CHARACTERS)
 
 
 def test_rn201_visible_text_check_applies_to_pdf_text() -> None:
@@ -378,7 +398,7 @@ def test_rn203_language_detected_in_the_extracted_text(language: str, expected: 
     assert anonymized_input == extracted.text
     assert engine_language is ContentLanguage[expected]
     assert isinstance(result, PreparedResume)
-    assert result.memory.language is ContentLanguage[expected]
+    assert result.memory.resume_language is ContentLanguage[expected]
 
 
 # ---------------------------------------------------------------- RN-205: anonymizer failure
@@ -388,8 +408,8 @@ def test_rn205_anonymizer_failure_becomes_error_without_text() -> None:
     person = _person()
     ports, *_ = _ports(person, raises=AnonymizationFailure())
     result = _prepare(ports)
-    assert result == AnonymizationError()
-    assert isinstance(result, AnonymizationError)
+    assert result == AnonymizationFailed()
+    assert isinstance(result, AnonymizationFailed)
     assert result.code == ANONYMIZATION_FAILED
     assert [f.name for f in dataclasses.fields(result)] == ["code"]
     assert list(_strings(result)) == [ANONYMIZATION_FAILED]
@@ -424,18 +444,24 @@ def _build(klass: type[Exception], message: str) -> Exception:
     klass=st.sampled_from(_EXCEPTION_TYPES),
     seed=st.integers(min_value=0, max_value=10_000),
     quote_the_text=st.booleans(),
+    chained=st.sampled_from(["none", "cause", "context"]),
 )
 def test_rn205_any_anonymizer_exception_becomes_failure(
-    klass: type[Exception], seed: int, quote_the_text: bool
+    klass: type[Exception], seed: int, quote_the_text: bool, chained: str
 ) -> None:
-    """RN-205: whatever the anonymizer raises (a library error that quotes the resume included),
-    the result is only the error code: no exception escapes with the text, no text is returned."""
+    """RN-205: whatever the anonymizer raises (a library error that quotes the resume included,
+    in its message or in a chained `__cause__`/`__context__`), the result is only the error
+    code: no exception escapes with the text, no text is returned."""
     person = _person(seed)
     text = _resume_text(person)
     error = _build(klass, text if quote_the_text else "unexpected")
+    if chained == "cause":
+        error.__cause__ = ValueError(text)
+    elif chained == "context":
+        error.__context__ = RuntimeError(text)
     ports, *_ = _ports(person, extracted=ExtractedText(text=text, pages=1), raises=error)
     result = _prepare(ports)
-    assert result == AnonymizationError()
+    assert result == AnonymizationFailed()
     assert list(_strings(result)) == [ANONYMIZATION_FAILED]
 
 
@@ -451,7 +477,7 @@ def test_rn205_anonymizer_returning_something_else_becomes_failure() -> None:
         return text
 
     anonymizer.anonymize = returns_the_text  # type: ignore[method-assign,assignment]
-    assert _prepare(ports) == AnonymizationError()
+    assert _prepare(ports) == AnonymizationFailed()
 
 
 def test_rn205_interrupt_is_not_swallowed() -> None:
@@ -508,7 +534,7 @@ def test_rn204_session_memory_refuses_text_that_is_not_anonymized() -> None:
         SessionMemory(
             resume_text=_resume_text(person),  # type: ignore[arg-type]
             context=AnonymizationContext(),
-            language=ContentLanguage.PT,
+            resume_language=ContentLanguage.PT,
         )
 
 
@@ -524,6 +550,23 @@ def test_rn206_prepared_resume_has_no_url_outside_the_session_memory() -> None:
     outside = list(_strings(result, skip=lambda obj: isinstance(obj, AnonymizationContext)))
     for url in _urls(person):
         assert not any(url in string for string in outside), url
+
+
+@pytest.mark.parametrize(
+    "persist",
+    [pickle.dumps, copy.copy, copy.deepcopy, dataclasses.asdict, dataclasses.astuple],
+    ids=["pickle", "copy", "deepcopy", "asdict", "astuple"],
+)
+def test_rn803_prepared_resume_cannot_be_pickled_copied_or_dumped(
+    persist: Callable[[object], object],
+) -> None:
+    """RN-803: the prepared resume holds the session memory, which is never stored."""
+    person = _person()
+    ports, *_ = _ports(person)
+    result = _prepare(ports)
+    assert isinstance(result, PreparedResume)
+    with pytest.raises(TypeError):
+        persist(result)
 
 
 def test_rn804_results_repr_show_no_text() -> None:

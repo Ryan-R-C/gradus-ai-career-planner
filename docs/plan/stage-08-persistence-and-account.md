@@ -178,6 +178,11 @@ Each task becomes a `stage-08/<id>-<slug>` branch and a PR. Execution order from
     reset existing loggers);
     `api/errors.py` (responses with a `code`, without received text; log with only the exception
     type and the request id, never `str(exc)`).
+  - Also (RN-804, from the 04.13 review): error reporting never captures frame locals (no
+    `locals` in tracebacks, no `capture_locals`/`include_locals` in a reporter or in the log
+    formatter). An error from the `ResumeReader` or the `LanguageDetector` propagates out of
+    `prepare_resume` (it is not turned into an outcome), and its frames hold the resume text in
+    local variables.
   - Done when: `uv run fastapi dev src/gradus/api/main.py` starts, `/api/health` answers 200 and
     the tests pass.
 

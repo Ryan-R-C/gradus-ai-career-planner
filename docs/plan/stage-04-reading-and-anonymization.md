@@ -290,10 +290,13 @@ in parallel.
   - Done when: `uv run pytest tests/use_cases` and `uv run lint-imports` pass.
   - Note (partial, waits for #117): everything above is implemented and passes; the limits are
     keyword arguments named like the section 13 parameters, and `SessionMemory` also keeps the
-    accepted language, which the messages reuse (04.14). The visible-text check runs only on
-    PDF text (the only format with pages, Q-04-4 (a)), as 04.3 defines; an empty DOCX or blank
-    pasted text gets no new reason and goes on to the size and language checks (with lingua it
-    ends as `LANGUAGE_UNCERTAIN`, which is not a decision).
+    accepted language (`resume_language`), which the messages reuse (04.14). Order: read → size
+    → extractable text → language → anonymize. RN-201 and RN-202 fix no order; the PDF reader
+    already decides a completely read PDF, so the use case's visible-text re-check only matters
+    for a PDF the reader cut short at its ceilings, which the size check refuses first. The
+    visible-text check runs only on PDF text (the only format with pages, Q-04-4 (a)), as 04.3
+    defines; an empty DOCX or blank pasted text gets no new reason and goes on to the language
+    check (with lingua it ends as `LANGUAGE_UNCERTAIN`, which is not a decision).
     `test_rn201_empty_docx_or_pasted_text_rejects` is marked `skip` with #117, so the task stays
     open until the answer.
 
