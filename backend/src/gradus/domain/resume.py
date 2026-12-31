@@ -134,12 +134,13 @@ def _is_visible(character: str) -> bool:
 
 
 def check_extractable_text(text: str) -> RejectionReason | None:
-    """RN-201: a PDF whose extracted text has no visible character is refused as a scan.
+    """RN-201 (partial): a PDF whose extracted text has no visible character is refused as a scan.
 
     Returns `PDF_WITHOUT_TEXT` when no character of `text` is a letter, number, punctuation mark or
     symbol; `None` otherwise. Only the absence of any visible character is decided here; the
     minimum of characters per page for a partially scanned PDF (Q-04-5, option (b)) waits for its
-    N to become a section 13 parameter; the PDF reader (task 04.5) applies only this check.
+    N to become a section 13 parameter (rule question #129); the PDF reader (task 04.5) applies
+    only this check.
     Which reason an empty DOCX or empty pasted text gets is rule question #117; until it is
     answered, this check is only applied to PDF text.
     """

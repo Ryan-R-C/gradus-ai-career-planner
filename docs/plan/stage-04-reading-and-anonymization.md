@@ -131,7 +131,7 @@ in parallel.
     path.
   - Done when: `uv run pytest tests/adapters/reading` passes.
 
-- [x] **04.5 Reading PDF with a text layer** · RN-201, RN-202, RN-208 · Size M · Depends on: 04.4 · Partial block: Q-04-5 (threshold for a partially scanned PDF)
+- [x] **04.5 Reading PDF with a text layer** · RN-201, RN-202, RN-208 · Size M · Depends on: 04.4 · (per-page threshold waits for #129)
   - Test first: `test_rn201_pdf_with_text_extracts_the_text`;
     `test_rn201_pdf_without_text_rejects_asking_for_docx_or_text` (blank page generated with
     pypdf in the test); `test_rn202_pdf_reports_number_of_pages`;
@@ -361,6 +361,15 @@ in parallel.
     upload in task 09.2, these are technical safety constants (module-level in
     `adapters/reading/docx_reader.py`), not RN parameters: they are not in section 13 nor in
     `config.py`.
+    The PDF reader has ceilings of the same kind (technical; the author may revise; module-level
+    in `adapters/reading/pdf_reader.py`, not RN parameters): text is extracted from at most 100
+    pages (`MAX_PAGES_EXTRACTED`) and up to 1,000,000 characters (`MAX_EXTRACTED_CHARACTERS`,
+    counted while pypdf extracts, inside a page); pypdf decodes at most 10,000,000 bytes per
+    stream filter (`MAX_DECODED_STREAM_BYTES`, for its `*_maximum_output_length` fields, instead
+    of 75 MB) and draws at most 500 form XObjects per page (`MAX_FORM_INVOCATIONS_PER_PAGE`, for
+    `xform_maximum_invocations_per_extraction`, instead of 5,000). All of them stay above
+    `MAX_RESUME_PAGES` and `MAX_RESUME_CHARACTERS`, so a PDF read only in part is refused by the
+    size check (RN-202).
 
 ## Risks
 

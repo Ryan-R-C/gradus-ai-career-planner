@@ -5,14 +5,16 @@ text (RN-901: the personal values come from `evaluation.synthetic.generate`); th
 text is a blank page made with pypdf; the protected PDF is encrypted with pypdf. No binary
 fixture is versioned (stage 4, technical decision 4).
 
-Q-04-5 was answered with option (b), "fewer than N characters per page", but N is not yet a
-parameter of section 13 (RN-201 still only says "without extractable text"). Until the rule
-names it, only a PDF without any visible character is refused, which every option of Q-04-5
-agrees on; no test here decides the threshold for a partially scanned PDF.
+RN-201 (partial): Q-04-5 was answered with option (b), "fewer than N characters per page", but N
+is not yet a parameter of section 13 (rule question #129). Until the rule names it, only a PDF
+without any visible character is refused, which every option of Q-04-5 agrees on; no test here
+decides the threshold for a partially scanned PDF.
 """
 
 import io
 import logging
+import subprocess
+import sys
 
 import pypdf
 import pytest
@@ -37,6 +39,8 @@ PAGE_TWO = (
     f"Telefone {PERSON.value('phone')}",
 )
 PLANTED = PERSON.full_name
+CANARY = "PlantedCanary7319"
+"""A synthetic marker placed in the document where pypdf quotes it in a warning (RN-804)."""
 
 
 def _read(content: bytes) -> ExtractedText:
@@ -162,7 +166,7 @@ def test_rn201_pdf_repaired_by_pypdf_is_read() -> None:
 # ---------------------------------------------------------------- technical ceilings
 
 
-def test_rn202_ceilings_stay_above_the_section13_limits() -> None:
+def test_section13_pdf_ceilings_stay_above_max_resume_pages_and_characters() -> None:
     """A truncated extraction must still be refused by `check_size`: the technical ceilings are
     above `MAX_RESUME_PAGES` and `MAX_RESUME_CHARACTERS`."""
     parameters = Parameters()
@@ -199,6 +203,43 @@ def test_rn201_truncated_extraction_is_left_to_the_size_check(
     assert extracted.text.strip() == ""
 
 
+def test_rn202_form_invoked_many_times_stops_early(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The character ceiling is checked inside a page, while pypdf extracts it: a form XObject
+    drawn hundreds of times on one page stops the extraction once the ceiling is passed."""
+    monkeypatch.setattr(pdf_reader, "MAX_EXTRACTED_CHARACTERS", 100)
+    drawn: list[str] = []
+    original = pypdf.PageObject._extract_text__xform
+
+    def counting(self: object, *args: object, **kwargs: object) -> object:
+        drawn.append("form")
+        return original(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(pypdf.PageObject, "_extract_text__xform", counting)
+    content = build_pdf([["Capa"]], form=["Bloco repetido do formulário"], calls=["Form"] * 900)
+    extracted = _read(content)
+    assert extracted.pages == 1
+    assert len(drawn) < 20
+    assert 100 < len(extracted.text) < 1_000, "kept text passes the ceiling, for check_size"
+
+
+def test_rn202_form_invocations_bounded_by_the_technical_ceiling() -> None:
+    """pypdf stops drawing forms on a page after `MAX_FORM_INVOCATIONS_PER_PAGE`."""
+    calls = pdf_reader.MAX_FORM_INVOCATIONS_PER_PAGE + 50
+    extracted = _read(build_pdf([["Capa"]], form=["Bloco"], calls=["Form"] * calls))
+    assert extracted.text.count("Bloco") <= pdf_reader.MAX_FORM_INVOCATIONS_PER_PAGE
+
+
+def test_section13_pypdf_limits_sized_from_the_ceilings() -> None:
+    """The decoded-stream limits pypdf gets are far below its 75 MB defaults and well above the
+    characters any accepted resume can have."""
+    limits = pdf_reader.PYPDF_LIMITS
+    for field in pdf_reader.DECODED_OUTPUT_FIELDS:
+        assert limits[field] == pdf_reader.MAX_DECODED_STREAM_BYTES
+        assert getattr(pypdf.Configuration(), field) == 75_000_000
+    assert Parameters().max_resume_characters < pdf_reader.MAX_DECODED_STREAM_BYTES < 75_000_000
+    assert limits["xform_maximum_invocations_per_extraction"] < 5_000
+
+
 # ---------------------------------------------------------------- RN-208 and RN-804 at runtime
 
 
@@ -218,7 +259,7 @@ def test_rn208_pdf_reader_never_calls_an_external_decoder() -> None:
     is installed."""
     seen: list[object] = []
 
-    def spy(page: object) -> str:
+    def spy(page: object, **_: object) -> str:
         seen.append(pypdf.get_configuration().jbig2dec_binary)
         return "Texto"
 
@@ -231,11 +272,33 @@ def test_rn208_pdf_reader_never_calls_an_external_decoder() -> None:
     assert seen == [None]
 
 
+def _canary_pdf() -> bytes:
+    """A PDF that invokes an XObject named after the canary, absent from its resources: pypdf
+    warns "Impossible to decode XFormObject /<name>", quoting the document."""
+    return build_pdf([PAGE_ONE], calls=[CANARY])
+
+
+def test_rn804_canary_is_logged_by_pypdf_when_unmuted(caplog: pytest.LogCaptureFixture) -> None:
+    """The control: unmuted, pypdf does log the canary, so the muted test cannot pass for
+    nothing."""
+    pypdf_logger = logging.getLogger("pypdf")
+    level = pypdf_logger.level
+    caplog.set_level("DEBUG")
+    try:
+        pypdf_logger.setLevel(logging.NOTSET)
+        for page in pypdf.PdfReader(io.BytesIO(_canary_pdf())).pages:
+            page.extract_text()
+    finally:
+        pypdf_logger.setLevel(level)
+    assert CANARY in caplog.text
+
+
 def test_rn804_pdf_reading_logs_and_prints_nothing(
     caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """pypdf logs repairs and some of its warnings quote the document; none reaches a log."""
     caplog.set_level("DEBUG")
+    assert PLANTED in _read(_canary_pdf()).text
     _read(_with_broken_startxref(build_pdf([PAGE_ONE])))
     _read(build_pdf([PAGE_ONE, PAGE_TWO], compress=True))
     for content in (_blank_pdf(), _protected(), b"%PDF-1.4\n" + b"\x00\xff" * 64):
@@ -243,13 +306,41 @@ def test_rn804_pdf_reading_logs_and_prints_nothing(
             _read(content)
     captured = capsys.readouterr()
     assert caplog.records == []
+    assert CANARY not in caplog.text
+    assert CANARY not in captured.out + captured.err
     assert captured.out == ""
     assert captured.err == ""
 
 
 def test_rn804_pypdf_logger_muted_even_below_critical() -> None:
     """Muting is a level above CRITICAL on the `pypdf` logger, which every pypdf module's logger
-    inherits; it is set again on each read, so a later logging setup cannot undo it for long."""
+    inherits; it is set at import and again on each read."""
     _read(build_pdf([PAGE_ONE]))
     for name in ("pypdf", "pypdf._reader", "pypdf._cmap", "pypdf.generic._base"):
         assert not logging.getLogger(name).isEnabledFor(logging.CRITICAL)
+
+
+def test_rn804_pypdf_muted_at_import() -> None:
+    """Importing the reader is enough, before any read: checked in a fresh interpreter, since
+    this one has already read PDFs."""
+    check = (
+        "import logging, gradus.adapters.reading.pdf_reader; "
+        "assert logging.getLogger('pypdf').level > logging.CRITICAL"
+    )
+    result = subprocess.run([sys.executable, "-c", check], check=False, capture_output=True)
+    assert result.returncode == 0, result.stderr.decode(errors="replace")
+
+
+def test_rn804_pypdf_child_loggers_inherit_the_mute() -> None:
+    """No `pypdf.*` logger has its own level or handler, which would bypass the `pypdf` level."""
+    _read(_canary_pdf())
+    children = {
+        name: logger
+        for name, logger in logging.root.manager.loggerDict.items()
+        if name.startswith("pypdf.") and isinstance(logger, logging.Logger)
+    }
+    assert children
+    for name, logger in children.items():
+        assert logger.level == logging.NOTSET, name
+        assert logger.handlers == [], name
+    assert logging.getLogger("pypdf").handlers == []

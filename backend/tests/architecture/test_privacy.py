@@ -376,16 +376,51 @@ STANDARD_STREAMS = {"sys.stdout", "sys.stderr", "sys.__stdout__", "sys.__stderr_
 LIBRARY_LOG_SILENCERS = {"adapters/reading/pdf_reader.py": "pypdf"}
 """RN-804 (task 04.5): a module that may `import logging` only to mute a library that logs parts
 of the document. There, `import logging` is allowed when every use of `logging` is the statement
-`logging.getLogger("<library>").setLevel(...)`; any other use, a `from logging import ...`, or a
-logging method keeps it a violation. Muting emits nothing; it keeps the library from emitting."""
+`logging.getLogger("<library>").setLevel(<level>)`, where the level is an int literal above
+CRITICAL (50) or a module-level `Final` name bound to one; any other use, a lower level, a
+`from logging import ...`, or a logging method keeps it a violation. Muting emits nothing; it
+keeps the library from emitting."""
+
+_CRITICAL = 50
 
 
-def _muted_logging_name(node: ast.AST, library: str) -> ast.Name | None:
-    """The `logging` name of `logging.getLogger("<library>").setLevel(...)`, or None."""
+def _is_mute_level(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > _CRITICAL
+
+
+def _final_mute_levels(tree: ast.Module) -> set[str]:
+    """Module-level names declared `Final` and bound to an int literal above CRITICAL."""
+    names: set[str] = set()
+    for node in tree.body:
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and isinstance(node.value, ast.Constant)
+            and _is_mute_level(node.value.value)
+            and (
+                (isinstance(node.annotation, ast.Name) and node.annotation.id == "Final")
+                or (isinstance(node.annotation, ast.Attribute) and node.annotation.attr == "Final")
+            )
+        ):
+            names.add(node.target.id)
+    return names
+
+
+def _muted_logging_name(node: ast.AST, library: str, levels: set[str]) -> ast.Name | None:
+    """The `logging` name of `logging.getLogger("<library>").setLevel(<level above CRITICAL>)`,
+    or None."""
     if not (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "setLevel"
+        and len(node.args) == 1
+        and not node.keywords
+    ):
+        return None
+    level = node.args[0]
+    if not (
+        (isinstance(level, ast.Constant) and _is_mute_level(level.value))
+        or (isinstance(level, ast.Name) and level.id in levels)
     ):
         return None
     inner = node.func.value
@@ -415,10 +450,11 @@ def _muting_import_lines(tree: ast.Module, library: str | None) -> set[int]:
         if isinstance(node, ast.Import)
         and any(alias.name == "logging" and alias.asname is None for alias in node.names)
     }
+    levels = _final_mute_levels(tree)
     allowed_uses = {
         id(name)
         for node in ast.walk(tree)
-        if (name := _muted_logging_name(node, library)) is not None
+        if (name := _muted_logging_name(node, library, levels)) is not None
     }
     uses = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "logging"]
     if not uses or any(id(node) not in allowed_uses for node in uses):
@@ -1082,9 +1118,22 @@ LOGGING_ALLOWED = {
 MUTE = 'import logging\n\ndef read():\n    logging.getLogger("pypdf").setLevel(100)\n'
 """The one use of `logging` that `LIBRARY_LOG_SILENCERS` allows."""
 
+MUTE_WITH_FINAL = (
+    "import logging\nfrom typing import Final\n\nLEVEL: Final = 51\n"
+    'logging.getLogger("pypdf").setLevel(LEVEL)\n'
+)
+
 NOT_MUTING = {
     "other_library": MUTE.replace('"pypdf"', '"other"'),
     "root_logger": MUTE.replace('"pypdf"', ""),
+    "level_0": MUTE.replace("setLevel(100)", "setLevel(0)"),
+    "level_10": MUTE.replace("setLevel(100)", "setLevel(10)"),
+    "level_critical": MUTE.replace("setLevel(100)", "setLevel(50)"),
+    "level_string": MUTE.replace("setLevel(100)", "setLevel('DEBUG')"),
+    "level_from_logging": MUTE.replace("setLevel(100)", "setLevel(logging.DEBUG)"),
+    "level_unknown_name": MUTE.replace("setLevel(100)", "setLevel(level)"),
+    "level_name_not_final": MUTE_WITH_FINAL.replace(": Final", ""),
+    "level_final_too_low": MUTE_WITH_FINAL.replace("= 51", "= 10"),
     "lower_level_kept_by_name": MUTE + "logging.DEBUG\n",
     "handler_added": MUTE + 'logging.getLogger("pypdf").addHandler(handler)\n',
     "logger_kept": MUTE + 'pdf_logger = logging.getLogger("pypdf")\n',
@@ -1104,6 +1153,7 @@ def _check_silencing(source: str) -> list[Violation]:
 
 def test_rn804_checker_allows_only_muting_a_library_logger() -> None:
     assert _check_silencing(MUTE) == []
+    assert _check_silencing(MUTE_WITH_FINAL) == []
     assert _check(find_logging_or_print, MUTE), "without the allowance, the import is flagged"
 
 

@@ -37,27 +37,33 @@ def _content(lines: Sequence[str]) -> bytes:
     return b"\n".join(operations)
 
 
-def _stream(data: bytes, *, compress: bool) -> bytes:
+def _stream(data: bytes, *, compress: bool, entries: str = "") -> bytes:
     if compress:
         data = zlib.compress(data)
-        header = f"<< /Length {len(data)} /Filter /FlateDecode >>".encode()
+        header = f"<< {entries}/Length {len(data)} /Filter /FlateDecode >>".encode()
     else:
-        header = f"<< /Length {len(data)} >>".encode()
+        header = f"<< {entries}/Length {len(data)} >>".encode()
     return header + b"\nstream\n" + data + b"\nendstream"
 
 
 def build_pdf(
-    pages: Sequence[Sequence[str]], *, compress: bool = False, page_entry: str = ""
+    pages: Sequence[Sequence[str]],
+    *,
+    compress: bool = False,
+    form: Sequence[str] = (),
+    calls: Sequence[str] = (),
 ) -> bytes:
     """A PDF whose page `i` shows the lines of `pages[i]`, in order, one per line.
 
-    `page_entry` is raw dictionary text added to every page dictionary, in cp1252 (for example a
-    custom key whose string pypdf cannot decode, so that it warns while reading the page).
+    `form` holds the lines of a form XObject named `/Form` in every page's resources (none when
+    empty); `calls` are the XObject names each page invokes with `Do` after its lines, in order. A
+    name absent from the resources makes pypdf warn while extracting, quoting the name.
     """
     if not pages:
         raise ValueError("a PDF needs at least one page")
     font_number = 3
-    first_page_number = 4
+    form_number = 4
+    first_page_number = 5
     page_numbers = [first_page_number + 2 * index for index in range(len(pages))]
     kids = " ".join(f"{number} 0 R" for number in page_numbers)
     objects: dict[int, bytes] = {
@@ -66,14 +72,24 @@ def build_pdf(
         font_number: (
             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
         ),
+        form_number: _stream(
+            _content(form),
+            compress=compress,
+            entries=(
+                "/Type /XObject /Subtype /Form /BBox [0 0 595 842] "
+                f"/Resources << /Font << /F1 {font_number} 0 R >> >> "
+            ),
+        ),
     }
+    xobjects = f"/XObject << /Form {form_number} 0 R >> " if form else ""
+    invocations = b"".join(f"\n/{name} Do".encode() for name in calls)
     for number, lines in zip(page_numbers, pages, strict=True):
         objects[number] = (
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
-            f"/Resources << /Font << /F1 {font_number} 0 R >> >> "
-            f"/Contents {number + 1} 0 R {page_entry}>>"
-        ).encode("cp1252")
-        objects[number + 1] = _stream(_content(lines), compress=compress)
+            f"/Resources << /Font << /F1 {font_number} 0 R >> {xobjects}>> "
+            f"/Contents {number + 1} 0 R >>"
+        ).encode()
+        objects[number + 1] = _stream(_content(lines) + invocations, compress=compress)
 
     output = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offsets: dict[int, int] = {}
