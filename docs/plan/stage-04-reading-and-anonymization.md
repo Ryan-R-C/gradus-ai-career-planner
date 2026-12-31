@@ -70,18 +70,23 @@ Each task becomes a `stage-04/<slug>` branch and a PR. Execution order from top 
 After 04.1, the reading track (04.3 to 04.6) and the anonymization track (04.7 to 04.12) can move
 in parallel.
 
-- [ ] **04.1 Ports and types for reading, language and anonymization** · RN-201, RN-203, RN-204, RN-205, RN-804 · Size S · Depends on: stage 1
+- [x] **04.1 Ports and types for reading, language and anonymization** · RN-201, RN-203, RN-204, RN-205, RN-804 · Size S · Depends on: stage 1
   - Test first: `test_rn804_anonymized_text_repr_does_not_show_content`;
     `test_rn804_context_repr_does_not_show_name_or_url`;
-    `test_rn204_marker_types_are_the_ones_in_the_table` (NOME, EMAIL, TELEFONE, ENDERECO,
-    DOCUMENTO, NASCIMENTO, LINK).
+    `test_rn204_marker_types_are_the_ones_in_the_table` (`MarkerType` NAME, EMAIL, PHONE,
+    ADDRESS, DOCUMENT, BIRTH, LINK, whose markers are the table's `[NOME]`, `[EMAIL]`,
+    `[TELEFONE]`, `[ENDERECO]`, `[DOCUMENTO]`, `[NASCIMENTO]`, `[LINK_n]`).
   - Implementation: `ResumeReader.read(input: ResumeInput) -> ExtractedText` (text and
     number of pages, `None` when the format has no pages); `LanguageDetector.detect(text)
-    -> LanguageDetection` (language code and confidence); `Anonymizer.anonymize(text, context)
-    -> AnonymizationResult` (`AnonymizedText`, new `AnonymizationContext`, count per marker
-    type); `AnonymizationFailure`. Enum `RejectionReason` in `domain/resume.py`
-    (`FORMATO_NAO_ACEITO`, `PDF_SEM_TEXTO`, `PAGINAS_DEMAIS`, `CARACTERES_DEMAIS`,
-    `IDIOMA_NAO_ACEITO`, `IDIOMA_INCERTO`).
+    -> LanguageDetection` (language code and confidence); `Anonymizer.anonymize(text, context, *,
+    language: ContentLanguage) -> AnonymizationResult` (`AnonymizedText`, new
+    `AnonymizationContext`, count per marker type; the accepted language picks the engine, by
+    decision 6, and messages reuse the resume's language); `AnonymizationFailure`, raised outside
+    any `except` block (helper `fail_without_text`; `reject_without_text` for `ResumeRejected`)
+    so that no library error that may quote the text travels in `__context__`; the context and
+    the reading types refuse pickling and `copy` (RN-803, RN-208). Enum `RejectionReason` in `domain/resume.py`
+    (`FORMAT_NOT_ACCEPTED`, `PDF_WITHOUT_TEXT`, `TOO_MANY_PAGES`, `TOO_MANY_CHARACTERS`,
+    `LANGUAGE_NOT_ACCEPTED`, `LANGUAGE_UNCERTAIN`).
   - Done when: `uv run pytest`, `uv run mypy src` (strict in ports and domain) and
     `uv run lint-imports` pass.
 
@@ -91,7 +96,10 @@ in parallel.
     `adapters/reading`, `adapters/anonymization`, `adapters/language` and `use_cases`);
     `test_rn804_reading_and_anonymization_do_not_use_logging_or_print`;
     `test_rn205_anonymized_text_is_only_built_in_the_anonymizer` (AST: calls to
-    `AnonymizedText(` only in `adapters/anonymization`).
+    `AnonymizedText(`, alias imports of `AnonymizedText`, `dataclasses.replace`/`copy.replace`
+    on it and `object.__setattr__` on it only in `adapters/anonymization`);
+    `test_rn803_context_and_result_stay_out_of_llm_and_persistence` (AST: no
+    `AnonymizationContext` or `AnonymizationResult` in `adapters/llm` or `adapters/persistence`).
   - Implementation: `tests/architecture/test_privacy.py`. The tests pass empty now and
     protect the following tasks; stage 5 extends the list of folders to `adapters/llm`.
   - Done when: `uv run pytest tests/architecture` passes.
@@ -273,9 +281,16 @@ in parallel.
     `evaluation/reports/YYYY-MM-DD.md` through `evaluation/report.py` (set version, versions
     of the anonymizer's components, table of zero targets, only IDs, types and numbers). It does
     not need an LLM key in this stage.
+  - Note: counting sensitive data of the header (marital status, children, nationality...) in
+    the metric waits for the rule change of Q-04-6 (b) in #116 and the task 04.17.
   - Done when: `cd backend && uv run python -m evaluation.run` exits with 0 and the report shows
     "personal data that reached the LLM: 0" on the 10 cases; the "Evaluation (zero targets)" job
     of the `evaluation.yml` workflow runs green on the PR.
+
+- [ ] **04.17 RN-204 sensitive-data marker (Q-04-6 (b))** · RN-204, RN-209, RN-904 · Size M · Depends on: 04.7, 04.15 (blocked by #116)
+  - Scope: once #116 updates RN-204 (both language versions) with the new marker, add its
+    `MarkerType` member, its recognizer and its counting in the metric. Tests and names come
+    from the updated rule; nothing is written before it.
 
 ## Technical decisions
 
