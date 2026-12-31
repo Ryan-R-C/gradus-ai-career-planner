@@ -39,6 +39,7 @@ RULE_ENUMS: tuple[type[StrEnum], ...] = (
     models.PlanItemType,
     models.PlanItemStatus,
     models.RequirementStatus,
+    models.PublicProofKind,
 )
 """Enums whose values the rules define (sections 2 and 4)."""
 
