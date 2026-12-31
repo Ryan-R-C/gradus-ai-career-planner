@@ -132,6 +132,9 @@ in parallel.
   - Implementation: `uv add pypdf`; `adapters/reading/pdf_reader.py`. PDF with text for the
     tests built by a helper using only the standard library
     (`tests/adapters/reading/synthetic_pdf.py`), from text of the synthetic cases.
+    The characters-per-page count of Q-04-5 (b) reuses the visible-character test of
+    `check_extractable_text` (`_is_visible` in `domain/resume.py`), so the two checks cannot
+    disagree.
   - Done when: `uv run pytest tests/adapters/reading` passes.
 
 - [ ] **04.6 Language detector with lingua** · RN-203 · Size S · Depends on: 04.3
@@ -226,7 +229,7 @@ in parallel.
   - Done when: the unblocked tests pass and the blocked ones are marked `skip` with the
     question ID.
 
-- [ ] **04.13 Use case `prepare_resume`, with no path to the original text** · RN-201, RN-202, RN-203, RN-205, RN-208 · Size M · Depends on: 04.3 to 04.10
+- [ ] **04.13 Use case `prepare_resume`, with no path to the original text** · RN-201, RN-202, RN-203, RN-205, RN-208 · Size M · Depends on: 04.3 to 04.10 (waits for #117 for empty DOCX or pasted text)
   - Test first (fake ports): `test_rn201_rejection_stops_before_anonymizing`;
     `test_rn203_language_detected_in_the_extracted_text`;
     `test_rn205_anonymizer_failure_becomes_error_without_text` (the result only has the error

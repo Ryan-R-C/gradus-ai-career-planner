@@ -132,6 +132,8 @@ def check_extractable_text(text: str) -> RejectionReason | None:
     Returns `PDF_WITHOUT_TEXT` when no character of `text` is a letter, number, punctuation mark or
     symbol; `None` otherwise. Only the absence of any visible character is decided here; the
     minimum of characters per page for a partially scanned PDF (Q-04-5, option (b)) is task 04.5.
+    Which reason an empty DOCX or empty pasted text gets is rule question #117; until it is
+    answered, this check is only applied to PDF text.
     """
     if any(_is_visible(character) for character in text):
         return None

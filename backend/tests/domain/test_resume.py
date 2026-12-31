@@ -172,15 +172,27 @@ def test_rn202_negative_count_is_a_programming_error(pages: int, characters: int
         check_size(pages, characters, max_pages=6, max_characters=30_000)
 
 
-@given(
-    pages=st.none() | st.integers(min_value=0, max_value=50),
-    characters=st.integers(min_value=0, max_value=100_000),
-    max_pages=st.integers(min_value=1, max_value=20),
-    max_characters=st.integers(min_value=1, max_value=60_000),
-)
+def _near_or_wide(limit: int, wide_maximum: int) -> st.SearchStrategy[int]:
+    """A count within 2 of `limit` (clamped at 0) part of the time, so the exact limit is hit
+    often; otherwise anywhere from 0 to `wide_maximum`."""
+    near = st.integers(min_value=-2, max_value=2).map(lambda offset: max(0, limit + offset))
+    return st.one_of(near, st.integers(min_value=0, max_value=wide_maximum))
+
+
+@st.composite
+def _size_case(draw: st.DrawFn) -> tuple[int | None, int, int, int]:
+    max_pages = draw(st.integers(min_value=1, max_value=20))
+    max_characters = draw(st.integers(min_value=1, max_value=60_000))
+    pages = draw(st.none() | _near_or_wide(max_pages, 50))
+    characters = draw(_near_or_wide(max_characters, 100_000))
+    return pages, characters, max_pages, max_characters
+
+
+@given(case=_size_case())
 def test_rn202_property_rejects_if_and_only_if_a_limit_is_exceeded(
-    pages: int | None, characters: int, max_pages: int, max_characters: int
+    case: tuple[int | None, int, int, int],
 ) -> None:
+    pages, characters, max_pages, max_characters = case
     result = check_size(pages, characters, max_pages=max_pages, max_characters=max_characters)
     too_many_pages = pages is not None and pages > max_pages
     too_many_characters = characters > max_characters
