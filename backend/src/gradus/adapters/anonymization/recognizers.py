@@ -1,0 +1,393 @@
+"""Gradus's own Presidio recognizers for phone numbers and documents (RN-204; task 04.8; stage 4,
+technical decisions 6 and 7).
+
+RN-204 replaces "CPF, RG, CNH, passport and professional registration numbers" with `[DOCUMENTO]`
+and the phone number with `[TELEFONE]`. Decision 6 splits them in two kinds:
+
+- **By layout** (the number alone says what it is): CPF (`CpfRecognizer`), RG (`RgRecognizer`)
+  and phone number (`PhoneRecognizer`). A word before the number on the same line ("CPF",
+  "RG", "Telefone", "Phone"...) only raises the score, which decides between two recognizers
+  that found the same span (a bare 11-digit number is shaped like a CPF and like a mobile
+  number).
+- **By context word** (`ContextDocumentRecognizer`): CNH, passport and professional registration
+  have no layout of their own (a CNH is 9 to 11 digits, a passport two letters and six digits),
+  so they are only recognized after a word that names them.
+
+The professional registration has no list of councils: RN-204 and the stage 4 plan name none, and
+golden rule 4 says not to write them from memory. It is recognized in two generic ways: after a
+registration word ("registro profissional", "registro no conselho", "número de registro",
+"inscrição", "professional registration", "registration number", "license number"), or after an
+uppercase acronym joined by `-` or `/` to a Brazilian state abbreviation ("XXXX-SP 123456",
+"XXX/RJ 12345"), the usual way a council registration is written. Only the number becomes
+`[DOCUMENTO]`; the words and the acronym stay, because they are context, not personal data.
+
+The CPF check digits are not required: a mistyped CPF is still personal data. They only raise
+the score of a bare 11-digit number, so that a valid CPF wins over a mobile number of the same
+shape and an invalid one loses to it.
+
+Scores (deterministic; the anonymizer keeps the longer span, then the higher score, then
+DOCUMENT before PHONE, decision 7): a word before the number 0.95; a punctuated layout 0.85; a
+mobile number without area code 0.6; bare digits from 0.3 to 0.55.
+
+What stays (RN-204: dates of experience and education, and numbers that give context): periods
+("2019-2022", "03/2021 a 06/2026"), versions ("Python 3.12.1"), team sizes and plain numbers
+("1.500", "1.200.000") have no layout here. Two shapes are refused on purpose: an 8-digit local
+number ("3123-4567") is only a phone after a phone word, because it is shaped like a period; and
+an area code followed by a year range ("17 2021-2023") is not a phone.
+
+No recognizer logs, writes or keeps text (RN-804, RN-208); Presidio's base class only logs the
+recognizer's name when it is loaded.
+"""
+
+import re
+from collections.abc import Iterator
+from typing import Final
+
+from presidio_analyzer import EntityRecognizer, RecognizerResult
+from presidio_analyzer.nlp_engine import NlpArtifacts
+
+from gradus.domain.resume import MarkerType
+
+DOCUMENT_ENTITY: Final = MarkerType.DOCUMENT.value
+PHONE_ENTITY: Final = MarkerType.PHONE.value
+
+CONTEXT_SCORE: Final = 0.95
+LAYOUT_SCORE: Final = 0.85
+LOCAL_MOBILE_SCORE: Final = 0.6
+VALID_BARE_CPF_SCORE: Final = 0.55
+BARE_PHONE_SCORE: Final = 0.5
+INVALID_BARE_CPF_SCORE: Final = 0.45
+BARE_RG_SCORE: Final = 0.4
+OTHER_BARE_PHONE_SCORE: Final = 0.3
+
+_CONTEXT_WINDOW: Final = 30
+"""How many characters before a number, on the same line, are searched for a context word."""
+
+_SEPARATOR: Final = r"[ \t.\-]"
+"""One separator between groups of digits, never a line break."""
+
+_STATES: Final = "AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO"
+"""The 27 Brazilian state abbreviations (26 states and the Federal District), used only to
+recognize the "ACRONYM-UF number" layout of a professional registration."""
+
+_GAP: Final = (
+    r"[ \t]*(?:\([^()\n]{0,20}\)[ \t]*)?"
+    r"(?i:(?:n[º°o]|no|num(?:ero|ber)?|número|number|#)\.?[ \t]*)?"
+    r"[:\-–]?[ \t]*"
+)
+"""What may come between a context word and the number: a parenthesis ("(CNH)"), a number
+sign ("nº", "No.", "number", "#") and a colon or dash."""
+
+_YEAR_RANGE: Final = re.compile(r"(?:19|20)\d\d[ \t]?[-–][ \t]?(?:19|20)\d\d")
+
+
+def _words(*words: str) -> str:
+    return r"(?<![^\W\d_])(?:" + "|".join(words) + r")(?![^\W\d_])"
+
+
+_PHONE_WORDS: Final = re.compile(
+    _words(
+        r"tel",
+        r"telefone",
+        r"telefone fixo",
+        r"fone",
+        r"celular",
+        r"cel",
+        r"whats ?app",
+        r"whats",
+        r"phone",
+        r"telephone",
+        r"mobile",
+        r"cell",
+        r"cell ?phone",
+    ),
+    re.IGNORECASE,
+)
+_CPF_WORDS: Final = re.compile(_words(r"cpf"), re.IGNORECASE)
+_RG_WORD_LIST: Final = (
+    r"rg",
+    r"r\.g\.",
+    r"identidade",
+    r"carteira de identidade",
+    r"registro geral",
+    r"identity card",
+    r"id card",
+)
+_RG_WORDS: Final = re.compile(_words(*_RG_WORD_LIST), re.IGNORECASE)
+
+
+def _has_word_before(words: re.Pattern[str], text: str, start: int) -> bool:
+    """Whether one of `words` is in the `_CONTEXT_WINDOW` characters before `start`, on the
+    same line."""
+    line_start = max(text.rfind("\n", 0, start) + 1, text.rfind("\r", 0, start) + 1)
+    return words.search(text, max(line_start, start - _CONTEXT_WINDOW), start) is not None
+
+
+def _digit_count(text: str) -> int:
+    return sum(c.isdigit() for c in text)
+
+
+def _is_bare(text: str) -> bool:
+    return text.isdigit()
+
+
+def cpf_has_valid_check_digits(digits: str) -> bool:
+    """RN-204: the CPF module-11 check (11 digits, not all equal). Only raises the score."""
+    if len(digits) != 11 or not digits.isascii() or not digits.isdigit() or len(set(digits)) == 1:
+        return False
+    numbers = [int(d) for d in digits]
+    for size in (9, 10):
+        total = sum(n * w for n, w in zip(numbers[:size], range(size + 1, 1, -1), strict=True))
+        remainder = total % 11
+        if numbers[size] != (0 if remainder < 2 else 11 - remainder):
+            return False
+    return True
+
+
+class GradusRecognizer(EntityRecognizer):
+    """A recognizer of one entity with Gradus's own regular expressions (no Presidio patterns,
+    no context enhancer and no logging)."""
+
+    ENTITY: str = ""
+
+    def __init__(self, *, supported_language: str) -> None:
+        super().__init__(supported_entities=[self.ENTITY], supported_language=supported_language)
+
+    def load(self) -> None:
+        """Nothing to load: the patterns are compiled at import."""
+
+    def analyze(
+        self, text: str, entities: list[str], nlp_artifacts: NlpArtifacts | None = None
+    ) -> list[RecognizerResult]:
+        if self.ENTITY not in entities:
+            return []
+        return [
+            RecognizerResult(self.ENTITY, start, end, score)
+            for start, end, score in sorted(self.find(text))
+        ]
+
+    def find(self, text: str) -> Iterator[tuple[int, int, float]]:
+        """The (start, end, score) of each number found in `text`."""
+        raise NotImplementedError
+
+
+# ---------------------------------------------------------------- CPF
+
+_CPF: Final = re.compile(r"(?<!\d)\d{3}[ \t.]?\d{3}[ \t.]?\d{3}[ \t./\-]?\d{2}(?!\d)")
+"""RN-204: a CPF, "123.456.789-09", "123 456 789-09" or 11 bare digits."""
+
+
+class CpfRecognizer(GradusRecognizer):
+    """RN-204: CPF, with or without punctuation; the check digits only raise the score."""
+
+    ENTITY = DOCUMENT_ENTITY
+
+    def find(self, text: str) -> Iterator[tuple[int, int, float]]:
+        for match in _CPF.finditer(text):
+            value = match.group()
+            if _has_word_before(_CPF_WORDS, text, match.start()):
+                score = CONTEXT_SCORE
+            elif not _is_bare(value):
+                score = LAYOUT_SCORE
+            elif cpf_has_valid_check_digits(value):
+                score = VALID_BARE_CPF_SCORE
+            else:
+                score = INVALID_BARE_CPF_SCORE
+            yield match.start(), match.end(), score
+
+
+# ---------------------------------------------------------------- RG
+
+_RG_LAYOUT: Final = re.compile(r"(?<![\d.])\d{1,2}\.\d{3}\.\d{3}-[\dXx](?![^\W_])")
+"""RN-204: an RG in the usual layout, "12.345.678-9" (the check digit may be X). The dash is
+required, so that "1.200.000" stays."""
+
+_RG_BARE: Final = re.compile(r"(?<!\d)\d{9}(?!\d)")
+"""Nine bare digits, the RG without punctuation."""
+
+_RG_AFTER_WORD: Final = re.compile(
+    r"(?i:" + _words(*_RG_WORD_LIST) + r")" + _GAP + r"(?:[A-Z]{2}[ \t]?-?[ \t]?)?"
+    r"(?P<value>\d(?:[ \t.\-]?\d){4,12}(?:[ \t.\-]?[Xx](?![^\W_]))?)(?!\d)"
+)
+"""An RG after its word, in any layout of 5 to 13 digits ("RG: MG-12.345.678", "Identidade nº
+1234567"); the state prefix stays."""
+
+
+class RgRecognizer(GradusRecognizer):
+    """RN-204: RG in its usual layout, as nine bare digits, or in any layout after its word."""
+
+    ENTITY = DOCUMENT_ENTITY
+
+    def find(self, text: str) -> Iterator[tuple[int, int, float]]:
+        for match in _RG_AFTER_WORD.finditer(text):
+            yield match.start("value"), match.end("value"), CONTEXT_SCORE
+        for pattern, score in ((_RG_LAYOUT, LAYOUT_SCORE), (_RG_BARE, BARE_RG_SCORE)):
+            for match in pattern.finditer(text):
+                with_word = _has_word_before(_RG_WORDS, text, match.start())
+                yield match.start(), match.end(), CONTEXT_SCORE if with_word else score
+
+
+# ---------------------------------------------------------------- phone
+
+_PHONE: Final = re.compile(
+    r"(?<![\d+])"
+    r"(?P<country>\+[ \t]?\d{1,3}" + _SEPARATOR + r"?)?"
+    r"(?P<area>\([ \t]?0?\d{2}[ \t]?\)|0?\d{2})" + _SEPARATOR + r"?"
+    r"(?P<local>(?:9" + _SEPARATOR + r"?)?\d{4}" + _SEPARATOR + r"?\d{4})(?!\d)"
+)
+"""RN-204: a Brazilian number with area code, and optionally the country code: "(11) 91234-5678",
+"+55 11 91234-5678", "(11) 3123-4567", "(11) 9 1234-5678", "11.91234.5678", "+5511912345678" or
+10 and 11 bare digits."""
+
+_INTERNATIONAL: Final = re.compile(
+    r"(?<![\d+\w])\+[ \t]?\d{1,3}(?:[ \t.\-]?\(?\d{1,4}\)?){2,5}(?!\d)"
+)
+"""Any number written with a country code, "+1 (555) 010-1234" or "+44 20 7946 0958"."""
+_INTERNATIONAL_DIGITS: Final = range(8, 16)
+
+_TOLL_FREE: Final = re.compile(
+    r"(?<!\d)0[3589]00" + _SEPARATOR + r"?\d{3}" + _SEPARATOR + r"?\d{4}(?!\d)"
+)
+"""A non-geographic number, "0800 123 4567"."""
+
+_LOCAL_MOBILE: Final = re.compile(r"(?<![\d)])9[ \t]?\d{4}[\-. ]\d{4}(?!\d)")
+"""A mobile number without area code, "91234-5678" (nine digits, so not a period)."""
+
+_LOCAL_AFTER_WORD: Final = re.compile(r"(?<!\d)(?:9[ \t]?)?\d{4}[\-. ]?\d{4}(?!\d)")
+"""Eight or nine digits without area code, a phone number only after a phone word."""
+
+
+class PhoneRecognizer(GradusRecognizer):
+    """RN-204: phone numbers, Brazilian (with or without area code) and international."""
+
+    ENTITY = PHONE_ENTITY
+
+    def find(self, text: str) -> Iterator[tuple[int, int, float]]:
+        for match in _PHONE.finditer(text):
+            if match.group("country") is None and _YEAR_RANGE.fullmatch(
+                match.group("local").strip()
+            ):
+                continue
+            yield match.start(), match.end(), self._score(text, match)
+        for pattern, score in ((_TOLL_FREE, LAYOUT_SCORE), (_LOCAL_MOBILE, LOCAL_MOBILE_SCORE)):
+            for match in pattern.finditer(text):
+                yield match.start(), match.end(), self._with_word(text, match.start(), score)
+        for match in _INTERNATIONAL.finditer(text):
+            if _digit_count(match.group()) in _INTERNATIONAL_DIGITS:
+                yield match.start(), match.end(), self._with_word(text, match.start(), LAYOUT_SCORE)
+        for match in _LOCAL_AFTER_WORD.finditer(text):
+            if _has_word_before(_PHONE_WORDS, text, match.start()) and not _YEAR_RANGE.fullmatch(
+                match.group()
+            ):
+                yield match.start(), match.end(), CONTEXT_SCORE
+
+    @staticmethod
+    def _with_word(text: str, start: int, score: float) -> float:
+        return CONTEXT_SCORE if _has_word_before(_PHONE_WORDS, text, start) else score
+
+    @classmethod
+    def _score(cls, text: str, match: re.Match[str]) -> float:
+        value = match.group()
+        if not _is_bare(value):
+            return cls._with_word(text, match.start(), LAYOUT_SCORE)
+        mobile = len(value) == 11 and value[2] == "9"
+        landline = len(value) == 10 and value[2] in "2345"
+        bare = BARE_PHONE_SCORE if mobile or landline else OTHER_BARE_PHONE_SCORE
+        return cls._with_word(text, match.start(), bare)
+
+
+# ---------------------------------------------------------------- CNH, passport, registration
+
+_CNH_AFTER_WORD: Final = re.compile(
+    r"(?i:"
+    + _words(
+        r"cnh",
+        r"carteira de habilita[çc][ãa]o",
+        r"carteira nacional de habilita[çc][ãa]o",
+        r"habilita[çc][ãa]o",
+        r"driver'?s licen[cs]e",
+        r"driving licen[cs]e",
+        r"driver licen[cs]e",
+    )
+    + r")"
+    + _GAP
+    + r"(?P<value>\d(?:[ \t.\-]?\d){8,10})(?!\d)"
+)
+"""RN-204: a CNH (9 to 11 digits) after its word."""
+
+_PASSPORT_AFTER_WORD: Final = re.compile(
+    r"(?i:"
+    + _words(r"passaporte", r"passport")
+    + r")"
+    + _GAP
+    + r"(?P<value>(?<![^\W_])[A-Za-z]{0,2}[ \t]?\d{6,9})(?![^\W_])"
+)
+"""RN-204: a passport number (up to two letters and 6 to 9 digits) after its word."""
+
+_REGISTRATION_AFTER_WORD: Final = re.compile(
+    r"(?i:"
+    + _words(
+        r"registro profissional",
+        r"registro no conselho",
+        r"registro de classe",
+        r"n[úu]mero de registro",
+        r"n[º°o]\.? de registro",
+        r"inscri[çc][ãa]o",
+        r"professional registration(?: number| no\.?)?",
+        r"registration number",
+        r"registration no\.?",
+        r"licen[cs]e number",
+    )
+    + r")"
+    + _GAP
+    + r"(?:[A-Z]{2,8}(?:[ \t]?[-/][ \t]?[A-Z]{2})?[ \t]+)?"
+    + _GAP
+    + r"(?P<value>\d(?:[ \t./\-]?\d){3,11})(?!\d)"
+)
+"""RN-204: a professional registration number (4 to 12 digits) after a registration word,
+optionally after the council's acronym ("Registro profissional: XXX 06/123456")."""
+
+_REGISTRATION_ACRONYM: Final = re.compile(
+    r"(?<![^\W_])[A-Z]{2,8}[ \t]?[-/][ \t]?(?:"
+    + _STATES
+    + r")(?![^\W_])"
+    + _GAP
+    + r"(?P<value>(?!(?:19|20)\d\d(?!\d))\d(?:[ \t./\-]?\d){3,11})(?!\d)"
+)
+"""RN-204: "ACRONYM-UF number" or "ACRONYM/UF number", the usual layout of a council
+registration; a lone year after it ("XX-SP 2019") is not a registration."""
+
+
+class ContextDocumentRecognizer(GradusRecognizer):
+    """RN-204: CNH, passport and professional registration numbers, recognized only after a word
+    (or a council acronym) that names them (decision 6)."""
+
+    ENTITY = DOCUMENT_ENTITY
+
+    def find(self, text: str) -> Iterator[tuple[int, int, float]]:
+        for pattern in (
+            _CNH_AFTER_WORD,
+            _PASSPORT_AFTER_WORD,
+            _REGISTRATION_AFTER_WORD,
+            _REGISTRATION_ACRONYM,
+        ):
+            for match in pattern.finditer(text):
+                yield match.start("value"), match.end("value"), CONTEXT_SCORE
+
+
+DOCUMENT_AND_PHONE_RECOGNIZERS: Final = (
+    CpfRecognizer,
+    RgRecognizer,
+    ContextDocumentRecognizer,
+    PhoneRecognizer,
+)
+"""The recognizers of the documents-and-phones pass, in decision 7 order (documents, then
+phones)."""
+
+
+def document_and_phone_recognizers(language: str) -> list[EntityRecognizer]:
+    """One instance of each recognizer for a Presidio language (the same patterns for pt and en:
+    an English resume of a person in Brazil carries Brazilian documents)."""
+    return [
+        recognizer(supported_language=language) for recognizer in DOCUMENT_AND_PHONE_RECOGNIZERS
+    ]

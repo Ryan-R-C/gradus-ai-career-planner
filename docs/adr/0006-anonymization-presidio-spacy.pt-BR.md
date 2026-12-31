@@ -88,12 +88,26 @@ deles tem de ser travada como qualquer outra dependência.
   eles, numa linha, com nove dígitos ou mais (um CPF tem 11, um telefone com código do país e DDD
   de 9 a 13; uma sequência mais longa pode esconder um). Períodos, datas e versões ("2019-2022",
   "01/2020 a 03/2023", "Python 3.12.1") têm menos dígitos seguidos, e palavras com pontos
-  ("Node.js", "ASP.NET") não casam. Qualquer ocorrência é `AnonymizationFailure`. Até a tarefa
-  04.8 substituir telefones e documentos, um texto com um deles falha, do lado seguro. Fica para a
-  tarefa 04.8 ou depois: um número local de 8 dígitos sem DDD ("9876-5432") e um email por
-  extenso ("nome (at) domínio"). Falsos positivos do lado seguro: nome de tecnologia seguido de
+  ("Node.js", "ASP.NET") não casam. Qualquer ocorrência é `AnonymizationFailure`. A partir da
+  tarefa 04.8, telefones e documentos são substituídos antes da verificação (abaixo), então ela
+  só falha com um que os reconhecedores deixaram passar. Não pego aqui: um número local de 8
+  dígitos sem DDD ("9876-5432", substituído pela tarefa 04.8 só depois de uma palavra de
+  telefone) e um email por extenso ("nome (at) domínio"). Falsos positivos do lado seguro: nome de tecnologia seguido de
   barra ("Node.js/React"), um identificador entre parênteses ("(@nome)") e identificadores longos
   como um ORCID.
+- **Documentos e telefones** (tarefa 04.8; `recognizers.py`). Entre a passada de URL e email e
+  a de nome (decisão 7), reconhecedores próprios do Gradus, guardados no registro do motor ao
+  lado do spaCy e chamados diretamente (não precisam de uma passada do spaCy): CPF, RG e telefone
+  pelo formato, e CNH, passaporte e registro profissional só depois de uma palavra que os nomeia.
+  Uma palavra antes de um CPF, RG ou telefone só aumenta a pontuação, que decide entre dois
+  reconhecedores no mesmo trecho; os dígitos verificadores do CPF só aumentam a pontuação de 11
+  dígitos soltos (um CPF digitado errado continua sendo dado pessoal). O registro profissional
+  não tem lista de conselhos (a RN-204 não nomeia nenhum): é reconhecido depois de uma palavra de
+  registro ou de um token "SIGLA-UF" ou "SIGLA/UF", e só o número vira `[DOCUMENTO]`. Períodos,
+  um DDD seguido de um intervalo de anos e números de 8 dígitos sem palavra de telefone ficam,
+  então os números da experiência permanecem. Limite conhecido: o `pt_core_news_sm` marca uma
+  sigla de conselho sozinha na linha ("COREN-SP") como pessoa, como os cargos da issue #131
+  (teste marcado `xfail` estrito).
 - **Sem logs, sem disco.** O realçador de contexto do Presidio, que registra em DEBUG as palavras
   em volta de uma entidade, é trocado por um que não muda nada; o reconhecedor de email do
   Presidio, que usa `tldextract` (que pode buscar uma lista de sufixos na rede e guardá-la em
@@ -107,8 +121,8 @@ deles tem de ser travada como qualquer outra dependência.
 A numeração `[LINK_n]` já existe (`_link_number`, em ordem de aparição, continuando os links do
 contexto); a tarefa 04.10 a reaproveita e normaliza o que conta como a mesma URL (maiúsculas no
 host, barra final).
-URLs sem esquema, o tipo do link e `data/proof_domains.yaml` (04.10); telefones e documentos
-(04.8); endereço e data de nascimento (04.9); o nome aprendido do currículo e suas partes no
+URLs sem esquema, o tipo do link e `data/proof_domains.yaml` (04.10); endereço e data de
+nascimento (04.9); o nome aprendido do currículo e suas partes no
 contexto (04.12). Elas se encaixam no registro de reconhecedores e na primeira passada.
 
 ## Consequências

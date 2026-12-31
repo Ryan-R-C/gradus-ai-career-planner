@@ -88,11 +88,24 @@ to be locked like any other dependency.
   digits or more (a CPF has 11, a phone number with country and area code 9 to 13; a longer run
   may hide one). Periods, dates and versions ("2019-2022", "01/2020 a 03/2023", "Python 3.12.1")
   have fewer digits in a run, and words with dots ("Node.js", "ASP.NET") do not match. Any match
-  is an `AnonymizationFailure`. Until task 04.8 replaces phone numbers and documents, a text with
-  one of them fails, on the safe side. Not caught here, left to task 04.8 or later: an 8-digit
-  local number without area code ("9876-5432") and an email spelled out ("name (at) domain").
+  is an `AnonymizationFailure`. From task 04.8 on, phone numbers and documents are replaced
+  before the check (below), so the check only fails on one the recognizers missed. Not caught
+  here: an 8-digit local number without area code ("9876-5432", replaced by task 04.8 only after
+  a phone word) and an email spelled out ("name (at) domain").
   False positives on the safe side: a technology name followed by a slash ("Node.js/React"), a
   handle in parentheses ("(@name)") and long identifiers such as an ORCID.
+- **Documents and phone numbers** (task 04.8; `recognizers.py`). Between the URL and email pass
+  and the name pass (decision 7), Gradus's own recognizers, kept in the engine's registry next
+  to spaCy's and called directly (they need no spaCy pass): CPF, RG and phone by layout, and
+  CNH, passport and professional registration only after a word that names them. A word before
+  a CPF, RG or phone only raises the score, which decides between two recognizers on the same
+  span; the CPF check digits only raise the score of 11 bare digits (a mistyped CPF is still
+  personal data). The professional registration has no list of councils (RN-204 names none):
+  it is recognized after a registration word or after an "ACRONYM-UF" or "ACRONYM/UF" token,
+  and only the number becomes `[DOCUMENTO]`. Periods, an area code followed by a year range and
+  8-digit numbers without a phone word are left alone, so experience numbers stay. Known limit:
+  `pt_core_news_sm` tags a council acronym alone on its line ("COREN-SP") as a person, like the
+  job titles of issue #131 (test marked `xfail` strict).
 - **No logs, no disk.** Presidio's context enhancer, which logs the words around an entity at
   DEBUG, is replaced by one that changes nothing; Presidio's email recognizer, which uses
   `tldextract` (which may fetch a suffix list from the network and cache it on disk), is not
@@ -106,8 +119,8 @@ to be locked like any other dependency.
 `[LINK_n]` numbering already exists (`_link_number`, in order of appearance, continuing the
 context's links); task 04.10 reuses it and normalizes what counts as the same URL (host case,
 trailing slash).
-URLs without a scheme, the link kind and `data/proof_domains.yaml` (04.10); phone numbers and
-documents (04.8); address and birth date (04.9); the name learned from the resume and its parts in
+URLs without a scheme, the link kind and `data/proof_domains.yaml` (04.10); address and birth
+date (04.9); the name learned from the resume and its parts in
 the context (04.12). They plug into the registry of recognizers and into the first pass.
 
 ## Consequences
