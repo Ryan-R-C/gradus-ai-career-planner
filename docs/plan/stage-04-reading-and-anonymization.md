@@ -90,7 +90,7 @@ in parallel.
   - Done when: `uv run pytest`, `uv run mypy src` (strict in ports and domain) and
     `uv run lint-imports` pass.
 
-- [ ] **04.2 Privacy architecture guards** · RN-205, RN-208, RN-804 · Size S · Depends on: 04.1
+- [x] **04.2 Privacy architecture guards** · RN-205, RN-208, RN-804 · Size S · Depends on: 04.1
   - Test first: `test_rn208_reading_anonymization_and_use_cases_do_not_write_to_disk` (AST: no
     `open` in write mode, `tempfile`, `write_text`, `write_bytes`, `shutil`, `pickle.dump` in
     `adapters/reading`, `adapters/anonymization`, `adapters/language` and `use_cases`);
