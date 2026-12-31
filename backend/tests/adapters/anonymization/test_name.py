@@ -376,7 +376,7 @@ def test_rn204_third_party_name(anonymizer: PresidioAnonymizer, language: Conten
     reason=(
         "known limit: Q-04-1 (b) (#5) also asks for a person's name inside an institution's "
         "name, but pt_core_news_sm tags the whole institution as a place, so no person is "
-        "recognized there; a recognizer for names inside organizations is not in the plan "
+        "recognized there; follow-up task 04.18 in docs/plan/stage-04-reading-and-anonymization.md "
         "(docs/adr/0006)"
     ),
 )
@@ -538,3 +538,242 @@ def test_rn804_no_planted_data_in_logs_at_debug(
         for form in (value, value.upper(), strip_accents(value)):
             assert form not in logged
             assert form not in warned
+
+
+# ---------------------------------------------------------------- privacy review of 04.12
+
+
+def _person_pt() -> SyntheticPersonalData:
+    return generate(21, "pt")
+
+
+def _upper_parts(person: SyntheticPersonalData) -> tuple[str, ...]:
+    return tuple(part.upper() for part in _parts(person))
+
+
+def test_rn204_unconfirming_email_falls_back_to_the_header_name(
+    anonymizer: PresidioAnonymizer,
+) -> None:
+    """The email only breaks ties: a generic address confirms nothing, and the name in the
+    header is still learned."""
+    person = _person_pt()
+    text = (
+        f"{person.full_name.upper()}\ncontato@example.com\n\nResumo\n"
+        f"{person.first_name} liderou a equipe.\n"
+    )
+    result = anonymizer.anonymize(text, EMPTY, language=PT)
+
+    assert result.context.name_parts == _upper_parts(person)
+    _assert_no_part(result.text.text, _parts(person))
+
+
+def test_rn204_job_title_line_does_not_win_over_the_name_below(
+    anonymizer: PresidioAnonymizer,
+) -> None:
+    person = _person_pt()
+    text = (
+        f"Engenheira de Software\n{person.full_name.upper()}\nSão Paulo, SP\n\nResumo\n"
+        f"Engenheira de Software com foco em APIs. {person.first_name} liderou.\n"
+    )
+    result = anonymizer.anonymize(text, EMPTY, language=PT)
+
+    assert result.context.name_parts == _upper_parts(person)
+    _assert_no_part(result.text.text, _parts(person))
+    # the learned name does not take the job title: only the first name is replaced in the body
+    # line (spaCy's own pass 3 tags this title as a person, the known limit of #131)
+    body = f"Engenheira de Software com foco em APIs. {person.first_name} liderou."
+    replaced, _, count = name.replace_learned_name(body, [], result.context.name_parts)
+    assert replaced == f"Engenheira de Software com foco em APIs. {NOME} liderou."
+    assert count == 1
+
+
+@pytest.mark.parametrize("label", ["Nome:", "Nome completo:", "Name:", "Full name:"])
+@pytest.mark.parametrize("upper", [False, True])
+def test_rn204_label_before_the_name_is_ignored(
+    anonymizer: PresidioAnonymizer, label: str, upper: bool
+) -> None:
+    person = _person_pt()
+    written = person.full_name.upper() if upper else person.full_name
+    text = f"{label} {written}\nE-mail: {person.email}\n\nResumo\n{person.first_name} liderou.\n"
+    result = anonymizer.anonymize(text, EMPTY, language=PT)
+
+    assert result.context.name_parts == tuple(written.split())
+    assert result.text.text.startswith(f"{label} {NOME}\n")
+    _assert_no_part(result.text.text, _parts(person))
+
+
+@pytest.mark.parametrize("split", [1, 2])
+@pytest.mark.parametrize("with_email", [True, False])
+def test_rn204_name_split_across_header_lines(
+    anonymizer: PresidioAnonymizer, split: int, with_email: bool
+) -> None:
+    person = _person_pt()
+    words = person.full_name.upper().split()
+    contact = person.email if with_email else "São Paulo, SP"
+    text = (
+        f"{' '.join(words[:split])}\n{' '.join(words[split:])}\n{contact}\n\nResumo\n"
+        f"{person.first_name} liderou o time; {person.middle_name} {person.last_name} revisou.\n"
+    )
+    result = anonymizer.anonymize(text, EMPTY, language=PT)
+
+    assert result.context.name_parts == _upper_parts(person)
+    _assert_no_part(result.text.text, _parts(person))
+    assert result.text.text.count("\n") == text.count("\n")
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u202f"])
+def test_rn204_name_with_unicode_spaces_becomes_marker(
+    anonymizer: PresidioAnonymizer, space: str
+) -> None:
+    person = _person_pt()
+    header = space.join(_parts(person))
+    body = f"Prêmio entregue a {person.middle_name}{space}{person.last_name} em 2024.\n"
+    for contact in (person.email, "São Paulo, SP"):
+        text = f"{header}\n{contact}\n\nResumo\n{body}"
+        output = anonymizer.anonymize(text, EMPTY, language=PT).text.text
+
+        assert f"Prêmio entregue a {NOME} em 2024." in output
+        _assert_no_part(output, _parts(person))
+
+
+@pytest.mark.parametrize("suffix", ["Neto", "Filho", "Sobrinho", "Júnior"])
+def test_rn204_suffix_is_a_part_when_it_is_the_only_other_word(
+    anonymizer: PresidioAnonymizer, suffix: str
+) -> None:
+    person = _person_pt()
+    name_written = f"{person.first_name} {suffix}"
+    text = f"{name_written}\n{person.email}\n\nResumo\nProjeto de {name_written} em 2024.\n"
+    result = anonymizer.anonymize(text, EMPTY, language=PT)
+
+    assert result.context.name_parts == (person.first_name, suffix)
+    assert f"Projeto de {NOME} em 2024." in result.text.text
+
+
+def _second_first_name(person: SyntheticPersonalData) -> str:
+    for seed in range(100):
+        other = generate(seed, "pt").first_name
+        if other != person.first_name:
+            return other
+    raise AssertionError
+
+
+def test_rn204_hyphenated_first_name_and_its_halves_become_marker(
+    anonymizer: PresidioAnonymizer,
+) -> None:
+    person = _person_pt()
+    first, second = person.first_name, _second_first_name(person)
+    text = (
+        f"{first}-{second} {person.last_name}\nSão Paulo, SP\n\nResumo\n"
+        f"Projeto de {first} {second}; revisão de {first}; apoio de {second}.\n"
+    )
+    result = anonymizer.anonymize(text, EMPTY, language=PT)
+
+    assert result.context.name_parts == (f"{first}-{second}", person.last_name)
+    assert f"Projeto de {NOME}; revisão de {NOME}; apoio de {NOME}." in result.text.text
+
+
+def test_rn204_name_with_apostrophe_becomes_marker(anonymizer: PresidioAnonymizer) -> None:
+    person = _person_pt()
+    middle = f"D'{person.middle_name}"
+    text = (
+        f"{person.first_name} {middle} {person.last_name}\n{person.email}\n\nResumo\n"
+        f"Revisão de {person.first_name} D’{person.middle_name} {person.last_name} em 2024.\n"
+    )
+    result = anonymizer.anonymize(text, EMPTY, language=PT)
+
+    assert result.context.name_parts == (person.first_name, middle, person.last_name)
+    assert f"Revisão de {NOME} em 2024." in result.text.text
+
+
+def test_rn204_name_shaped_first_line_is_learned_without_email_or_person_entity() -> None:
+    person = _person_pt()
+    text = f"{person.full_name.upper()}\nSão Paulo, SP\n\nResumo\nDev.\n"
+
+    assert name.learn_name_parts(text, _no_person) == _upper_parts(person)
+
+
+def test_rn204_fold_handles_fullwidth_letters_and_ligatures() -> None:
+    assert name.fold("ﬁ") == "fi"
+    person = _person_pt()
+    fullwidth = "".join(
+        chr(ord(c) + 0xFEE0) if c.isascii() and c.isalpha() else c
+        for c in strip_accents(person.first_name).upper()
+    )
+    text, _, count = name.replace_learned_name(f"Por {fullwidth}.", [], _parts(person))
+
+    assert text == f"Por {NOME}."
+    assert count == 1
+
+
+def test_rn204_name_parts_of_the_context_are_not_relearned(
+    anonymizer: PresidioAnonymizer,
+) -> None:
+    """A message is anonymized with the resume's context: a name at its start is not learned
+    over the person's (decision for 04.14: a message result's name parts are never adopted)."""
+    person = _person_pt()
+    third = generate(107, "pt")
+    context = AnonymizationContext(name_parts=_parts(person))
+    message = f"{third.full_name}\n{third.email}\nfoi meu gestor."
+    result = anonymizer.anonymize(message, context, language=PT)
+
+    assert result.context.name_parts == _parts(person)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        lambda p: f"{p.last_name.upper()}, {p.first_name[0]}. {p.middle_name[0]}.",
+        lambda p: f"{p.last_name}, {p.first_name[0]}.",
+        lambda p: f"{p.last_name}, {p.first_name} {p.middle_name}",
+        lambda p: f"{p.last_name.upper()}, {p.first_name}",
+    ],
+)
+def test_rn204_inverted_name_with_given_names_or_initials_becomes_marker(
+    anonymizer: PresidioAnonymizer, written: object
+) -> None:
+    person = _person_pt()
+    citation = written(person)  # type: ignore[operator]
+    text = f"{person.full_name}\n{person.email}\n\nResumo\nPublicação: {citation}; Título, 2024.\n"
+    output = anonymizer.anonymize(text, EMPTY, language=PT).text.text
+
+    assert f"Publicação: {NOME}; Título, 2024." in output
+
+
+def test_rn204_initials_not_of_the_person_stay() -> None:
+    person = _person_pt()
+    letters = {p[0].upper() for p in _parts(person)}
+    other = next(c for c in "KXYWZQ" if c not in letters)
+    text = f"{person.last_name.upper()}, {other}. {other}."
+
+    assert name.find_name_spans(text, _parts(person)) == []
+
+
+def test_rn205_learned_name_left_in_the_output_fails(
+    anonymizer: PresidioAnonymizer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Safety net of the final check: if the learned first name, a sequence of parts or a joined
+    form is left in the output, nothing goes on."""
+    from gradus.adapters.anonymization import presidio_anonymizer
+    from gradus.ports.anonymizer import AnonymizationFailure
+
+    person = generate(22, "en")
+    context = AnonymizationContext(name_parts=_parts(person))
+    monkeypatch.setattr(
+        presidio_anonymizer,
+        "replace_learned_name",
+        lambda text, markers, _parts: (text, list(markers), 0),
+    )
+    with pytest.raises(AnonymizationFailure):
+        anonymizer.anonymize(f"thanks, {person.first_name.lower()}!", context, language=EN)
+
+
+def test_rn205_learned_name_check_ignores_isolated_parts_and_markers() -> None:
+    person = _person_pt()
+    parts = _parts(person)
+
+    assert name.has_learned_name_left(f"Escritório em {person.last_name}. {NOME}", parts) is False
+    assert name.has_learned_name_left(f"por {person.first_name.upper()}", parts) is True
+    sequence = f"{person.middle_name}\u00a0{person.last_name}"
+    assert name.has_learned_name_left(sequence, parts) is True
+    handle = f"@{_slug(person.first_name)}{_slug(person.last_name)}"
+    assert name.has_learned_name_left(handle, parts) is True

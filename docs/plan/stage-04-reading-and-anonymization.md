@@ -18,7 +18,7 @@ personal data that would reach the LLM port (target 0) and exits with a non-zero
 | RN-201 | Reading of PDF with text (pypdf), DOCX (python-docx) and pasted text, in memory; format by content; PDF without text rejected with its own reason | partial (message in the interface in stage 9; threshold for a partially scanned PDF in Q-04-5) |
 | RN-202 | Limits on pages and on characters of the extracted text, parameters in `config.py` | partial (pages of DOCX and of pasted text in Q-04-4) |
 | RN-203 | Detection with lingua; pt and en go on; another language or confidence below `MIN_LANGUAGE_CONFIDENCE` rejects | yes (message in the interface in stage 9) |
-| RN-204 | Anonymizer with Presidio, spaCy (pt and en) and custom recognizers; exact markers of the table; companies, institutions, roles, cities and dates stay; images discarded | partial (third-party names in Q-04-1; isolated parts of the name in Q-04-2) |
+| RN-204 | Anonymizer with Presidio, spaCy (pt and en) and custom recognizers; exact markers of the table; companies, institutions, roles, cities and dates stay; images discarded | partial (Q-04-1 and Q-04-2 answered in #5, done in 04.12; a person's name inside an organization's name in 04.18) |
 | RN-205 | Anonymizer failure becomes an error without text; `AnonymizedText` is only created in the anonymizer; final check of the output | partial (proof of "zero calls to the LLM" in stage 5, when the LLM port exists) |
 | RN-206 | URL becomes a numbered `[LINK_n]`; map `n → url` only in the session context, in memory; kind by domain with `data/proof_domains.yaml` | partial (confirmation by the person in stage 5; what stays in the account in stage 8) |
 | RN-207 | Messages through the same anonymizer, with the session context (name learned from the resume, link numbering) | partial (use in the interview in stage 6; messages outside the resume session in Q-04-3) |
@@ -297,6 +297,10 @@ in parallel.
   - Implementation: `anonymize_message(text, memory) -> AnonymizedMessage | AnonymizationError`
     in `use_cases/session_memory.py`; each message gets a `source_id` (evidence source with
     origin CONVERSATION, RN-302).
+  - Note (from the 04.12 privacy review): messages always pass the resume's context; a message
+    result's `name_parts` are never adopted into `SessionMemory` (the anonymizer learns a name
+    only when the context has none, so a name at the start of a message must not replace the
+    person's).
   - Done when: the tests pass.
 
 - [ ] **04.15 Metric of personal data that reaches the LLM** · RN-904, RN-901, RN-804 · Size M · Depends on: 03.2, 04.13, 04.14 · Partial block: Q-04-1, Q-04-2 (counting third-party names and isolated parts of the name)
@@ -338,6 +342,15 @@ in parallel.
   - Scope: once #116 updates RN-204 (both language versions) with the new marker, add its
     `MarkerType` member, its recognizer and its counting in the metric. Tests and names come
     from the updated rule; nothing is written before it.
+
+- [ ] **04.18 A person's name inside an organization's name** · RN-204, RN-904 · Size M · Depends on: 04.12, 04.15, 04.16
+  - Scope (from the 04.12 privacy review): Q-04-1, option (b) (#5) replaces every recognized
+    person's name, including inside an institution's name ("Escola Estadual" followed by a
+    name), but `pt_core_news_sm` tags the whole institution as a place, so 04.12 leaves it
+    (`test_rn204_third_party_name_inside_institution`, `xfail` strict). Find person names inside
+    organization and place entities, measured with the metric of 04.15 and 04.16 (names left
+    against companies, cities and institutions lost).
+  - Done when: the 04.12 `xfail` passes and the "stay" tests still pass.
 
 ## Technical decisions
 
@@ -399,6 +412,13 @@ in parallel.
 - **Name not recognized** by spaCy leaks to the LLM. Mitigation: the name is learned from the
   header and searched for in the whole text; property with generated names; metric with a gate in
   CI.
+- **Name inside an organization's name** (Q-04-1 (b)) is not recognized by the small spaCy
+  models, which tag the whole institution as a place, so a third party's name in "Escola Estadual
+  ..." reaches the LLM. Mitigation: task 04.18, measured by the metric of 04.15 and 04.16.
+- **Header name learned too broadly**: without an email that confirms it and without a person
+  entity, every name-shaped header line is learned (04.12 privacy review), so a title-case city
+  line without a comma ("Belo Horizonte") can become part of the name. Mitigation: the "stay"
+  tests and the metric; the email confirmation and the job-title list keep it rare.
 - **False positive** (company, city or role becomes a marker) removes context from the
   competencies. Mitigation: "stay" tests with texts from the cases; questions Q-04-1 and Q-04-2
   decide the limit.

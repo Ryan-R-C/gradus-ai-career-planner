@@ -30,7 +30,8 @@ pass 2's order; the links, their numbering and their kind live in `links.py` and
 The person's name learned from the resume (task 04.12, `name.py`): before pass 1 the name parts
 are learned from the header of the original text (or taken from `context.name_parts` when the
 context has them), and between passes 2 and 3 every occurrence of the learned name becomes
-`[NOME]`; the parts go only into the returned context (RN-803).
+`[NOME]`; the parts go only into the returned context (RN-803). The final check also fails when
+the learned first name, a sequence of parts or a joined-up form is left in the output.
 
 Engine: one Presidio `AnalyzerEngine` per spaCy model, so per language (decision 6), built lazily
 on the first text of that language, once per process, behind a lock; a failed load is not cached.
@@ -74,7 +75,11 @@ from presidio_analyzer.predefined_recognizers import SpacyRecognizer
 from spacy.language import Language
 
 from gradus.adapters.anonymization.links import find_links, link_number
-from gradus.adapters.anonymization.name import learn_name_parts, replace_learned_name
+from gradus.adapters.anonymization.name import (
+    has_learned_name_left,
+    learn_name_parts,
+    replace_learned_name,
+)
 from gradus.adapters.anonymization.recognizers import (
     DOCUMENT_ENTITY,
     PHONE_ENTITY,
@@ -530,7 +535,7 @@ class PresidioAnonymizer:
         output, name_parts = fail_without_text(
             lambda: self._run(text, language, context.name_parts, links, counts)
         )
-        if has_personal_data_left(output):
+        if has_personal_data_left(output) or has_learned_name_left(output, name_parts):
             raise AnonymizationFailure
         return AnonymizationResult(
             text=AnonymizedText(output),

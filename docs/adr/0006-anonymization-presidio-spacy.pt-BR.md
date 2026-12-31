@@ -140,32 +140,54 @@ deles tem de ser travada como qualquer outra dependência.
 ### O nome da pessoa em qualquer lugar do texto (tarefa 04.12, `name.py`)
 
 - **Aprendido no cabeçalho.** Antes das passadas 1 a 3, o nome é aprendido nas linhas antes do
-  primeiro título de seção (no máximo 8 linhas não vazias): uma linha com forma de nome (duas a
-  seis palavras com inicial maiúscula, ou a linha em maiúsculas, sem dígitos) ou uma entidade de
-  pessoa do spaCy numa linha do cabeçalho (uma linha toda em maiúsculas também é lida com iniciais
-  maiúsculas, porque os modelos pequenos deixam passar nomes em maiúsculas). Com um e-mail no
-  texto, um candidato só é aceito quando a parte local do e-mail o confirma (uma parte de três
-  letras ou mais dentro dela, ignorando maiúsculas e acentos); sem e-mail, a primeira entidade de
-  pessoa do cabeçalho. Um candidato precisa de duas partes de nome ou mais, então uma palavra
-  sozinha que o spaCy toma por pessoa ("CPF") nunca é aprendida. Partículas ("de", "da", "dos") e
-  sufixos ("Filho", "Júnior") não são partes do nome. Quando o contexto já tem partes do nome
+  primeiro título de seção (no máximo 8 linhas não vazias). Cada linha perde um rótulo inicial
+  ("Nome:", "Nome completo:", "Name:", "Full name:") e é cortada em colunas (um tab ou três
+  espaços ou mais); duas linhas curtas seguidas de palavras de nome no mesmo estilo, uma delas com
+  uma só palavra, também são lidas juntas ("SÉRGIO" / "GONÇALVES ASSUNÇÃO"). Um candidato é uma
+  unidade com forma de nome (duas a seis palavras com inicial maiúscula ou todas em maiúsculas,
+  sem dígitos) ou uma entidade de pessoa do spaCy nela (palavras em maiúsculas também são lidas
+  com iniciais maiúsculas, porque os modelos pequenos deixam passar nomes em maiúsculas). Uma
+  unidade com título de documento ("Currículo"), título de seção ou palavra de cargo (uma lista
+  fixa de radicais: "engenheir", "developer"...) nunca é candidata. O e-mail desempata: o
+  primeiro candidato que a parte local de um e-mail confirma (uma parte de três letras ou mais
+  dentro dela, ignorando maiúsculas e acentos) é o nome. Sem e-mail que confirme ("contato@..."
+  ou nenhum), o nome é a união das unidades com forma de nome que uma entidade de pessoa cobre ou,
+  se o spaCy não cobre nenhuma, de todas as unidades com forma de nome (trocar demais é o lado
+  seguro; a primeira parte da primeira unidade continua sendo o primeiro nome); sem nenhuma das
+  duas, a primeira entidade de pessoa com duas partes ou mais. Um nome precisa de duas partes ou
+  mais, então uma palavra sozinha que o spaCy toma por pessoa ("CPF") nunca é aprendida.
+  Partículas ("de", "da", "dos") não são partes do nome; um sufixo ("Neto", "Filho", "Júnior") é
+  parte só quando é a única outra palavra ("Caio Neto"). Quando o contexto já tem partes do nome
   (uma mensagem, RN-207), elas são usadas e nada é aprendido.
 - **Substituído em todo o texto** (resposta do autor à Q-04-2, opção (c), issue #5), depois da
-  passada 2 e antes da passada do spaCy, ignorando maiúsculas e acentos (também acentos
-  decompostos): duas ou mais partes seguidas, com partículas entre elas; o primeiro nome sozinho;
-  handles e formas coladas derivadas das partes ("@joaoaraujo", "JoaoDeAraujo", "joao.araujo",
-  "jaraujo", com "@" opcional e dígitos no fim). Outra parte sozinha fica com o spaCy (um
-  sobrenome que também é cidade fica, a menos que o spaCy marque pessoa). Um possessivo inglês
-  fica depois do marcador ("[NOME]'s"). Toda entidade de pessoa que o spaCy reconhece, inclusive
-  de terceiros, vira `[NOME]` (Q-04-1, opção (b)); as partes do nome no contexto são só as da
-  própria pessoa.
+  passada 2 e antes da passada do spaCy, numa cópia normalizada (NFKD, então letras de largura
+  total e ligaduras; minúsculas; sem acentos, inclusive decompostos; espaços Unicode, apóstrofos e
+  traços em ASCII): duas ou mais partes seguidas, com partículas entre elas, também quebradas em
+  duas linhas (o pedaço de cada linha vira seu próprio marcador, então as quebras de linha
+  ficam); o primeiro nome sozinho, e cada metade de um primeiro nome com hífen; a forma invertida
+  das citações ("ASSUNÇÃO, S. G.", "Assunção, Sérgio Gonçalves") quando as iniciais são as das
+  partes; handles e formas coladas derivadas das partes ("@joaoaraujo", "JoaoDeAraujo",
+  "joao.araujo", "jaraujo", com "@" opcional e dígitos no fim). Outra parte sozinha fica com o
+  spaCy (um sobrenome que também é cidade fica, a menos que o spaCy marque pessoa). Um possessivo
+  inglês fica depois do marcador ("[NOME]'s"). Toda entidade de pessoa que o spaCy reconhece,
+  inclusive de terceiros, vira `[NOME]` (Q-04-1, opção (b)); as partes do nome no contexto são só
+  as da própria pessoa.
+- **Rede de segurança na verificação final:** se o primeiro nome aprendido, uma sequência de
+  partes, uma citação invertida ou uma forma colada sobra na saída (fora dos marcadores), a
+  anonimização falha (RN-205). Uma parte isolada não conta (Q-04-2, opção (c)).
 - **Medido** em 100 currículos sintéticos por idioma (o formato dos testes): nenhuma parte do nome
   sobrou em pt ou en (antes: 2 pt e 15 en), e nenhuma empresa, cidade, cargo ou data se perdeu.
 - **Limites.** Um primeiro nome que também é palavra comum ("Grace", "Miles") é substituído onde a
-  palavra aparecer, como a opção (c) pede. Iniciais ("F. de Tal") não são tratadas. Um nome de
-  pessoa dentro do nome de uma instituição só é substituído se o spaCy marcar pessoa ali; o
-  `pt_core_news_sm` marca "Escola Estadual" seguido de um nome como lugar (teste marcado `xfail`
-  estrito). Sem e-mail nem entidade de pessoa, um nome em maiúsculas não é aprendido.
+  palavra aparecer, como a opção (c) pede. Um cabeçalho só com o primeiro nome não é aprendido
+  (mínimo de duas partes). Iniciais antes de um sobrenome ("F. de Tal") ficam com o spaCy. Sem
+  e-mail que confirme nem entidade de pessoa, toda linha do cabeçalho com forma de nome é
+  aprendida, então uma linha de cidade com iniciais maiúsculas e sem vírgula ("Belo Horizonte")
+  pode virar parte do nome. Um cargo que o spaCy marca como pessoa ainda é trocado pela passada 3
+  (#131), embora nunca seja aprendido. Um nome de pessoa dentro do nome de uma instituição só é
+  substituído se o spaCy marcar pessoa ali; o `pt_core_news_sm` marca "Escola Estadual" seguido de
+  um nome como lugar (teste marcado `xfail` estrito; tarefa de continuação 04.18). Uma mensagem
+  anonimizada com contexto vazio pode aprender um nome nas primeiras linhas, então a tarefa 04.14
+  sempre passa o contexto do currículo e nunca adota as partes do nome de uma mensagem.
 
 ### Para as próximas tarefas
 
