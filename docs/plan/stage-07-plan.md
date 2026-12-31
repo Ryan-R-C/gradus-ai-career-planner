@@ -165,7 +165,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     `MAX_TOPICS_PER_GAP` in `config.py` with the initial values of section 13 and override by
     environment variable.
 
-- [ ] **07.4 Hours and weeks of the items** · RN-610, RN-611, RN-603 · Size M · Depends on: 07.3, 01.19, 01.20, 01.21 (the last two blocked by Q-01-8 and Q-01-9)
+- [ ] **07.4 Hours and weeks of the items** · RN-610, RN-611, RN-603 · Size M · Depends on: 07.3, 01.19, 01.20, 01.21 (the last two blocked by Q-01-8 and Q-01-9) (waits for #113 for adjustments of a gap in the overview)
   - Test first: `test_rn610_1_adjustment_does_not_enter_the_allocation`;
     `test_rn610_1_items_of_the_same_gap_become_allocatable_items_of_the_same_group`;
     `test_rn610_2_total_uses_the_rn603_horizon`;
@@ -180,7 +180,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     `Plan.overview` (the `overview` of `ScheduleResult`).
   - Done when: `uv run pytest tests/domain/test_plan.py -q` passes.
 
-- [ ] **07.5 Plan assembly by template** · RN-601, RN-602, RN-410, RN-407, RN-408, RN-502, RN-807 · Size M · Depends on: 07.2, 07.3
+- [x] **07.5 Plan assembly by template** · RN-601, RN-602, RN-410, RN-407, RN-408, RN-502, RN-807 · Size M · Depends on: 07.2, 07.3
   - Test first: `test_rn601_sections_in_the_template_order` (draft notice, requirements, gap
     map, strengths, adjustments, proofs, track, to confirm, overview, fixed notice);
     `test_rn601_draft_notice_only_with_draft_matrix`;
@@ -194,6 +194,9 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     text keys (no literal text in the domain). STUDY items without a resource mark the "no
     verified resource" key.
   - Done when: `uv run pytest tests/domain/test_plan.py -q` and `uv run mypy src` pass.
+  - Note: #113 (adjustments of a gap that leaves to the overview; #73 was closed without an
+    answer) is not decided: `assemble_plan` refuses that case with a `ValueError` until the
+    author answers.
 
 - [ ] **07.6 Overview and display order** (Q-01-8 answered in #2: option (B); Q-01-10 answered in #2: option (A)) · RN-611, RN-609, RN-506 · Size S · Depends on: 07.4, 07.5
   - Test first: `test_rn611_overview_lists_what_left_the_horizon_by_priority`;
@@ -442,7 +445,7 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
 
 ### Generation, review and export
 
-- [ ] **07.27 generate_plan use case** · RN-601, RN-105, RN-208, RN-410, RN-502, RN-512, RN-604, RN-607 (step 5) · Size M · Depends on: 07.4, 07.5, 07.12, 07.13, 07.14, 07.25
+- [ ] **07.27 generate_plan use case** · RN-601, RN-105, RN-208, RN-410, RN-502, RN-512, RN-604, RN-607 (step 5) · Size M · Depends on: 07.4, 07.5, 07.12, 07.13, 07.14, 07.25 (waits for #113 for adjustments of a gap in the overview)
   - Test first (fake ports): `test_rn601_complete_plan_has_all_the_sections`;
     `test_rn601_llm_only_fills_in_text_fields` (a fake LLM that returns extra items, hours or
     links: none of that goes in); `test_rn607_5_llm_never_receives_or_writes_a_url`;
