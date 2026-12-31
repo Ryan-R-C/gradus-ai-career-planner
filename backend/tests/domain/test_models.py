@@ -58,7 +58,10 @@ from gradus.domain.models import (
     context_supports_level,
     generic_indicator_level,
     priority_for_importance,
+    require_self_reported_level,
+    self_perception_for,
 )
+from gradus.domain.self_perception import assess_self_perception
 from tests.domain import factories
 from tests.specification import glossary_pairs
 
@@ -1233,6 +1236,15 @@ def test_section4_profile_keeps_its_fields_as_tuples_and_enums() -> None:
     assert profile.public_proofs[0].kind is PublicProofKind.PORTFOLIO
 
 
+def test_rn304_profile_reruns_every_observed_competency_check() -> None:
+    """The profile rebuilds each competency through its constructor, so a competency changed
+    after it was built cannot slip in above its `GEN_n` cap."""
+    forged = _observed(level=2, evidence_ids=("ev-cv-1",), indicator_id="GEN_2")
+    object.__setattr__(forged, "indicator_id", "GEN_1")
+    with pytest.raises(ValueError, match="RN-304"):
+        _profile(observed_competencies=(forged,))
+
+
 def test_rn301_profile_rejects_competency_with_level_without_evidence() -> None:
     with pytest.raises(ValueError, match="RN-301"):
         _observed(level=1, evidence_ids=(), indicator_id="GEN_1")
@@ -1320,9 +1332,11 @@ def test_section4_profile_ids_of_experiences_and_proofs_are_unique() -> None:
 def test_section4_experience_checks_its_shape() -> None:
     experience = _experience(start=None, end=date(2023, 1, 31))
     assert (experience.start, experience.end) == (None, date(2023, 1, 31))
-    for name in ("id", "role", "organization", "evidence_id"):
+    for name in ("id", "role", "evidence_id"):
         with pytest.raises(ValueError, match=name):
             _experience(**{name: " "})
+    with pytest.raises(ValueError, match="organization"):
+        _experience(organization=None)
     for name in ("start", "end"):
         with pytest.raises(ValueError, match=name):
             _experience(**{name: datetime(2021, 3, 1, tzinfo=UTC)})
@@ -1334,22 +1348,101 @@ def test_section4_public_proof_checks_its_shape() -> None:
     proof = _proof(kind="OTHER", competency_ids=["obs-1", "obs-2"])
     assert proof.kind is PublicProofKind.OTHER
     assert proof.competency_ids == ("obs-1", "obs-2")
-    with pytest.raises(ValueError, match="url"):
-        _proof(url="repo.example.org/projeto")
     with pytest.raises(ValueError, match="competency_ids"):
         _proof(competency_ids=("obs-1", "obs-1"))
     with pytest.raises(ValueError, match="id"):
         _proof(id="")
-    with pytest.raises(ValueError, match="BLOG"):
+    with pytest.raises(ValueError, match="kind"):
         _proof(kind="BLOG")
+
+
+def test_section4_experience_organization_may_be_empty_issue_121() -> None:
+    """#121 item 2 (pending): a resume may describe an experience without an organization."""
+    assert _experience(organization="").organization == ""
+
+
+def test_section4_public_proof_keeps_the_url_as_given_issue_121() -> None:
+    """#121 items 3 and 4 (pending): a session link may lack a scheme, and a proof may be tied
+    to no competency yet."""
+    proof = _proof(url="repo.example.org/projeto-ficticio", competency_ids=())
+    assert proof.url == "repo.example.org/projeto-ficticio"
+    assert proof.competency_ids == ()
+    for url in ("", " ", "repo.example.org/projeto ficticio", None):
+        with pytest.raises(ValueError, match="url"):
+            _proof(url=url)
+
+
+PLANTED = "Planted Fictitious Text"
+PLANTED_URL = "https://planted.example.org/Planted-Fictitious"
+
+
+def _message_of(build: Callable[[], object]) -> BaseException:
+    with pytest.raises(ValueError) as caught:  # noqa: PT011 (the test reads the message)
+        build()
+    return caught.value
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: _proof(url=PLANTED_URL + " x"),
+        lambda: _proof(kind=PLANTED),
+        lambda: _proof(competency_ids=(PLANTED, PLANTED)),
+        lambda: _proof(competency_ids=PLANTED),
+        lambda: _proof(id=1),
+        lambda: _experience(role=1),
+        lambda: _experience(start=PLANTED),
+        lambda: _experience(id=PLANTED.encode()),
+        lambda: _profile(account_id=PLANTED.encode()),
+        lambda: _profile(experiences=(PLANTED,)),
+        lambda: _profile(experiences=PLANTED),
+        lambda: _profile(current_role=PLANTED),
+        lambda: _profile(resume_language=PLANTED),
+        lambda: _profile(self_perception=PLANTED),
+        lambda: _profile(self_reported_level=PLANTED),
+        lambda: _profile(experiences=(_experience(id=PLANTED), _experience(id=PLANTED))),
+        lambda: _observed(indicator_id=PLANTED),
+        lambda: _observed(label=PLANTED.encode()),
+    ],
+)
+def test_rn804_person_entity_errors_do_not_echo_the_value(build: Callable[[], object]) -> None:
+    error = _message_of(build)
+    for planted in (PLANTED, "Planted", "planted"):
+        assert planted not in str(error)
+    assert error.__context__ is None
+    assert error.__cause__ is None
 
 
 def test_rn804_profile_entities_repr_do_not_show_text() -> None:
     profile = _profile()
-    for shown in (repr(profile), str(profile), repr(_experience()), repr(_proof())):
-        for text in (SYNTHETIC_ROLE, SYNTHETIC_ORGANIZATION, SYNTHETIC_LABEL, SYNTHETIC_PROOF_URL):
-            assert text not in shown
-        assert "2021" not in shown
+    observed = _observed(label=SYNTHETIC_LABEL)
+    evidence = factories.conversation_evidence()
+    shown = [
+        repr(profile),
+        str(profile),
+        repr(_experience()),
+        repr(_proof()),
+        repr(_role()),
+        repr(observed),
+        repr(evidence),
+        repr(factories.resume_evidence()),
+        repr(factories.example()),
+    ]
+    texts = (
+        SYNTHETIC_ROLE,
+        SYNTHETIC_ORGANIZATION,
+        SYNTHETIC_LABEL,
+        SYNTHETIC_PROOF_URL,
+        evidence.excerpt,
+        factories.SYNTHETIC_SENTENCES[0],
+        factories.example().situation,
+        factories.example().action,
+        factories.example().result,
+    )
+    for text in shown:
+        for value in texts:
+            assert value not in text
+        assert "2021" not in text
 
 
 def test_section4_profile_entities_survive_copy_and_pickle() -> None:
@@ -1357,3 +1450,36 @@ def test_section4_profile_entities_survive_copy_and_pickle() -> None:
     assert copy.deepcopy(profile) == profile
     assert pickle.loads(pickle.dumps(profile)) == profile
     assert dataclasses.replace(profile, version=2).version == 2
+
+
+@given(
+    self_reported_level=st.integers(min_value=1, max_value=4),
+    levels=st.lists(st.integers(min_value=0, max_value=4), max_size=4),
+)
+def test_rn308_profile_and_self_perception_use_the_same_comparison(
+    self_reported_level: int, levels: list[int]
+) -> None:
+    competencies = [
+        _observed(level=level, evidence_ids=("ev-cv-1",) if level else (), indicator_id="GEN_4")
+        for level in levels
+    ]
+    result = assess_self_perception(self_reported_level, competencies)
+    expected = self_perception_for(result.evidenced_level, self_reported_level)
+    assert result.self_perception is expected
+    profile = _profile(
+        observed_competencies=tuple(competencies),
+        self_reported_level=self_reported_level,
+        evidenced_level=result.evidenced_level,
+        self_perception=expected,
+    )
+    assert profile.self_perception is expected
+
+
+def test_rn308_self_reported_level_is_checked_in_one_place() -> None:
+    for level in (1, 4):
+        require_self_reported_level(level)
+    for level in (0, 5, True, "2", 2.0):
+        with pytest.raises(ValueError, match="self_reported_level"):
+            require_self_reported_level(level)
+        with pytest.raises(ValueError, match="self_reported_level"):
+            assess_self_perception(level, [])  # type: ignore[arg-type]

@@ -4,12 +4,15 @@ One method per use, speaking in domain types (stage 5 decision 1): `extract_prof
 `assess_against_matrix` (RN-501) and `structure_example` (RN-309 through RN-305); stage 6 adds
 `write_question` and `structure_answer`. Pydantic and the provider stay in the adapter.
 
-- RN-204 and RN-207: every parameter that carries the person's text is `AnonymizedText`, which
-  only the anonymizer builds. Account evidence goes as `Evidence`, whose excerpt is already a
-  literal piece of an anonymized text, checked by RN-302 when it was created.
+- RN-204 and RN-207: the resume and the messages go as `AnonymizedText`, which only the
+  anonymizer builds. Account evidence goes as `Evidence`: its excerpt is meant to be a literal
+  piece of an anonymized text (RN-302), but its type is a plain `str`, so the type alone does not
+  prove it. Tasks 05.7 and 06.2 have the helpers that create `Evidence` take `AnonymizedText`, so
+  that the type chain holds; the matrix's texts are curated or validated content (RN-403, RN-404).
 - RN-502 and RN-304: the LLM suggests and the code decides. The proposals carry what the LLM
-  proposes (excerpts, proposed level, indicator, labels, role); they have no field for accepted
-  level, gap, priority, order, type or hours, nor for `edited_by_person` or `has_public_proof`.
+  proposes (excerpts, proposed level, indicator, labels, a role suggestion); they have no field
+  for accepted level, gap, priority, order, type or hours, nor for `edited_by_person` or
+  `has_public_proof`.
   Each item still goes through `accept_generic_level` or `accept_level_in_matrix`.
 - Q-01-1 (A), issue #2: the LLM gives only the excerpt; the code locates it in the source, stores
   the positions and makes the `Evidence`. So no proposal has `start`/`end` positions.
@@ -19,7 +22,8 @@ One method per use, speaking in domain types (stage 5 decision 1): `extract_prof
   unknown indicator, no excerpt at all): those are counted discards (RN-304), not shape errors.
 - RN-908: every call returns an `LLMResult`, a value or a failure, always with the prompt version
   and the model.
-- RN-804: no type here shows the person's text, an excerpt, a label, a role or a date in `repr`.
+- RN-804: no type here shows the person's text, an excerpt, a label, a role, a date or a
+  free-form ID (the LLM may write any text there) in `repr`, nor a value in an error message.
 """
 
 from collections.abc import Iterable, Mapping
@@ -67,6 +71,18 @@ def _require_optional_date(name: str, value: object) -> None:
         raise ValueError(f"{name} must be a date or None: {type(value).__name__}")
 
 
+def _to_area(value: object) -> Area | None:
+    """`Area(value)` or None, with an error that names only the type (RN-804). The new error is
+    raised outside the `except` block, so no `__context__` carries the value."""
+    if value is None:
+        return None
+    try:
+        return Area(value)  # type: ignore[arg-type]
+    except ValueError:
+        pass
+    raise ValueError(f"suggested_area is not an Area: <{type(value).__name__}>")
+
+
 def _tuple(name: str, values: Iterable[object], kind: type) -> tuple[object, ...]:
     """A tuple of `kind`; messages carry only type names, never content (RN-804)."""
     if isinstance(values, str | Mapping) or not isinstance(values, Iterable):
@@ -91,13 +107,22 @@ def _id_tuple(name: str, values: Iterable[object]) -> tuple[object, ...]:
 @dataclass(frozen=True, kw_only=True)
 class ProposedExperience:
     """RN-306: an experience as the LLM read it (section 4 `Experience`, without the IDs the
-    code makes). `excerpt` describes it; the code makes the `Evidence` and its `evidence_id`."""
+    code makes). `excerpt` describes it; the code makes the `Evidence` and its `evidence_id`.
+
+    RN-310 and Q-05-3 (a), issue #6: each experience may carry the LLM's suggestion of a curated
+    role, rung and area (the fields of section 4 `CurrentRole`). The code picks the most recent
+    experience, the suggestion is only shown, and the person confirms or corrects it (task
+    05.11); a curated role or rung that does not exist becomes free text.
+    """
 
     role: str = field(repr=False)
     organization: str = field(repr=False)
     start: date | None = field(repr=False)
     end: date | None = field(repr=False)
     excerpt: str = field(repr=False)
+    suggested_matrix_id: str | None = field(repr=False)
+    suggested_rung_id: str | None = field(repr=False)
+    suggested_area: Area | None
 
     def __post_init__(self) -> None:
         _require_type("role", self.role, str)
@@ -105,6 +130,9 @@ class ProposedExperience:
         _require_optional_date("start", self.start)
         _require_optional_date("end", self.end)
         _require_type("excerpt", self.excerpt, str)
+        _require_type("suggested_matrix_id", self.suggested_matrix_id, (str, type(None)))
+        _require_type("suggested_rung_id", self.suggested_rung_id, (str, type(None)))
+        object.__setattr__(self, "suggested_area", _to_area(self.suggested_area))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -116,7 +144,7 @@ class ProposedObservedCompetency:
     label: str = field(repr=False)
     proposed_level: int
     excerpts: tuple[str, ...] = field(repr=False)
-    indicator_id: str | None
+    indicator_id: str | None = field(repr=False)
 
     def __post_init__(self) -> None:
         _require_type("label", self.label, str)
@@ -126,30 +154,12 @@ class ProposedObservedCompetency:
 
 
 @dataclass(frozen=True, kw_only=True)
-class ProposedCurrentRole:
-    """RN-310: the LLM's suggestion of the current role (section 4 `CurrentRole`). It is only
-    shown; the value that stays is the one the person confirms, and a curated role or rung that
-    does not exist becomes free text (task 05.11)."""
-
-    matrix_id: str | None
-    rung_id: str | None
-    text: str = field(repr=False)
-    area: Area
-
-    def __post_init__(self) -> None:
-        _require_type("matrix_id", self.matrix_id, (str, type(None)))
-        _require_type("rung_id", self.rung_id, (str, type(None)))
-        _require_type("text", self.text, str)
-        object.__setattr__(self, "area", Area(self.area))
-
-
-@dataclass(frozen=True, kw_only=True)
 class ExtractionProposal:
-    """RN-306: what the stage 1 extraction proposes, before the code validates each item."""
+    """RN-306: what the stage 1 extraction proposes, before the code validates each item. The
+    current role suggestion lives on the experiences (RN-310, Q-05-3 (a))."""
 
     experiences: tuple[ProposedExperience, ...]
     observed_competencies: tuple[ProposedObservedCompetency, ...]
-    current_role: ProposedCurrentRole | None
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -160,7 +170,6 @@ class ExtractionProposal:
             "observed_competencies",
             _tuple("observed_competencies", self.observed_competencies, ProposedObservedCompetency),
         )
-        _require_type("current_role", self.current_role, (ProposedCurrentRole, type(None)))
 
 
 # ---------------------------------------------------------------- assessment against the matrix
@@ -175,11 +184,11 @@ class ProposedCompetencyAssessment:
     code's or the person's; a competency the LLM leaves out stays at level 0 (task 05.13).
     """
 
-    competency_id: str
+    competency_id: str = field(repr=False)
     proposed_level: int
     excerpts: tuple[str, ...] = field(repr=False)
-    evidence_ids: tuple[str, ...]
-    indicator_id: str | None
+    evidence_ids: tuple[str, ...] = field(repr=False)
+    indicator_id: str | None = field(repr=False)
 
     def __post_init__(self) -> None:
         _require_id("competency_id", self.competency_id)
@@ -218,7 +227,7 @@ class ExampleProposal:
     excerpt: str = field(repr=False)
     example: ConcreteExample | None = field(repr=False)
     proposed_level: int
-    indicator_id: str | None
+    indicator_id: str | None = field(repr=False)
 
     def __post_init__(self) -> None:
         _require_type("excerpt", self.excerpt, str)

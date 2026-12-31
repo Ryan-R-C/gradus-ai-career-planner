@@ -16,7 +16,7 @@ cases, with personal data measured over the full text of each call.
 
 | RN | What this stage delivers | Complete? |
 | --- | --- | --- |
-| RN-306 | Extraction by schema (experiences, observed competencies with `GEN_n`, current role suggestion); each item validated by the domain functions and discarded if it does not pass | partial (position contract in Q-01-1) |
+| RN-306 | Extraction by schema (experiences, each with an optional curated role suggestion, and observed competencies with `GEN_n`); each item validated by the domain functions and discarded if it does not pass. Positions: Q-01-1 answered (A) in #2 on 2026-12-03, the LLM gives only the excerpt and the code locates it | partial (items pending in #121) |
 | RN-301, RN-302, RN-303, RN-304, RN-305 | Every LLM proposal (extraction, assessment, RN-309 example) goes through `accept_generic_level` or `accept_level_in_matrix` (stage 1); discards counted by reason | partial (rules in the domain, stage 1; interview answers in stage 6) |
 | RN-501 | Assessment of each competency of the target matrix, temperature 0, cache key (`profile_version`, `matrix_id`, `matrix_version`, prompt version); without a resume in the session, only evidence from the account | partial (persisted cache in stage 8) |
 | RN-502 | Schemas without a decision field (accepted level, gap, priority, order, type, hours); gaps computed by the domain | partial (interview in stage 6; plan in stage 7) |
@@ -142,7 +142,7 @@ provider.
     the composition point.
   - Done when: the tests pass and `uv run pytest -m llm_integration` passes with the key in `.env`.
 
-- [ ] **05.6 Stage 1 extraction: prompt and schema** · RN-306, RN-209, RN-210, RN-310 · Size M · Depends on: 05.4 · Partial block: Q-01-1 (position fields and what the prompt asks about them)
+- [ ] **05.6 Stage 1 extraction: prompt and schema** · RN-306, RN-209, RN-210, RN-310 · Size M · Depends on: 05.4
   - Test first: `test_rn209_extraction_schema_has_closed_list_of_fields`;
     `test_rn210_extraction_schema_without_length_of_experience_age_or_gap`;
     `test_rn306_extraction_indicator_only_accepts_gen_1_to_gen_4_or_null`;
@@ -150,14 +150,16 @@ provider.
     `docs/business-rules.md`); `test_rn306_adapter_converts_schema_into_proposal`.
   - Implementation: `prompts/profile_extraction/v1.md` (receives only the anonymized resume and
     the section 2.1 scale; asks for experiences, observed competencies with proposed level,
-    excerpts and `GEN_n`, and the suggested current role); `ExtractionSchema` with a required
-    excerpt and optional `start`/`end` until Q-01-1; conversion into `ExtractionProposal` in
-    `adapter.py`.
+    excerpts and `GEN_n`, and, on each experience, the suggested curated role, rung and area);
+    `ExtractionSchema` with a required excerpt and no positions (Q-01-1 (A), #2: the code locates
+    the excerpt); conversion into `ExtractionProposal` in `adapter.py`, whose
+    `ProposedExperience` carries `suggested_matrix_id`, `suggested_rung_id` and `suggested_area`
+    (05.1; Q-05-3 (a), #6).
   - Done when: the tests pass with the fake client.
 
-- [ ] **05.7 Use case: analyze the resume with validated extraction** · RN-306, RN-301, RN-302, RN-303, RN-304, RN-205, RN-308 · Size M · Depends on: 05.6, 04.13 · Partial block: Q-01-1 (wrong position or repeated excerpt), Q-05-5 (double failure branch)
-  - Test first (fake client with unique excerpts and correct positions, which pass under any
-    answer to Q-01-1): `test_rn306_item_with_nonexistent_excerpt_is_discarded`;
+- [ ] **05.7 Use case: analyze the resume with validated extraction** · RN-306, RN-301, RN-302, RN-303, RN-304, RN-205, RN-308 · Size M · Depends on: 05.6, 04.13 · Partial block: Q-05-5 (double failure branch); items waiting for #121 (`Profile.current_role` before RN-310 confirmation, `Experience.organization` empty)
+  - Test first (fake client; the code locates each excerpt, the first occurrence when repeated,
+    by Q-01-1 (A), #2): `test_rn306_item_with_nonexistent_excerpt_is_discarded`;
     `test_rn306_experience_without_valid_evidence_is_discarded`;
     `test_rn304_proposed_level_above_gen_n_is_lowered`;
     `test_rn303_short_excerpt_caps_at_1_in_extraction`;
@@ -171,9 +173,15 @@ provider.
     `accept_generic_level` per item, with the `source_id` of the session's resume → `Profile` →
     `assess_self_perception`; the evidence cited on UNDERESTIMATION is the first valid evidence of
     the first competency of `highest_level_competencies` (decision 6).
+  - Also (from the 05.1 review, RN-204): the RN-302 helpers that create `Evidence`
+    (`literal_excerpt`, `locate_excerpt`, `verify_excerpt` and the `TextSource` they read)
+    take `AnonymizedText` instead of `str`, so that the type chain from the anonymizer to the
+    excerpt stored in `Evidence` holds (the `LLM` port receives `Evidence` as account evidence).
+  - Also (RN-210, decision 12): the guard that `domain/` and `use_cases/` never compute an
+    interval between `Experience` dates.
   - Done when: `uv run pytest tests/use_cases` passes.
 
-- [ ] **05.8 Confirmed links as public proof** · RN-206, RN-307 · Size S · Depends on: 05.7 · Partial block: Q-05-1 (which competencies the link is tied to)
+- [ ] **05.8 Confirmed links as public proof** · RN-206, RN-307 · Size S · Depends on: 05.7 · Blocked by: #121 (observed competencies have no `id` in section 4 for `PublicProof.competency_ids` to point to; Q-05-1 (a) in #6)
   - Test first: `test_rn206_only_confirmed_links_become_public_proof`;
     `test_rn206_proof_kind_comes_from_classification_by_domain`;
     `test_rn307_property_public_proof_never_changes_level` (Hypothesis: any set of
@@ -194,7 +202,7 @@ provider.
     `use_cases/analyze_resume.py`.
   - Done when: the tests pass.
 
-- [ ] **05.10 Add a competency or raise a level with an example** · RN-309, RN-305, RN-207 · Size M · Depends on: 05.9, 04.14 · Blocked by: Q-05-2
+- [ ] **05.10 Add a competency or raise a level with an example** · RN-309, RN-305, RN-207 · Size M · Depends on: 05.9, 04.14 · Blocked by: Q-05-2 (answered (a) in #6); items waiting for #121 (who gives the label of an added competency)
   - Test first: `test_rn309_valid_example_adds_competency_marked_edited`;
     `test_rn309_course_or_other_example_does_not_support`; `test_rn207_example_anonymized_before_the_llm`;
     `test_rn309_accepted_level_lower_than_requested` (behavior according to Q-05-2).
@@ -202,15 +210,17 @@ provider.
     through `anonymize_message` → LLM → `accept_generic_level` with origin CONVERSATION (RN-305).
   - Done when: the tests pass with the fake client.
 
-- [ ] **05.11 Current role suggested and confirmed** · RN-310, RN-104 · Size S · Depends on: 05.7 · Partial block: Q-05-3 (choice of the experience and check of the dates)
+- [ ] **05.11 Current role suggested and confirmed** · RN-310, RN-104 · Size S · Depends on: 05.7 · Q-05-3 answered (a) in #6; items waiting for #121 (`Profile.current_role` before confirmation)
   - Test first: `test_rn310_suggestion_with_nonexistent_matrix_or_rung_becomes_free_text`;
     `test_rn310_person_corrects_by_choosing_curated_role_and_rung`;
     `test_rn310_written_role_requires_area`.
-  - Implementation: `confirm_current_role(profile, choice, matrix_repository)`; the LLM's
-    suggestion is only shown; the value that stays is the one the person confirms.
+  - Implementation: `confirm_current_role(profile, choice, matrix_repository)`; the code picks
+    the most recent experience (no end date = current, then the latest start, ties by resume
+    order; Q-05-3 (a)) and shows that experience's `suggested_matrix_id`, `suggested_rung_id`
+    and `suggested_area` (05.1); the value that stays is the one the person confirms.
   - Done when: the tests pass.
 
-- [ ] **05.12 Assessment against the matrix: prompt and schema** · RN-501, RN-209, RN-502 · Size M · Depends on: 05.4, stage 2 · Partial block: Q-01-1 (position fields)
+- [ ] **05.12 Assessment against the matrix: prompt and schema** · RN-501, RN-209, RN-502 · Size M · Depends on: 05.4, stage 2
   - Test first: `test_rn502_assessment_schema_without_decision_field`;
     `test_rn209_assessment_schema_has_closed_list_of_fields`;
     `test_rn501_assessment_request_uses_temperature_0`;
@@ -221,7 +231,7 @@ provider.
     `indicator_id`.
   - Done when: the tests pass with the fake client.
 
-- [ ] **05.13 Use case: set the goal and assess against the matrix** · RN-501, RN-301, RN-304, RN-208, RN-410, RN-401, RN-104, RN-502 · Size M · Depends on: 05.12, 05.7 · Partial block: Q-01-1, Q-05-5 (double failure branch), Q-05-1 (only `has_public_proof`)
+- [ ] **05.13 Use case: set the goal and assess against the matrix** · RN-501, RN-301, RN-304, RN-208, RN-410, RN-401, RN-104, RN-502 · Size M · Depends on: 05.12, 05.7 · Partial block: Q-05-5 (double failure branch), Q-05-1 (only `has_public_proof`; waits for #121)
   - Test first: `test_rn501_indicator_from_another_competency_becomes_level_0`;
     `test_rn501_competency_missing_from_the_response_stays_at_level_0`;
     `test_rn501_competency_outside_the_matrix_is_discarded_and_counted`;
@@ -257,7 +267,7 @@ provider.
   - Done when: `uv run python -m evaluation.run --llm fake` exits with 0 on the 10 cases and the
     tests pass.
 
-- [ ] **05.15 First measurement of the headline** · RN-904, RN-908 · Size S · Depends on: 05.5, 05.14 · Blocked by: Q-05-4, Q-01-1
+- [ ] **05.15 First measurement of the headline** · RN-904, RN-908 · Size S · Depends on: 05.5, 05.14 · Blocked by: Q-05-4
   - Test first: none new; the task is a reference run.
   - Implementation: `uv run python -m evaluation.run` with the real provider; the report
     `evaluation/reports/YYYY-MM-DD.md` goes into the PR. If the headline goes above 0, the task
@@ -281,8 +291,10 @@ provider.
    others, it favors reproducible runs). It lives in the prompt metadata; the test pins 0 in the
    assessment.
 5. **Positions** follow the stage 1 decision (code points of the anonymized text, `end`
-   exclusive, stored excerpt = literal from the source). The schema accepts an excerpt with or
-   without positions until Q-01-1; the resolution lives in a single function of the use case.
+   exclusive, stored excerpt = literal from the source). Q-01-1 was answered (A) in #2 on
+   2026-12-03: the LLM returns only the excerpt, and the code locates it (the first occurrence
+   when repeated) and stores the positions, in a single function of the use case. No schema or
+   proposal has positions.
 6. **Evidence to cite on UNDERESTIMATION** (RN-308): the first valid evidence of the first
    competency of `highest_level_competencies`, in the order returned by stage 1. It is a
    deterministic choice, without an LLM.
@@ -301,11 +313,18 @@ provider.
     price in the code.
 11. **Prompts without data from the cases:** written after the test set and checked by a test
     (05.3), to avoid overfitting and leakage.
+12. **No intervals between dates, no raw proposals stored** (from the 05.1 review). RN-210: an
+    AST guard in `tests/architecture` (05.7) checks that `domain/` and `use_cases/` never subtract
+    `Experience.start`/`end` or compute any interval from them; the dates only feed the choice of
+    the most recent experience (Q-05-3 (a)). RN-502 and RN-208: the proposals of `ports/llm.py`
+    (`ExtractionProposal`, `AssessmentProposal`, `ExampleProposal`) are never stored as profile
+    data; only what the domain accepted becomes `Profile`, `Evidence` or `CompetencyAssessment`,
+    which stage 8 checks in the persistence adapter.
 
 ## Risks
 
-- **The LLM gets positions wrong or paraphrases the excerpt**, and a lot of true evidence is
-  dropped. Mitigation: Q-01-1 decides; the discards by reason appear in the report.
+- **The LLM paraphrases the excerpt**, and a lot of true evidence is dropped. Mitigation: by
+  Q-01-1 (A) the LLM gives no positions; the discards by reason appear in the report.
 - **False zero in the headline** (nothing assigned because everything failed). Mitigation:
   decision 9 (provider failure exits with 2) and a count of schema failures in the report.
 - **A change of provider changes the results.** Mitigation: provider, model and versions in the
@@ -321,8 +340,10 @@ provider.
 > Author's answers in issue #6 (one `duvida-rn` issue per stage, with these questions as a
 > checklist).
 
-The positions of the excerpt (who provides `start` and `end`) are already in **Q-01-1**; this
-stage depends on it in 05.6, 05.7, 05.12, 05.13 and 05.15.
+The positions of the excerpt (who provides `start` and `end`) were **Q-01-1**, answered (A) in
+#2 on 2026-12-03: the LLM gives only the excerpt and the code locates it. The questions raised in
+05.1 (current role before confirmation, organization, empty `competency_ids`, link without a
+scheme, label of an added competency, `id` of observed competencies) are rule question #121.
 
 - **Q-05-1** (answered in #6: option (a)) (RN-307, RN-206, section 4 `PublicProof` and `CompetencyAssessment.has_public_proof`): what
   do the `competency_ids` of a public proof refer to? The person confirms links in stage 1,

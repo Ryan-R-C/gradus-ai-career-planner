@@ -8,10 +8,11 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from gradus.domain.models import (
-    MAX_LEVEL,
     MIN_LEVEL,
     ObservedCompetency,
     SelfPerception,
+    require_self_reported_level,
+    self_perception_for,
 )
 
 
@@ -42,15 +43,7 @@ def assess_self_perception(
     `GEN_n` indicator, which is only the cap (RN-304). A competency edited by the person counts
     like the others: editing only lowers the level or goes through a new example (RN-309).
     """
-    if (
-        not isinstance(self_reported_level, int)
-        or isinstance(self_reported_level, bool)
-        or not MIN_LEVEL + 1 <= self_reported_level <= MAX_LEVEL
-    ):
-        raise ValueError(
-            f"self_reported_level must be an integer from {MIN_LEVEL + 1} to {MAX_LEVEL}: "
-            f"{self_reported_level!r}"
-        )
+    require_self_reported_level(self_reported_level)
     # Like `models._tuple_of`: a text or a mapping is not a collection of competencies. The
     # message carries only the type, never the content, which may hold the person's labels and
     # excerpts (RN-804).
@@ -63,12 +56,7 @@ def assess_self_perception(
             kind = type(competency).__name__
             raise ValueError(f"competencies only accepts ObservedCompetency: {kind}")
     evidenced_level = max((c.level for c in observed), default=MIN_LEVEL)
-    if evidenced_level > self_reported_level:
-        self_perception = SelfPerception.UNDERESTIMATION
-    elif evidenced_level == self_reported_level:
-        self_perception = SelfPerception.ALIGNED
-    else:
-        self_perception = SelfPerception.NO_EVIDENCE_OF_STATED_LEVEL
+    self_perception = self_perception_for(evidenced_level, self_reported_level)
     highest = (
         tuple(c for c in observed if c.level == evidenced_level)
         if evidenced_level > MIN_LEVEL

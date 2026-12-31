@@ -218,7 +218,7 @@ in parallel.
   - Implementation: `adapters/anonymization/links.py`; pure function
     `classify_link(host, table) -> PublicProofKind` in `domain/proofs.py`, with the enum
     `PublicProofKind` (REPOSITORY, PUBLICATION, ACADEMIC_CV, PORTFOLIO, OTHER, section 4)
-    created here; reading of
+    imported from `domain/models.py`, where task 05.1 created it; reading of
     `data/proof_domains.yaml` (schema: version and list of `{domain, kind, source, checked_on}`)
     in the adapter, created with an empty list in this task.
   - Also (RN-804, from the 04.2 review): `test_rn804_no_planted_data_in_logs_at_debug`, with

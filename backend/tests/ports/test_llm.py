@@ -21,7 +21,6 @@ from gradus.ports.llm import (
     LLMFailure,
     LLMResult,
     ProposedCompetencyAssessment,
-    ProposedCurrentRole,
     ProposedExperience,
     ProposedObservedCompetency,
 )
@@ -34,7 +33,6 @@ PROPOSALS = (
     ExtractionProposal,
     ProposedExperience,
     ProposedObservedCompetency,
-    ProposedCurrentRole,
     AssessmentProposal,
     ProposedCompetencyAssessment,
     ExampleProposal,
@@ -66,17 +64,78 @@ def _parameter_hints(method: str) -> dict[str, object]:
 # ---------------------------------------------------------------- RN-204 and RN-207
 
 
+_MATRIX_TEXT = "matrix content, curated and reviewed or a validated draft (RN-403, RN-404, RN-406)"
+_EVIDENCE_TEXT = (
+    "evidence the code made from an anonymized source (RN-302, RN-305); the type does not "
+    "enforce it yet: the plan has the evidence helpers take AnonymizedText (05.7, 06.2)"
+)
+_CODE_ID = "an ID the code made"
+
+STR_FIELDS_ALLOWED: dict[str, str] = {
+    "Matrix.id": _CODE_ID,
+    "Matrix.version": _CODE_ID,
+    "BilingualText.pt": _MATRIX_TEXT,
+    "BilingualText.en": _MATRIX_TEXT,
+    "ExternalReference.code_or_url": _MATRIX_TEXT,
+    "Rung.id": _CODE_ID,
+    "Rung.expected_level": "competency IDs of the matrix as keys",
+    "Competency.id": _CODE_ID,
+    "Competency.esco_reference": _MATRIX_TEXT,
+    "Indicator.id": _CODE_ID,
+    "FormalRequirement.id": _CODE_ID,
+    "FormalRequirement.official_source": _MATRIX_TEXT,
+    "ProofType.id": _CODE_ID,
+    "Curation.author": _MATRIX_TEXT,
+    "Curation.sources": _MATRIX_TEXT,
+    "Evidence.id": _CODE_ID,
+    "Evidence.source_id": _CODE_ID,
+    "Evidence.excerpt": _EVIDENCE_TEXT,
+    "ConcreteExample.situation": _EVIDENCE_TEXT,
+    "ConcreteExample.action": _EVIDENCE_TEXT,
+    "ConcreteExample.result": _EVIDENCE_TEXT,
+}
+"""Every `str` the port receives outside `AnonymizedText`, each with the reason it is not raw
+text from the person."""
+
+
+def _str_fields(annotation: object, seen: set[type]) -> set[str]:
+    """`Class.field` of every `str` reachable from `annotation` through dataclass fields."""
+    found: set[str] = set()
+    for kind in _types_in(annotation):
+        if not (isinstance(kind, type) and dataclasses.is_dataclass(kind)) or kind in seen:
+            continue
+        if kind is AnonymizedText:
+            continue
+        seen.add(kind)
+        hints = typing.get_type_hints(kind)
+        for f in dataclasses.fields(kind):
+            if str in _types_in(hints[f.name]):
+                found.add(f"{kind.__name__}.{f.name}")
+            found |= _str_fields(hints[f.name], seen)
+    return found
+
+
 @pytest.mark.parametrize("method", METHODS)
 def test_rn204_llm_port_only_receives_anonymized_text(method: str) -> None:
-    """Every parameter that carries the person's text is `AnonymizedText`; no parameter takes a
-    raw `str`. Account evidence (`Evidence`) holds excerpts that are already literal pieces of an
-    anonymized text, checked by RN-302 when they were created."""
+    """No parameter takes a raw `str`, at any depth: every `str` inside a parameter's dataclass
+    fields is on `STR_FIELDS_ALLOWED`, and each method takes the person's text as
+    `AnonymizedText`."""
     hints = _parameter_hints(method)
     assert hints, f"{method} has no parameters"
     for name, annotation in hints.items():
         assert str not in _types_in(annotation), f"{method}({name}) accepts raw text"
+        unexpected = _str_fields(annotation, set()) - set(STR_FIELDS_ALLOWED)
+        assert not unexpected, f"{method}({name}) reaches raw text in {sorted(unexpected)}"
     person_text = {name for name, kind in hints.items() if AnonymizedText in _types_in(kind)}
     assert person_text, f"{method} receives no AnonymizedText"
+
+
+def test_rn204_allowlist_has_no_stale_entry() -> None:
+    reached: set[str] = set()
+    for method in METHODS:
+        for annotation in _parameter_hints(method).values():
+            reached |= _str_fields(annotation, set())
+    assert reached == set(STR_FIELDS_ALLOWED)
 
 
 def test_rn204_person_text_parameters_of_each_method() -> None:
@@ -107,10 +166,9 @@ def test_rn908_every_method_returns_an_llm_result(method: str, proposal: type) -
 SECTION_4 = section_4_model(BUSINESS_RULES)
 
 SECTION_4_COUNTERPART: dict[type, tuple[str, set[str]]] = {
-    ExtractionProposal: ("Profile", {"experiences", "observed_competencies", "current_role"}),
+    ExtractionProposal: ("Profile", {"experiences", "observed_competencies"}),
     ProposedExperience: ("Experience", {"role", "organization", "start", "end"}),
     ProposedObservedCompetency: ("ObservedCompetency", {"label", "indicator_id"}),
-    ProposedCurrentRole: ("CurrentRole", {"matrix_id", "rung_id", "text", "area"}),
     ProposedCompetencyAssessment: (
         "CompetencyAssessment",
         {"competency_id", "evidence_ids", "indicator_id"},
@@ -123,15 +181,28 @@ FROM_OTHER_ENTITIES = {
     "excerpt": ("Evidence", "excerpt"),
     "excerpts": ("Evidence", "excerpt"),
     "proposed_level": ("StructuredAnswer", "proposed_level"),
+    "suggested_matrix_id": ("CurrentRole", "matrix_id"),
+    "suggested_rung_id": ("CurrentRole", "rung_id"),
+    "suggested_area": ("CurrentRole", "area"),
 }
 """What the LLM gives in place of a code-made field: the evidence's excerpt (Q-01-1 (A): the
-code locates it and makes the `Evidence`) and the proposed level (RN-304: the code accepts)."""
+code locates it and makes the `Evidence`), the proposed level (RN-304: the code accepts) and,
+on each experience, the suggested curated role, rung and area (RN-310 and Q-05-3 (a), issue #6:
+the code picks the most recent experience and the person confirms)."""
 
 EXPECTED_FIELDS: dict[type, set[str]] = {
-    ExtractionProposal: {"experiences", "observed_competencies", "current_role"},
-    ProposedExperience: {"role", "organization", "start", "end", "excerpt"},
+    ExtractionProposal: {"experiences", "observed_competencies"},
+    ProposedExperience: {
+        "role",
+        "organization",
+        "start",
+        "end",
+        "excerpt",
+        "suggested_matrix_id",
+        "suggested_rung_id",
+        "suggested_area",
+    },
     ProposedObservedCompetency: {"label", "proposed_level", "excerpts", "indicator_id"},
-    ProposedCurrentRole: {"matrix_id", "rung_id", "text", "area"},
     AssessmentProposal: {"assessments"},
     ProposedCompetencyAssessment: {
         "competency_id",
@@ -252,6 +323,9 @@ def _experience(**values: object) -> ProposedExperience:
         "start": date(2021, 3, 1),
         "end": None,
         "excerpt": SYNTHETIC_EXCERPT,
+        "suggested_matrix_id": "TEC_DEV",
+        "suggested_rung_id": "TEC_DEV_R2",
+        "suggested_area": Area.TECHNOLOGY,
     }
     return ProposedExperience(**{**base, **values})  # type: ignore[arg-type]
 
@@ -264,16 +338,6 @@ def _competency(**values: object) -> ProposedObservedCompetency:
         "indicator_id": "GEN_3",
     }
     return ProposedObservedCompetency(**{**base, **values})  # type: ignore[arg-type]
-
-
-def _role(**values: object) -> ProposedCurrentRole:
-    base: dict[str, object] = {
-        "matrix_id": None,
-        "rung_id": None,
-        "text": SYNTHETIC_ROLE,
-        "area": Area.TECHNOLOGY,
-    }
-    return ProposedCurrentRole(**{**base, **values})  # type: ignore[arg-type]
 
 
 def _assessment(**values: object) -> ProposedCompetencyAssessment:
@@ -307,20 +371,29 @@ def _extraction() -> ExtractionProposal:
     return ExtractionProposal(
         experiences=[_experience()],
         observed_competencies=[_competency()],
-        current_role=_role(),
     )
 
 
-def test_rn306_extraction_proposal_keeps_items_as_tuples() -> None:
+def test_extraction_proposal_keeps_items_as_tuples() -> None:
     proposal = _extraction()
     assert isinstance(proposal.experiences, tuple)
     assert isinstance(proposal.observed_competencies, tuple)
     assert proposal.observed_competencies[0].excerpts == (SYNTHETIC_EXCERPT,)
-    assert ExtractionProposal(experiences=(), observed_competencies=(), current_role=None)
-    assert _role(area="NURSING").area is Area.NURSING
+    assert ExtractionProposal(experiences=(), observed_competencies=())
 
 
-def test_rn306_proposals_accept_what_the_domain_will_discard() -> None:
+def test_experience_carries_an_optional_role_suggestion() -> None:
+    """Q-05-3 (a), issue #6: the suggestion is tied to an experience; the code picks which."""
+    assert _experience(suggested_area="NURSING").suggested_area is Area.NURSING
+    bare = _experience(suggested_matrix_id=None, suggested_rung_id=None, suggested_area=None)
+    assert (bare.suggested_matrix_id, bare.suggested_rung_id, bare.suggested_area) == (
+        None,
+        None,
+        None,
+    )
+
+
+def test_proposals_accept_what_the_domain_will_discard() -> None:
     """An excerpt that is not in the source, a missing indicator or an empty excerpt list are
     not shape errors: the code discards them by RN-302 to RN-304 and counts the discard."""
     assert _competency(excerpts=(), indicator_id=None).excerpts == ()
@@ -330,7 +403,7 @@ def test_rn306_proposals_accept_what_the_domain_will_discard() -> None:
 
 
 @pytest.mark.parametrize("build", [_competency, _assessment, _example])
-def test_rn304_proposed_level_is_an_integer_of_the_scale(
+def test_proposed_level_is_an_integer_of_the_scale(
     build: typing.Callable[..., object],
 ) -> None:
     for level in (-1, 5, True, "2", 2.0):
@@ -338,7 +411,7 @@ def test_rn304_proposed_level_is_an_integer_of_the_scale(
             build(proposed_level=level)
 
 
-def test_section4_proposals_refuse_wrong_types() -> None:
+def test_proposals_refuse_wrong_types() -> None:
     for build, changes in (
         (_experience, {"start": "2021-03"}),
         (_experience, {"role": None}),
@@ -347,19 +420,20 @@ def test_section4_proposals_refuse_wrong_types() -> None:
         (_competency, {"indicator_id": 1}),
         (_assessment, {"evidence_ids": ("",)}),
         (_assessment, {"competency_id": " "}),
-        (_role, {"text": None}),
+        (_experience, {"suggested_matrix_id": 1}),
+        (_experience, {"suggested_area": "SPACE"}),
         (_example, {"example": "situação"}),
     ):
         with pytest.raises(ValueError, match=next(iter(changes))):
             build(**changes)  # type: ignore[operator]
     wrong: tuple[object, ...] = (_competency(),)
     with pytest.raises(ValueError, match="experiences"):
-        ExtractionProposal(experiences=wrong, observed_competencies=(), current_role=None)  # type: ignore[arg-type]
+        ExtractionProposal(experiences=wrong, observed_competencies=())  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="assessments"):
         AssessmentProposal(assessments=(_competency(),))  # type: ignore[arg-type]
 
 
-def test_rn501_assessment_proposal_carries_resume_excerpts_or_account_evidence() -> None:
+def test_assessment_proposal_carries_resume_excerpts_or_account_evidence() -> None:
     proposal = AssessmentProposal(assessments=[_assessment(), _assessment(competency_id="B")])
     assert isinstance(proposal.assessments, tuple)
     only_account = _assessment(excerpts=())
@@ -388,7 +462,7 @@ def test_rn908_failure_carries_no_value_but_prompt_version_and_model(failure: LL
     assert result.failure is failure
 
 
-def test_section4_llm_failure_values() -> None:
+def test_llm_failure_values() -> None:
     assert [failure.value for failure in LLMFailure] == ["SCHEMA_INVALID", "PROVIDER_ERROR"]
     assert all(failure.name == failure.value for failure in LLMFailure)
 
@@ -428,6 +502,38 @@ def test_rn804_proposals_and_result_repr_do_not_show_text() -> None:
     assert "p@v1" in shown[-1]
 
 
+PLANTED = "Planted free text from the model"
+
+
+def test_rn804_free_form_ids_are_hidden_from_repr() -> None:
+    """The LLM may write free text where an ID is expected; `repr` shows none of it."""
+    shown = [
+        repr(_competency(indicator_id=PLANTED)),
+        repr(_assessment(competency_id=PLANTED, evidence_ids=(PLANTED,), indicator_id=PLANTED)),
+        repr(_example(indicator_id=PLANTED)),
+        repr(_experience(suggested_matrix_id=PLANTED, suggested_rung_id=PLANTED)),
+    ]
+    for text in shown:
+        assert PLANTED not in text
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: _experience(suggested_area=PLANTED),
+        lambda: _experience(start=PLANTED),
+        lambda: _competency(excerpts=(PLANTED.encode(),)),
+        lambda: _assessment(competency_id=PLANTED.encode()),
+        lambda: _example(example=PLANTED),
+    ],
+)
+def test_rn804_proposal_errors_do_not_echo_the_value(build: typing.Callable[[], object]) -> None:
+    with pytest.raises(ValueError) as caught:  # noqa: PT011 (the test reads the message)
+        build()
+    assert "Planted" not in str(caught.value)
+    assert caught.value.__context__ is None
+
+
 def test_rn804_result_repr_shows_the_failure_type() -> None:
     result: LLMResult[ExampleProposal] = LLMResult.failed(
         LLMFailure.SCHEMA_INVALID, prompt_version="p@v1", model="m"
@@ -438,7 +544,7 @@ def test_rn804_result_repr_shows_the_failure_type() -> None:
 # ---------------------------------------------------------------- the port is a Protocol
 
 
-def test_rn501_port_is_a_protocol_with_the_stage_5_methods() -> None:
+def test_llm_port_is_a_protocol_with_the_stage_5_methods() -> None:
     assert getattr(LLM, "_is_protocol", False)
     assert all(callable(getattr(LLM, method)) for method in METHODS)
     assert isinstance(LLMResult.success, types.MethodType)

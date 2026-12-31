@@ -246,14 +246,35 @@ def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _require_level(name: str, value: object) -> None:
+def _shown(value: object, reveal: bool) -> str:
+    """The value for an error message, or only its type when it may hold the person's text
+    (RN-804: messages may reach logs)."""
+    return repr(value) if reveal else f"<{type(value).__name__}>"
+
+
+def _require_level(name: str, value: object, *, reveal: bool = True) -> None:
     if not _is_int(value) or not MIN_LEVEL <= value <= MAX_LEVEL:  # type: ignore[operator]
-        raise ValueError(f"{name} must be an integer from {MIN_LEVEL} to {MAX_LEVEL}: {value!r}")
+        raise ValueError(
+            f"{name} must be an integer from {MIN_LEVEL} to {MAX_LEVEL}: {_shown(value, reveal)}"
+        )
 
 
-def _require_text(name: str, value: object) -> None:
+def _require_text(name: str, value: object, *, reveal: bool = True) -> None:
     if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{name} must be a non-empty text: {value!r}")
+        raise ValueError(f"{name} must be a non-empty text: {_shown(value, reveal)}")
+
+
+def _to_enum[E: StrEnum](name: str, kind: type[E], value: object) -> E:
+    """`kind(value)` with an error that names only the field and the type (RN-804).
+
+    The enum's own error quotes the value, so it is dropped: the new error is raised outside
+    the `except` block, with no `__context__` that would carry the value along.
+    """
+    try:
+        return kind(value)  # type: ignore[arg-type]
+    except ValueError:
+        pass
+    raise ValueError(f"{name} is not a {kind.__name__}: <{type(value).__name__}>")
 
 
 def _require_bool(name: str, value: object) -> None:
@@ -261,14 +282,16 @@ def _require_bool(name: str, value: object) -> None:
         raise ValueError(f"{name} must be true or false: {value!r}")
 
 
-def _id_tuple(name: str, values: Iterable[str]) -> tuple[str, ...]:
+def _id_tuple(name: str, values: Iterable[str], *, reveal: bool = True) -> tuple[str, ...]:
     if isinstance(values, str):  # a text would become a tuple of letters
-        raise ValueError(f"{name} must be a collection of IDs, not a text: {values!r}")
+        raise ValueError(
+            f"{name} must be a collection of IDs, not a text: {_shown(values, reveal)}"
+        )
     ids = tuple(values)
     for value in ids:
-        _require_text(name, value)
+        _require_text(name, value, reveal=reveal)
     if len(set(ids)) != len(ids):
-        raise ValueError(f"{name} has repeated IDs: {ids!r}")
+        raise ValueError(f"{name} has repeated IDs: {_shown(ids, reveal)}")
     return ids
 
 
@@ -298,9 +321,9 @@ def _require_support(
 class ConcreteExample:
     """Section 4. Whether the example supports a level is decided by RN-305 (`evidence.py`)."""
 
-    situation: str
-    action: str
-    result: str
+    situation: str = field(repr=False)
+    action: str = field(repr=False)
+    result: str = field(repr=False)
     context: ExampleContext
 
     def __post_init__(self) -> None:
@@ -321,11 +344,11 @@ class Evidence:
 
     id: str
     origin: EvidenceOrigin
-    excerpt: str
+    excerpt: str = field(repr=False)
     source_id: str
     start: int
     end: int
-    example: ConcreteExample | None = None
+    example: ConcreteExample | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         _require_text("id", self.id)
@@ -353,24 +376,26 @@ class ObservedCompetency:
     the cited generic indicator; the person may lower it freely when editing the profile.
     """
 
-    label: str
+    label: str = field(repr=False)
     level: int
     evidence_ids: tuple[str, ...]
     indicator_id: str | None
     edited_by_person: bool = False
 
     def __post_init__(self) -> None:
-        _require_text("label", self.label)
-        _require_level("level", self.level)
+        _require_text("label", self.label, reveal=False)
+        _require_level("level", self.level, reveal=False)
         _require_bool("edited_by_person", self.edited_by_person)
-        object.__setattr__(self, "evidence_ids", _id_tuple("evidence_ids", self.evidence_ids))
+        object.__setattr__(
+            self, "evidence_ids", _id_tuple("evidence_ids", self.evidence_ids, reveal=False)
+        )
         _require_support("level", self.level, self.evidence_ids, self.indicator_id)
         if self.indicator_id is not None:
+            if not isinstance(self.indicator_id, str):
+                raise ValueError(f"indicator_id must be text: <{type(self.indicator_id).__name__}>")
             indicator_level = generic_indicator_level(self.indicator_id)
             if indicator_level is None:
-                raise ValueError(
-                    f"RN-304: in stage 1 the indicator is GEN_1 to GEN_4: {self.indicator_id!r}"
-                )
+                raise ValueError("RN-304: in stage 1 the indicator is GEN_1 to GEN_4")
             if self.level > indicator_level:
                 raise ValueError(f"RN-304: level {self.level} above indicator {self.indicator_id}")
 
@@ -465,16 +490,22 @@ def _require_url(name: str, value: object) -> None:
         raise ValueError(f"{name} must be an http(s) URL without spaces: {value!r}")
 
 
-def _tuple_of(name: str, values: Iterable[object], kind: type) -> tuple[object, ...]:
+def _tuple_of(
+    name: str, values: Iterable[object], kind: type, *, reveal: bool = True
+) -> tuple[object, ...]:
     if isinstance(values, (str, Mapping)):
-        raise ValueError(f"{name} must be a collection of {kind.__name__}: {values!r}")
+        raise ValueError(
+            f"{name} must be a collection of {kind.__name__}: {_shown(values, reveal)}"
+        )
     try:
         items = tuple(values)
     except TypeError:
-        raise ValueError(f"{name} must be a collection of {kind.__name__}: {values!r}") from None
+        raise ValueError(
+            f"{name} must be a collection of {kind.__name__}: {_shown(values, reveal)}"
+        ) from None
     for item in items:
         if not isinstance(item, kind):
-            raise ValueError(f"{name} only accepts {kind.__name__}: {item!r}")
+            raise ValueError(f"{name} only accepts {kind.__name__}: {_shown(item, reveal)}")
     return items
 
 
@@ -759,7 +790,7 @@ class CurrentRole:
 
     matrix_id: str | None
     rung_id: str | None
-    text: str
+    text: str = field(repr=False)
     area: Area
 
     def __post_init__(self) -> None:
@@ -773,16 +804,27 @@ class CurrentRole:
 
 def _require_optional_date(name: str, value: object) -> None:
     if value is not None and (isinstance(value, datetime) or not isinstance(value, date)):
-        raise ValueError(f"{name} must be a date or None: {type(value).__name__}")
+        raise ValueError(f"{name} must be a date or None: <{type(value).__name__}>")
+
+
+def _require_link(name: str, value: object) -> None:
+    """A non-blank link without whitespace, kept exactly as given (#121 item 4, pending: a
+    session link may have no scheme). The message never shows the link (RN-804)."""
+    if not isinstance(value, str) or not value or any(character.isspace() for character in value):
+        raise ValueError(
+            f"{name} must be a non-blank link without spaces: <{type(value).__name__}>"
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
 class Experience:
     """Section 4. One experience of the resume, supported by the excerpt that describes it.
 
-    `role` and `organization` come from the resume, so `repr` does not show them, nor the dates
-    (RN-804). The entity only checks the shape: the excerpt behind `evidence_id` is checked by
-    RN-302 when the evidence is created, and which dates stay is the use case's (Q-05-3).
+    `role` must be non-blank; `organization` may be empty, since a resume may give none (#121
+    item 2, pending). `role`, `organization` and the dates come from the resume, so neither
+    `repr` nor an error message shows them (RN-804). The entity only checks the shape: the
+    excerpt behind `evidence_id` is checked by RN-302 when the evidence is created, and which
+    dates stay is the use case's (Q-05-3 (a), issue #6).
     """
 
     id: str
@@ -793,36 +835,56 @@ class Experience:
     evidence_id: str
 
     def __post_init__(self) -> None:
-        _require_text("id", self.id)
-        _require_text("role", self.role)
-        _require_text("organization", self.organization)
+        _require_text("id", self.id, reveal=False)
+        _require_text("role", self.role, reveal=False)
+        if not isinstance(self.organization, str):
+            raise ValueError(f"organization must be text: <{type(self.organization).__name__}>")
         _require_optional_date("start", self.start)
         _require_optional_date("end", self.end)
-        _require_text("evidence_id", self.evidence_id)
+        _require_text("evidence_id", self.evidence_id, reveal=False)
 
 
 @dataclass(frozen=True, kw_only=True)
 class PublicProof:
-    """Section 4, RN-206 and RN-307: a link the person confirmed as public proof.
+    """Section 4 and RN-206: a link the person confirmed as public proof (see RN-307).
 
-    It only reinforces the competencies the person chose; it never assigns or raises a level
-    (RN-307). The URL is not shown in `repr` (RN-804).
+    The URL is kept as given (#121 item 4, pending), and `competency_ids` may be empty (#121
+    item 3, pending). Neither `repr` nor an error message shows the URL or an ID (RN-804).
     """
 
     id: str
     url: str = field(repr=False)
     kind: PublicProofKind
-    competency_ids: tuple[str, ...]
+    competency_ids: tuple[str, ...] = field(repr=False)
 
     def __post_init__(self) -> None:
-        _require_text("id", self.id)
-        _require_url("url", self.url)
-        object.__setattr__(self, "kind", PublicProofKind(self.kind))
-        object.__setattr__(self, "competency_ids", _id_tuple("competency_ids", self.competency_ids))
+        _require_text("id", self.id, reveal=False)
+        _require_link("url", self.url)
+        object.__setattr__(self, "kind", _to_enum("kind", PublicProofKind, self.kind))
+        object.__setattr__(
+            self, "competency_ids", _id_tuple("competency_ids", self.competency_ids, reveal=False)
+        )
 
 
-def _self_perception_for(evidenced_level: int, self_reported_level: int) -> SelfPerception:
-    """RN-308: the comparison table (the same as `self_perception.assess_self_perception`)."""
+def require_self_reported_level(value: object) -> None:
+    """RN-308: the level the person chooses for themselves, an integer from 1 to 4.
+
+    The single check, used by `Profile` and by `self_perception.assess_self_perception`. The
+    message shows only the type (RN-804).
+    """
+    if not _is_int(value) or not MIN_LEVEL + 1 <= value <= MAX_LEVEL:  # type: ignore[operator]
+        raise ValueError(
+            f"self_reported_level must be an integer from {MIN_LEVEL + 1} to {MAX_LEVEL}: "
+            f"<{type(value).__name__}>"
+        )
+
+
+def self_perception_for(evidenced_level: int, self_reported_level: int) -> SelfPerception:
+    """RN-308: the comparison table. Evidenced above self-reported is UNDERESTIMATION; equal,
+    ALIGNED; below, NO_EVIDENCE_OF_STATED_LEVEL (never "overestimation").
+
+    The single source, used by `Profile` and by `self_perception.assess_self_perception`.
+    """
     if evidenced_level > self_reported_level:
         return SelfPerception.UNDERESTIMATION
     if evidenced_level == self_reported_level:
@@ -830,15 +892,23 @@ def _self_perception_for(evidenced_level: int, self_reported_level: int) -> Self
     return SelfPerception.NO_EVIDENCE_OF_STATED_LEVEL
 
 
+def _rebuilt_competency(competency: ObservedCompetency) -> ObservedCompetency:
+    """The competency rebuilt through its constructor, which runs all its checks again."""
+    return ObservedCompetency(**{f.name: getattr(competency, f.name) for f in fields(competency)})
+
+
 @dataclass(frozen=True, kw_only=True)
 class Profile:
     """Section 4. A version of the person's profile; a new one on each analysis or check-in.
 
-    Invariants: every observed competency with level 1 or above has evidence and an indicator
-    (RN-301 and RN-304, checked again here even if the competency was built elsewhere);
-    `evidenced_level` is the highest observed level, 0 without any, and `self_perception` is the
-    RN-308 comparison of it with `self_reported_level`; experience and public proof IDs are
-    unique. `repr` shows only IDs, version, levels and counts, never the resume's text (RN-804).
+    Invariants: every observed competency passes all its own checks again, rebuilt through its
+    constructor (RN-301 evidence, RN-304 indicator and `GEN_n` cap), even if it was changed after
+    it was built; `evidenced_level` is the highest observed level, 0 without any, and
+    `self_perception` is `self_perception_for` of it and `self_reported_level` (RN-308);
+    experience and public proof IDs are unique. `repr` shows only IDs, version, levels and
+    counts, and error messages only field names and types, never the resume's text (RN-804).
+    `current_role` is required, as section 4 writes it; whether a profile exists before the
+    RN-310 confirmation is pending in #121 item 1.
     """
 
     account_id: str
@@ -853,39 +923,47 @@ class Profile:
     self_perception: SelfPerception
 
     def __post_init__(self) -> None:
-        _require_text("account_id", self.account_id)
-        _require_min_int("version", self.version, 1)
-        object.__setattr__(self, "resume_language", ContentLanguage(self.resume_language))
+        _require_text("account_id", self.account_id, reveal=False)
+        if not _is_int(self.version) or self.version < 1:
+            raise ValueError(f"version must be an integer from 1: <{type(self.version).__name__}>")
+        object.__setattr__(
+            self,
+            "resume_language",
+            _to_enum("resume_language", ContentLanguage, self.resume_language),
+        )
         if not isinstance(self.current_role, CurrentRole):
-            raise ValueError("current_role must be a CurrentRole")
+            raise ValueError(
+                f"current_role must be a CurrentRole: <{type(self.current_role).__name__}>"
+            )
         for name, kind in (
             ("experiences", Experience),
             ("observed_competencies", ObservedCompetency),
             ("public_proofs", PublicProof),
         ):
-            object.__setattr__(self, name, _tuple_of(name, getattr(self, name), kind))
-        _unique_ids("experiences", (experience.id for experience in self.experiences))
-        _unique_ids("public_proofs", (proof.id for proof in self.public_proofs))
-        for competency in self.observed_competencies:
-            _require_support(
-                "observed level", competency.level, competency.evidence_ids, competency.indicator_id
-            )
-        if not _is_int(self.self_reported_level) or not (
-            MIN_LEVEL + 1 <= self.self_reported_level <= MAX_LEVEL
-        ):
-            raise ValueError(
-                f"self_reported_level must be an integer from {MIN_LEVEL + 1} to {MAX_LEVEL}: "
-                f"{self.self_reported_level!r}"
-            )
-        _require_level("evidenced_level", self.evidenced_level)
+            object.__setattr__(self, name, _tuple_of(name, getattr(self, name), kind, reveal=False))
+        if len({e.id for e in self.experiences}) != len(self.experiences):
+            raise ValueError("experiences repeat an ID")
+        if len({p.id for p in self.public_proofs}) != len(self.public_proofs):
+            raise ValueError("public_proofs repeat an ID")
+        object.__setattr__(
+            self,
+            "observed_competencies",
+            tuple(_rebuilt_competency(c) for c in self.observed_competencies),
+        )
+        require_self_reported_level(self.self_reported_level)
+        _require_level("evidenced_level", self.evidenced_level, reveal=False)
         highest = max((c.level for c in self.observed_competencies), default=MIN_LEVEL)
         if self.evidenced_level != highest:
             raise ValueError(
                 f"RN-308: evidenced_level {self.evidenced_level} is not the highest observed "
                 f"level, {highest}"
             )
-        object.__setattr__(self, "self_perception", SelfPerception(self.self_perception))
-        expected = _self_perception_for(self.evidenced_level, self.self_reported_level)
+        object.__setattr__(
+            self,
+            "self_perception",
+            _to_enum("self_perception", SelfPerception, self.self_perception),
+        )
+        expected = self_perception_for(self.evidenced_level, self.self_reported_level)
         if self.self_perception is not expected:
             raise ValueError(
                 f"RN-308: evidenced {self.evidenced_level} against self-reported "
