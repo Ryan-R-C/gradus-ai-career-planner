@@ -763,9 +763,16 @@ def find_anonymized_text_mutation(tree: ast.Module, package: str | None = None) 
 
 # ---------------------------------------------------------------- RN-803: context and result
 
-CONTEXT_TYPES = ("AnonymizationContext", "AnonymizationResult", "SessionMemory")
-"""RN-803: the anonymizer's context and result, and the session memory that holds the context
-and the anonymized resume (task 04.13)."""
+CONTEXT_TYPES = (
+    "AnonymizationContext",
+    "AnonymizationResult",
+    "SessionMemory",
+    "PreparedResume",
+    "PreparedMessage",
+)
+"""RN-803: the anonymizer's context and result, the session memory that holds the context and
+the anonymized resume (task 04.13), and the use case results that hold the memory
+(`PreparedResume`, 04.13; `PreparedMessage`, 04.14). `AnonymizedMessage` holds no context."""
 
 
 def find_context_or_result(tree: ast.Module, package: str | None = None) -> list[Violation]:
@@ -1444,6 +1451,8 @@ CONTEXT_USES = {
     "session_memory_by_name": "getattr(module, 'SessionMemory')",
     "session_memory_star_import": "from gradus.use_cases.session_memory import *",
     "relative_session_memory_star_import": "from ...use_cases.session_memory import *",
+    "import_prepared_message": "from gradus.use_cases.session_memory import PreparedMessage",
+    "prepared_resume_annotation": "def save(result: 'PreparedResume') -> None: ...",
 }
 
 CONTEXT_ALLOWED = {
@@ -1451,6 +1460,7 @@ CONTEXT_ALLOWED = {
     "relative_anonymized_text_import": "from ...ports.anonymizer import AnonymizedText",
     "anonymized_text_annotation": "def complete(text: AnonymizedText) -> str: ...",
     "failure_import": "from gradus.ports.anonymizer import AnonymizationFailure",
+    "anonymized_message_annotation": "def complete(message: AnonymizedMessage) -> str: ...",
     "other_port_module": "from ...ports import clock",
     "docstring": '"""Never receives the AnonymizationContext (RN-803)."""',
 }

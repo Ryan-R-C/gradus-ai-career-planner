@@ -24,7 +24,7 @@ the memory's context (RN-206). Nothing here logs or prints (RN-804).
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Final, NoReturn
+from typing import NoReturn
 
 from gradus.domain.resume import (
     MarkerType,
@@ -36,10 +36,20 @@ from gradus.domain.resume import (
 from gradus.ports.anonymizer import AnonymizationContext, AnonymizationResult, Anonymizer
 from gradus.ports.language_detector import LanguageDetector
 from gradus.ports.resume_reader import ResumeInput, ResumeReader, ResumeRejected
-from gradus.use_cases.session_memory import SessionMemory
+from gradus.use_cases.session_memory import (
+    ANONYMIZATION_FAILED,
+    AnonymizationFailed,
+    SessionMemory,
+)
 
-ANONYMIZATION_FAILED: Final = "ANONYMIZATION_FAILED"
-"""RN-205: the code of the error the person gets when the anonymizer fails."""
+__all__ = [
+    "ANONYMIZATION_FAILED",
+    "AnonymizationFailed",
+    "PreparedResume",
+    "Rejection",
+    "ResumePorts",
+    "prepare_resume",
+]
 
 
 def _refuse_persistence(*_: object) -> NoReturn:
@@ -61,14 +71,6 @@ class Rejection:
     has its own message in the interface (stage 9)."""
 
     reason: RejectionReason
-
-
-@dataclass(frozen=True, slots=True)
-class AnonymizationFailed:
-    """RN-205: the anonymizer failed, so nothing goes on to the LLM. Only the error code: no text
-    of the resume and no detail of the failure, which could quote it."""
-
-    code: str = field(default=ANONYMIZATION_FAILED, init=False)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

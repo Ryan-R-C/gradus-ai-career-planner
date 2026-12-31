@@ -300,7 +300,7 @@ in parallel.
     `test_rn201_empty_docx_or_pasted_text_rejects` is marked `skip` with #117, so the task stays
     open until the answer.
 
-- [ ] **04.14 Messages through the same anonymizer** · RN-207, RN-205, RN-206 · Size S · Depends on: 04.12, 04.13
+- [x] **04.14 Messages through the same anonymizer** · RN-207, RN-205, RN-206 · Size S · Depends on: 04.12, 04.13
   - Test first: `test_rn207_message_with_name_learned_from_resume_becomes_marker`;
     `test_rn207_message_with_email_and_phone_becomes_marker`;
     `test_rn207_link_in_message_continues_the_session_numbering`;
@@ -313,6 +313,15 @@ in parallel.
     only when the context has none, so a name at the start of a message must not replace the
     person's).
   - Done when: the tests pass.
+  - As built: `anonymize_message(text, memory, anonymizer) -> PreparedMessage |
+    AnonymizationFailed` (the 04.13 name; `AnonymizationFailed` moved to `session_memory.py`
+    and `analyze_resume.py` re-exports it). The memory is immutable, so `PreparedMessage` holds
+    the `AnonymizedMessage` (anonymized text and `source_id` only), the new `SessionMemory`
+    (resume's name parts, links continued, `message_count` + 1) and the marker counts. The
+    `source_id` is `message_<n>`, from the memory's `message_count` (no clock, no randomness);
+    the resume's `source_id` cannot take that form. The engine uses the memory's
+    `resume_language` (decision 6). A result whose links do not start with the session's is an
+    `AnonymizationFailed` (RN-206).
 
 - [ ] **04.15 Metric of personal data that reaches the LLM** · RN-904, RN-901, RN-804 · Size M · Depends on: 03.2, 04.13, 04.14 · Partial block: Q-04-1, Q-04-2 (counting third-party names and isolated parts of the name)
   - Test first: `test_rn904_cpf_without_punctuation_counts_as_leak`;
