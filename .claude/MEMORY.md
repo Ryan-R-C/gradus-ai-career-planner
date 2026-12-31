@@ -21,7 +21,8 @@ Open PRs, merge in this order (each is based on the previous one's branch)
 6. #138  04.9  address, CEP, birth date and age
 7. #139  04.13 prepare_resume and SessionMemory (partial: #117)
 8. #142  04.14 messages through the same anonymizer
-9. #143  this PR: CLAUDE.md stacking, memory and worktrees
+9. #143  CLAUDE.md stacking, memory and worktrees
+10. #144 STATUS update
 After each merge: retarget the next PR to main and check CI and conflicts.
 
 Next step
