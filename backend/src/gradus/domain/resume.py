@@ -1,13 +1,22 @@
 """Resume types of the domain (docs/business-rules.md, section 5: RN-201 to RN-204).
 
-Why a resume is refused (RN-201 to RN-203), the anonymizer's marker types (RN-204) and the result
-of the language detection (RN-203). The pure decisions over them come in task 04.3. Each enum
+Why a resume is refused (RN-201 to RN-203), the anonymizer's marker types (RN-204), the result
+of the language detection (RN-203) and the pure decisions over them (task 04.3). Each enum
 member's value is its own name. Standard library only.
+
+The decisions return a value instead of raising: `RejectionReason` when the resume is refused,
+`None` (or the `ContentLanguage`) when it goes on. A refusal is an expected outcome with its own
+message, not an error; `ValueError` is kept for arguments no caller should send. The limits come
+as keyword arguments from `Parameters` (section 13), never as constants here.
 """
 
+import math
 import re
+import unicodedata
 from dataclasses import dataclass
 from enum import StrEnum
+
+from gradus.domain.models import ContentLanguage
 
 
 class RejectionReason(StrEnum):
@@ -102,3 +111,75 @@ class LanguageDetection:
             raise ValueError("language must be an ISO 639-1 code in lowercase, or None")
         if not (0.0 <= self.confidence <= 1.0):  # also refuses NaN
             raise ValueError("confidence must go from 0 to 1")
+
+
+_VISIBLE_CATEGORIES = frozenset({"L", "N", "P", "S"})
+"""Unicode major categories counted as visible: letters, numbers, punctuation and symbols.
+
+Separators (Z: spaces, line and paragraph separators), control and format characters (C: such as
+NUL, form feed, zero-width space and the byte order mark, plus unassigned and private use code
+points) and lone combining marks (M) are not visible on their own.
+"""
+
+
+def _is_visible(character: str) -> bool:
+    return unicodedata.category(character)[0] in _VISIBLE_CATEGORIES
+
+
+def check_extractable_text(text: str) -> RejectionReason | None:
+    """RN-201: a PDF whose extracted text has no visible character is refused as a scan.
+
+    Returns `PDF_WITHOUT_TEXT` when no character of `text` is a letter, number, punctuation mark or
+    symbol; `None` otherwise. Only the absence of any visible character is decided here; the
+    minimum of characters per page for a partially scanned PDF (Q-04-5, option (b)) is task 04.5.
+    """
+    if any(_is_visible(character) for character in text):
+        return None
+    return RejectionReason.PDF_WITHOUT_TEXT
+
+
+def check_size(
+    pages: int | None, characters: int, *, max_pages: int, max_characters: int
+) -> RejectionReason | None:
+    """RN-202: up to `max_pages` pages and `max_characters` characters of extracted text.
+
+    `pages` is None for a format without pages (DOCX and pasted text), which is checked only by the
+    character limit (Q-04-4, option (a)). Exactly the maximum goes on. When both limits are
+    exceeded, `TOO_MANY_PAGES` is returned, so the result does not depend on anything but the
+    arguments.
+    """
+    if (pages is not None and pages < 0) or characters < 0:
+        raise ValueError("pages and characters cannot be negative")
+    if pages is not None and pages > max_pages:
+        return RejectionReason.TOO_MANY_PAGES
+    if characters > max_characters:
+        return RejectionReason.TOO_MANY_CHARACTERS
+    return None
+
+
+_ACCEPTED_LANGUAGES: dict[str, ContentLanguage] = {
+    "pt": ContentLanguage.PT,
+    "en": ContentLanguage.EN,
+}
+"""RN-203: the ISO 639-1 codes that go on, and the content language each becomes."""
+
+
+def decide_language(
+    detection: LanguageDetection, *, min_confidence: float
+) -> ContentLanguage | RejectionReason:
+    """RN-203: Portuguese or English go on; another language, or a confidence below
+    `min_confidence`, is refused.
+
+    A confidence below the minimum, or no language detected, is `LANGUAGE_UNCERTAIN`, whatever
+    language the detector named: the detection is not trusted then. With enough confidence, a
+    language other than pt or en is `LANGUAGE_NOT_ACCEPTED`. A confidence equal to the minimum
+    goes on.
+    """
+    if math.isnan(min_confidence) or not (0.0 <= min_confidence <= 1.0):
+        raise ValueError("min_confidence must go from 0 to 1")
+    if detection.language is None or detection.confidence < min_confidence:
+        return RejectionReason.LANGUAGE_UNCERTAIN
+    accepted = _ACCEPTED_LANGUAGES.get(detection.language)
+    if accepted is None:
+        return RejectionReason.LANGUAGE_NOT_ACCEPTED
+    return accepted

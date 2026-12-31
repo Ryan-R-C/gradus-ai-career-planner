@@ -11,6 +11,7 @@ value to the domain functions as a keyword argument. `tests/test_config.py` chec
 initial values are the ones in the section 13 table.
 """
 
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
@@ -34,6 +35,8 @@ def _initial_weights() -> Mapping[Importance, int]:
 
 
 _MAY_BE_ZERO = frozenset({"max_follow_ups"})
+_FRACTIONS = frozenset({"min_language_confidence"})
+"""Parameters that are a number from 0 to 1 instead of a positive integer."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -59,6 +62,9 @@ class Parameters:
     max_topics_per_gap: int = 3
     max_links_per_topic: int = 3
     search_cache_days: int = 30
+    max_resume_pages: int = 6
+    max_resume_characters: int = 30_000
+    min_language_confidence: float = 0.8
 
     def __post_init__(self) -> None:
         for parameter in fields(self):
@@ -66,6 +72,11 @@ class Parameters:
             name = parameter.name.upper()
             if parameter.name == "importance_weight":
                 object.__setattr__(self, parameter.name, _validate_weights(name, value))
+                continue
+            if parameter.name in _FRACTIONS:
+                if not _valid_fraction(value):
+                    raise InvalidParameter(name, value, "must be a number from 0 to 1")
+                object.__setattr__(self, parameter.name, float(value))
                 continue
             minimum = 0 if parameter.name in _MAY_BE_ZERO else 1
             if not _valid_int(value, minimum):
@@ -83,6 +94,12 @@ class Parameters:
 
 def _valid_int(value: object, minimum: int) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+
+
+def _valid_fraction(value: object) -> bool:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return not math.isnan(value) and 0.0 <= value <= 1.0
 
 
 def _validate_weights(name: str, weights: object) -> Mapping[Importance, int]:
@@ -110,6 +127,17 @@ def _read_int(name: str, text: str) -> int:
     if not _INTEGER.fullmatch(clean):
         raise InvalidParameter(name, text, "is not an integer")
     return int(clean)
+
+
+_DECIMAL = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9})?")
+
+
+def _read_fraction(name: str, text: str) -> float:
+    """ASCII digits with an optional decimal point ("0.8", "1"); no sign, exponent or comma."""
+    clean = text.strip(_SURROUNDING_SPACES)
+    if not _DECIMAL.fullmatch(clean):
+        raise InvalidParameter(name, text, "is not a decimal number such as 0.8")
+    return float(clean)
 
 
 def _read_weights(name: str, text: str) -> Mapping[Importance, int]:
@@ -141,6 +169,8 @@ def load_parameters(environment: Mapping[str, str]) -> Parameters:
         text = environment[name]
         if parameter.name == "importance_weight":
             values[parameter.name] = _read_weights(name, text)
+        elif parameter.name in _FRACTIONS:
+            values[parameter.name] = _read_fraction(name, text)
         else:
             values[parameter.name] = _read_int(name, text)
     return Parameters(**values)  # type: ignore[arg-type]

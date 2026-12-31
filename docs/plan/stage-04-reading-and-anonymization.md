@@ -97,7 +97,7 @@ in parallel.
     protect the following tasks; stage 5 extends the list of folders to `adapters/llm`.
   - Done when: `uv run pytest tests/architecture` passes.
 
-- [ ] **04.3 Rejection rules in the domain and parameters** · RN-201, RN-202, RN-203 · Size S · Depends on: 04.1
+- [x] **04.3 Rejection rules in the domain and parameters** · RN-201, RN-202, RN-203 · Size S · Depends on: 04.1
   - Test first: `test_rn202_exactly_max_pages_accepts`;
     `test_rn202_one_page_above_rejects`; `test_rn202_characters_above_maximum_rejects`;
     `test_rn202_property_rejects_if_and_only_if_a_limit_is_exceeded` (Hypothesis);

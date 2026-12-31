@@ -135,14 +135,24 @@ def test_section13_config_weights_built_with_text_become_importance() -> None:
 _WEIGHTS_IN_DOCUMENT = re.compile(r"ESSENCIAL (\d+) · IMPORTANTE (\d+) · DESEJAVEL (\d+)")
 # Integer with a thousands dot and an optional comment: "6", "30.000", "13 (cerca de 90 dias)".
 _INTEGER_IN_DOCUMENT = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+)(?: \([^)]*\))?")
+# Decimal with a decimal comma, as the Portuguese document writes it: "0,8".
+_DECIMAL_IN_DOCUMENT = re.compile(r"(\d+),(\d+)")
+_DECIMAL_PARAMETERS = frozenset({"CONFIANCA_MIN_IDIOMA"})
 
 
 def _initial_value_in_document(name: str, text: str) -> object:
-    """Reads the table value requiring the integer format; "6,5" or "6 a 8" make the test fail."""
+    """Reads the table value requiring the integer format; "6,5" or "6 a 8" make the test fail.
+
+    Only the parameters in `_DECIMAL_PARAMETERS` are read as a decimal ("0,8").
+    """
     if name == "PESO_IMPORTANCIA":
         weights = _WEIGHTS_IN_DOCUMENT.fullmatch(text)
         assert weights, f"{name}: initial value {text!r} outside the expected format"
         return dict(zip(Importance, map(int, weights.groups()), strict=True))
+    if name in _DECIMAL_PARAMETERS:
+        decimal = _DECIMAL_IN_DOCUMENT.fullmatch(text)
+        assert decimal, f"{name}: initial value {text!r} is not a decimal"
+        return float(f"{decimal[1]}.{decimal[2]}")
     number = _INTEGER_IN_DOCUMENT.fullmatch(text)
     assert number, f"{name}: initial value {text!r} is not an integer"
     return int(number[1].replace(".", ""))
@@ -209,3 +219,46 @@ def test_section13_config_search_parameters_initial_values_and_environment() -> 
     for name in ("MAX_LINKS_PER_TOPIC", "SEARCH_CACHE_DAYS"):
         with pytest.raises(InvalidParameter, match=name):
             load_parameters({name: "0"})
+
+
+def test_section13_config_resume_limits_initial_values_and_environment() -> None:
+    """MAX_RESUME_PAGES 6, MAX_RESUME_CHARACTERS 30,000 and MIN_LANGUAGE_CONFIDENCE 0.8, all
+    overridable (task 04.3)."""
+    parameters = load_parameters({})
+    assert (
+        parameters.max_resume_pages,
+        parameters.max_resume_characters,
+        parameters.min_language_confidence,
+    ) == (6, 30_000, 0.8)
+    parameters = load_parameters(
+        {
+            "MAX_RESUME_PAGES": "4",
+            "MAX_RESUME_CHARACTERS": "20000",
+            "MIN_LANGUAGE_CONFIDENCE": " 0.75\n",
+        }
+    )
+    assert (
+        parameters.max_resume_pages,
+        parameters.max_resume_characters,
+        parameters.min_language_confidence,
+    ) == (4, 20_000, 0.75)
+    assert load_parameters({"MIN_LANGUAGE_CONFIDENCE": "1"}).min_language_confidence == 1.0
+    for name in ("MAX_RESUME_PAGES", "MAX_RESUME_CHARACTERS"):
+        with pytest.raises(InvalidParameter, match=name):
+            load_parameters({name: "0"})
+
+
+@pytest.mark.parametrize(
+    "value", ["", "high", "1.5", "-0.1", "0,8", ".8", "8e-1", "nan", "inf", "+0.8", "0.8.1"]
+)
+def test_section13_config_invalid_min_language_confidence_fails_with_the_name(value: str) -> None:
+    with pytest.raises(InvalidParameter, match="MIN_LANGUAGE_CONFIDENCE"):
+        load_parameters({"MIN_LANGUAGE_CONFIDENCE": value})
+
+
+@pytest.mark.parametrize("value", [1.5, -0.1, float("nan"), True, "0.8"])
+def test_section13_config_min_language_confidence_built_in_code_is_validated(
+    value: object,
+) -> None:
+    with pytest.raises(InvalidParameter, match="MIN_LANGUAGE_CONFIDENCE"):
+        Parameters(min_language_confidence=value)  # type: ignore[arg-type]
