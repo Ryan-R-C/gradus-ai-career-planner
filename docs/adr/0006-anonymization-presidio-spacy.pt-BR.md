@@ -1,0 +1,116 @@
+# ADR 0006 — Anonimização com Presidio e spaCy
+
+[English](0006-anonymization-presidio-spacy.md)
+
+- Status: proposta. Vale com o merge deste ADR.
+- Data: 31/12/2026
+- Tarefa: 04.7 (`docs/plan/stage-04-reading-and-anonymization.md`)
+
+## Contexto
+
+A RN-204 diz que nenhum texto do currículo chega ao LLM sem passar por um anonimizador que roda no
+código, com padrões e reconhecimento de entidades e sem LLM. A RN-205 diz que, se ele falhar, nada
+é enviado. O ADR 0001 escolheu Presidio com spaCy (pt e en) e reconhecedores próprios. A etapa 4,
+decisões 6 a 9, acrescenta: um motor para cada idioma detectado, URL e email substituídos
+primeiro, o trecho mais longo vence na sobreposição, uma verificação final da saída por expressão
+regular, e a mesma entrada dá sempre a mesma saída. Este ADR registra como a tarefa 04.7 os instala
+e usa. A seção de riscos da etapa diz que os modelos do spaCy não vêm do PyPI, então a instalação
+deles tem de ser travada como qualquer outra dependência.
+
+## Decisão
+
+### Pacotes
+
+- `presidio-analyzer` 2.2.366 e `spacy` 3.8.21, do PyPI, travados em `backend/uv.lock`.
+- `presidio-anonymizer` foi aprovado e **não** foi instalado: a substituição tem umas quinze
+  linhas no adaptador, e a resolução de conflitos dele mantém o trecho de maior pontuação, enquanto
+  a decisão 7 mantém o mais longo. Sem ele, `cryptography`, `cffi` e `pycparser` ficam fora do
+  lock.
+- Dependências transitivas que merecem nota: `numpy`, `thinc`, `blis`, `srsly`, `weasel` (com
+  `httpx2`, `typer`, `smart-open` e `cloudpathlib`), `requests`, `jinja2`, `setuptools`; do
+  Presidio, `phonenumbers`, `regex` e `tldextract`. Nenhuma é usada diretamente.
+
+### Modelos
+
+| Idioma | Modelo | Versão | Tamanho do download | Pipeline | Rótulo de pessoa |
+| --- | --- | --- | --- | --- | --- |
+| pt | `pt_core_news_sm` | 3.8.0 | 12 MB (wheel de 12.985.007 bytes) | tok2vec, morphologizer, parser, lemmatizer, attribute_ruler, ner; sem vetores de palavras | `PER` (rótulos LOC, MISC, ORG, PER) |
+| en | `en_core_web_sm` | 3.8.0 | 12 MB (wheel de 12.806.118 bytes) | tok2vec, tagger, parser, attribute_ruler, lemmatizer, ner; sem vetores de palavras | `PERSON` (18 rótulos do OntoNotes) |
+
+- **De onde vêm os números.** As páginas <https://spacy.io/models/pt> e
+  <https://spacy.io/models/en> listam os pipelines `sm`, `md` e `lg` dos dois idiomas (e `trf`
+  para inglês), mas não carregaram os detalhes em 31/12/2026 ("Unable to load model details from
+  GitHub"). Elas apontam para os releases de `explosion/spacy-models`, então a versão, o tamanho,
+  os rótulos, o pipeline, as pontuações e a licença acima vêm dos arquivos que a página lê:
+  `compatibility.json` (spaCy 3.8 → modelos 3.8.0) e `meta/<modelo>-3.8.0.json` nesse
+  repositório. pt: CC BY-SA 4.0, treinado em UD Portuguese Bosque v2.8 e WikiNER, F de entidades
+  0,881. en: MIT, treinado em OntoNotes 5, F de entidades 0,843 (PERSON 0,880).
+- **Por que `sm`.** O plano pede os modelos pequenos, salvo motivo em contrário, e a medição desta
+  tarefa não mostrou o `md` melhor. O `md` tem 40 MB (pt) e 31 MB (en), vetores de palavras, e
+  numa execução local ocupou cerca de 250 MiB a mais de memória por idioma que o `sm`. Em 100
+  currículos sintéticos por idioma (o formato dos testes; gerador da tarefa 03.1): com `sm`, uma
+  parte do nome sobrou em 2 currículos pt e em 15 en, e nenhuma empresa, cidade, cargo ou data se
+  perdeu; com `md`, 0 pt e 9 en, mas um dos trechos que devem ficar se perdeu em todos os 100
+  currículos pt. O `lg` (541 MB para pt) não foi considerado. O nome aprendido do currículo
+  (tarefa 04.12) e a métrica com bloqueio (tarefas 04.15 e 04.16) são as mitigações que a etapa 4
+  já prevê; a escolha pode ser revista com a métrica, num novo ADR.
+- **Instalação.** Cada modelo é uma dependência de `backend/pyproject.toml` fixada em `==3.8.0`,
+  com uma URL em `[tool.uv.sources]` para o wheel nos releases do GitHub de
+  `explosion/spacy-models` (`.../releases/download/<modelo>-3.8.0/<modelo>-3.8.0-py3-none-any.whl`).
+  O `uv.lock` registra a URL e o sha256, então `uv sync --locked` instala os mesmos bytes, do
+  zero, em qualquer máquina e na CI. Os modelos declaram `spacy>=3.8.0,<3.9.0`, o que mantém o
+  spaCy na 3.8. Atualizar um modelo é trocar a URL e a versão fixada e rodar `uv lock`.
+- **Nunca em tempo de execução.** O motor spaCy do Presidio baixa um modelo que falta. O adaptador
+  troca esse carregador por um que só chama `spacy.load` num pacote instalado; modelo ausente é
+  `AnonymizationFailure` (RN-205), sem rede nem disco.
+
+### Uso (`backend/src/gradus/adapters/anonymization/presidio_anonymizer.py`)
+
+- **Motor por idioma.** Um `AnalyzerEngine` do Presidio para cada modelo do spaCy, construído no
+  primeiro texto daquele idioma, uma vez por processo, sob um lock; uma carga que falha não fica
+  em cache. Medido no contêiner de desenvolvimento: importar Presidio e spaCy leva cerca de 1 s e
+  100 MiB; construir o motor pt leva cerca de 0,26 s e mais 63 MiB, e o en cerca de 0,30 s e mais
+  37 MiB (cerca de 213 MiB de memória residente com os dois, sem o lingua); depois, cerca de 30 ms
+  por currículo de 450 caracteres.
+- **Duas passadas.** Primeiro URL e email, por expressão regular, inteiros (decisão 7): uma URL
+  com esquema ou começando com `www.` vira `[LINK_n]` com a numeração da sessão (a URL que o
+  contexto já tem mantém o número), um email vira `[EMAIL]`; na sobreposição, o trecho mais longo
+  vence. Depois, as entidades de pessoa do spaCy, pelo Presidio, no texto da primeira passada,
+  linha a linha: no texto inteiro o modelo junta uma linha com a seguinte ("nome, quebra de linha,
+  cidade") numa só pessoa, o que transformou a cidade em `[NOME]` em 62 de 100 currículos
+  sintéticos pt. Cada entidade é cortada nos marcadores da primeira passada e vira `[NOME]`; todo
+  outro rótulo (organização, lugar, data etc.) é ignorado, porque a RN-204 os mantém.
+- **Verificação final** (decisão 8): expressões regulares independentes para email, URL (esquema
+  ou `www.`), CPF e telefone (pelo menos nove dígitos, para que um período como "2019-2022" não
+  case) rodam na saída; qualquer ocorrência é `AnonymizationFailure`. Até a tarefa 04.8 substituir
+  telefones e documentos, um texto com um deles falha, do lado seguro.
+- **Sem logs, sem disco.** O realçador de contexto do Presidio, que registra em DEBUG as palavras
+  em volta de uma entidade, é trocado por um que não muda nada; o reconhecedor de email do
+  Presidio, que usa `tldextract` (que pode buscar uma lista de sufixos na rede e guardá-la em
+  disco), não é usado; o rastreador de decisões fica desligado. Testes com caplog em DEBUG e com
+  uma guarda em `open` conferem isso.
+- **Determinismo** (decisão 9): o spaCy na CPU dá as mesmas entidades para o mesmo texto, e as
+  substituições seguem uma ordem fixa.
+
+### Para as próximas tarefas
+
+URLs sem esquema, o tipo do link e `data/proof_domains.yaml` (04.10); telefones e documentos
+(04.8); endereço e data de nascimento (04.9); o nome aprendido do currículo e suas partes no
+contexto (04.12). Elas se encaixam no registro de reconhecedores e na primeira passada.
+
+## Consequências
+
+- O ambiente do backend cresce cerca de 220 MiB instalados (numpy, blis, spaCy, thinc, setuptools
+  e os dois modelos são a maior parte) e o processo cerca de 200 MiB com os dois motores
+  carregados.
+- A CI e qualquer máquina precisam de acesso a `github.com` (os arquivos dos releases) no primeiro
+  `uv sync`; o hash no `uv.lock` garante os bytes.
+- Limite conhecido, pergunta para o autor: o `pt_core_news_sm` marca como pessoa alguns cargos
+  com iniciais maiúsculas numa linha própria ("Desenvolvedora Pleno" nos testes, marcado `xfail`
+  estrito), então o cargo vira `[NOME]`, contra a RN-204 ("cargos ficam"). A opção (b) da Q-04-1
+  (substituir todo nome de pessoa reconhecido) já aceita perder algum contexto; se essa perda
+  também é aceita, ou se precisa de um filtro, cabe ao autor decidir.
+- Limite conhecido: o `en_core_web_sm` deixa passar alguns nomes sozinhos numa linha (15 de 100
+  currículos sintéticos en mantiveram uma parte do nome). A tarefa 04.12 aprende o nome no
+  cabeçalho e o substitui em todo o texto, e a métrica das tarefas 04.15 e 04.16 conta o que
+  sobrar.

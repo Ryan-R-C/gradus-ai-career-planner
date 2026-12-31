@@ -155,7 +155,7 @@ in parallel.
     detectable), recorded in the docstring; loaded once per process.
   - Done when: the tests pass and the load time and memory are noted in the PR.
 
-- [ ] **04.7 Anonymizer base: Presidio, spaCy pt and en, email and final check** · RN-204, RN-205, RN-901 · Size M · Depends on: 04.1
+- [x] **04.7 Anonymizer base: Presidio, spaCy pt and en, email and final check** · RN-204, RN-205, RN-901 · Size M · Depends on: 04.1
   - Test first: `test_rn204_email_becomes_marker`;
     `test_rn204_company_institution_role_city_and_dates_stay` (pieces of the synthetic cases);
     `test_rn204_same_input_same_output` (determinism, base of the RN-501 cache);

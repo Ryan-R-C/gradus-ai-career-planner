@@ -204,3 +204,25 @@ def test_rn205_helper_turns_an_anonymization_failure_into_a_clean_one() -> None:
     with pytest.raises(AnonymizationFailure) as raised:
         fail_without_text(step)
     assert raised.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    "raw", [{"text": "Ana Exemplo Sintetica"}, "Ana Exemplo Sintetica", ["Ana"]], ids=repr
+)
+def test_rn205_anonymized_text_is_not_built_by_pydantic_from_raw_data(raw: object) -> None:
+    """RN-205 (04.2 review, decided in 04.7): pydantic builds a dataclass from a dict or JSON, so
+    `AnonymizedText` only accepts an existing instance; the guard does not import pydantic."""
+    import pydantic
+
+    adapter = pydantic.TypeAdapter(AnonymizedText)
+    with pytest.raises(pydantic.ValidationError):
+        adapter.validate_python(raw)
+    with pytest.raises(pydantic.ValidationError):
+        adapter.validate_json('{"text": "Ana Exemplo Sintetica"}')
+
+
+def test_rn205_anonymized_text_instance_still_validates() -> None:
+    import pydantic
+
+    text = AnonymizedText("[NOME] trabalhou com Python")
+    assert pydantic.TypeAdapter(AnonymizedText).validate_python(text) is text

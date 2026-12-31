@@ -1,0 +1,402 @@
+"""Anonymizer with Presidio and spaCy (RN-204, RN-205, RN-804; task 04.7; stage 4, technical
+decisions 6 to 9; docs/adr/0006).
+
+What this task replaces, in two passes over the text:
+
+1. URL and email, whole, by regular expression, before anything else (decision 7), so that a
+   name inside them disappears with them. A URL with a scheme (`https://...`) or starting with
+   `www.` becomes `[LINK_n]`, numbered by the session context: a URL the context already has
+   keeps its number, a new one gets the next (RN-206). Where the two overlap, the longer span
+   wins.
+2. The person's name as spaCy recognizes it (PERSON entities, through Presidio's analyzer), on
+   the text of pass 1, line by line, so the markers are not read as names and a name is not
+   joined with the next line. A recognized span is cut at the markers of pass 1, and each piece
+   with a letter becomes `[NOME]`.
+
+Then the final check (decision 8): regular expressions for email, URL, CPF and phone run on the
+output, independently of the passes above; if any matches, `AnonymizationFailure` and nothing goes
+on (RN-205). Phone numbers and documents are only replaced from task 04.8, so until then a text
+with one of them fails here, on the safe side.
+
+Seams for the later tasks: documents and phone numbers (04.8) and address and birth (04.9) are
+Presidio recognizers added to `_registry`; URLs without a scheme, the link kind and
+`data/proof_domains.yaml` (04.10) replace `_LINK` and `_link_number`; the name learned from the
+resume (04.12) uses `context.name_parts`, which this task keeps unchanged.
+
+Engine: one Presidio `AnalyzerEngine` per spaCy model, so per language (decision 6), built lazily
+on the first text of that language, once per process, behind a lock; a failed load is not cached.
+The models are installed as packages locked in `uv.lock` and are never downloaded at runtime:
+Presidio's own loader would download a missing model, so `_LocalSpacyNlpEngine` loads it with
+`spacy.load` only, and a missing model is an `AnonymizationFailure`.
+
+Nothing is logged and nothing is written to disk (RN-804, RN-208). Presidio and spaCy log through
+`logging`; the paths used here log no text: Presidio's context enhancer, which logs the words
+around an entity at DEBUG, is replaced by `_NoContextEnhancer`, Presidio's email recognizer
+(which uses tldextract, which may fetch and cache a suffix list) is not used, and the decision
+process tracer stays off. `tests/adapters/anonymization` checks it with caplog at DEBUG.
+
+Determinism (decision 9; RN-501): spaCy on the CPU gives the same entities for the same text, and
+the replacements are applied in a fixed order, so the same text, context and language give the
+same result.
+"""
+
+import re
+import threading
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Any, Final, cast
+
+import spacy
+from presidio_analyzer import (
+    AnalyzerEngine,
+    EntityRecognizer,
+    RecognizerRegistry,
+    RecognizerResult,
+)
+from presidio_analyzer.context_aware_enhancers import ContextAwareEnhancer
+from presidio_analyzer.nlp_engine import NerModelConfiguration, NlpArtifacts, SpacyNlpEngine
+from presidio_analyzer.predefined_recognizers import SpacyRecognizer
+from spacy.language import Language
+
+from gradus.domain.models import ContentLanguage
+from gradus.domain.resume import MarkerType
+from gradus.ports.anonymizer import (
+    AnonymizationContext,
+    AnonymizationFailure,
+    AnonymizationResult,
+    AnonymizedText,
+    fail_without_text,
+)
+
+SPACY_MODELS: Final[Mapping[ContentLanguage, str]] = MappingProxyType(
+    {ContentLanguage.PT: "pt_core_news_sm", ContentLanguage.EN: "en_core_web_sm"}
+)
+"""Decision 6 and docs/adr/0006: the spaCy pipeline per accepted language (version 3.8.0 of each,
+locked in `uv.lock`)."""
+
+_PRESIDIO_LANGUAGE: Final[Mapping[ContentLanguage, str]] = MappingProxyType(
+    {ContentLanguage.PT: "pt", ContentLanguage.EN: "en"}
+)
+
+_PERSON: Final = "PERSON"
+_PERSON_LABELS: Final = ("PER", "PERSON")
+"""The person label of each model: `PER` in pt_core_news_sm, `PERSON` in en_core_web_sm."""
+
+_IGNORED_LABELS: Final = (
+    # pt_core_news_sm
+    "LOC",
+    "MISC",
+    "ORG",
+    # en_core_web_sm
+    "CARDINAL",
+    "DATE",
+    "EVENT",
+    "FAC",
+    "GPE",
+    "LANGUAGE",
+    "LAW",
+    "MONEY",
+    "NORP",
+    "ORDINAL",
+    "PERCENT",
+    "PRODUCT",
+    "QUANTITY",
+    "TIME",
+    "WORK_OF_ART",
+)
+"""RN-204: companies, institutions, places and dates stay, so every label but the person's is
+ignored (the labels listed in each model's meta.json, version 3.8.0)."""
+
+# ---------------------------------------------------------------- pass 1: URL and email
+
+_EMAIL: Final = re.compile(r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}")
+"""RN-204: an email address (Unicode letters allowed in the local part and the domain)."""
+
+_LINK: Final = re.compile(r"(?:\b[a-z][a-z0-9+.-]*://|\bwww\.)[^\s<>\"']+", re.IGNORECASE)
+"""RN-206: a URL with a scheme or starting with `www.`. URLs without either (`domain.tld/path`)
+come in task 04.10."""
+
+_LINE: Final = re.compile(r"[^\r\n]+")
+
+_TRAILING: Final = ".,;:!?)]}>'\""
+"""Punctuation that ends a sentence after a URL rather than belonging to it."""
+
+# ---------------------------------------------------------------- final check (decision 8)
+
+_LEFTOVER: Final = re.compile(
+    "|".join(
+        (
+            # email: anything@anything.anything, broader than _EMAIL
+            r"[\w.%+-]+@[\w-]+\.[\w.-]*\w",
+            # URL: a scheme or www.
+            r"\b[a-z][a-z0-9+.-]*://\S",
+            r"\bwww\.\S",
+            # CPF, with or without punctuation
+            r"(?<![\d.])\d{3}[.\s]?\d{3}[.\s]?\d{3}[-.\s]?\d{2}(?![\d])",
+            # phone: optional country code, area code of 2 or 3 digits, 3 to 5 + 4 digits
+            r"(?<![\d.])(?:\+\d{1,3}[\s.-]?)?\(?\d{2,3}\)?[\s.-]?\d{3,5}[\s.-]?\d{4}(?![\d])",
+        )
+    ),
+    re.IGNORECASE,
+)
+"""RN-205: personal data that must never be left in the output. At least nine digits for a
+phone number, so periods such as "2019-2022" do not match."""
+
+
+def has_personal_data_left(text: str) -> bool:
+    """RN-205 (decision 8): whether an email, URL, CPF or phone number is left in `text`."""
+    return _LEFTOVER.search(text) is not None
+
+
+@dataclass(frozen=True, slots=True)
+class _Span:
+    start: int
+    end: int
+    marker_type: MarkerType
+
+    @property
+    def length(self) -> int:
+        return self.end - self.start
+
+
+def _strip_trailing(text: str, start: int, end: int) -> int:
+    while end > start + 1 and text[end - 1] in _TRAILING:
+        closing = text[end - 1]
+        if closing == ")" and text.count("(", start, end) >= text.count(")", start, end):
+            break
+        end -= 1
+    return end
+
+
+def _find_direct_identifiers(text: str) -> list[_Span]:
+    """Decision 7: the URL and email spans of `text`, before anything else is looked for."""
+    spans = [_Span(m.start(), m.end(), MarkerType.EMAIL) for m in _EMAIL.finditer(text)]
+    for match in _LINK.finditer(text):
+        end = _strip_trailing(text, match.start(), match.end())
+        spans.append(_Span(match.start(), end, MarkerType.LINK))
+    return spans
+
+
+def _without_overlaps(spans: Iterable[_Span]) -> list[_Span]:
+    """Decision 7: on overlap the longer span wins (then the earlier one, then LINK over EMAIL),
+    so the result does not depend on the order the spans were found in."""
+    kept: list[_Span] = []
+    ranked = sorted(spans, key=lambda s: (-s.length, s.start, s.marker_type is not MarkerType.LINK))
+    for span in ranked:
+        if all(span.end <= other.start or span.start >= other.end for other in kept):
+            kept.append(span)
+    return sorted(kept, key=lambda s: s.start)
+
+
+def _link_number(url: str, links: list[str]) -> int:
+    """RN-206: the session number of `url`; a new URL gets the next number."""
+    if url not in links:
+        links.append(url)
+    return links.index(url) + 1
+
+
+def _replace_direct_identifiers(
+    text: str, links: list[str], counts: dict[MarkerType, int]
+) -> tuple[str, list[tuple[int, int]]]:
+    """Pass 1: the text with URLs and emails replaced, and the ranges of the markers put in."""
+    pieces: list[str] = []
+    markers: list[tuple[int, int]] = []
+    position = 0
+    length = 0
+    for span in _without_overlaps(_find_direct_identifiers(text)):
+        before = text[position : span.start]
+        if span.marker_type is MarkerType.LINK:
+            marker = span.marker_type.marker(_link_number(text[span.start : span.end], links))
+        else:
+            marker = span.marker_type.marker()
+        pieces.extend((before, marker))
+        length += len(before)
+        markers.append((length, length + len(marker)))
+        length += len(marker)
+        position = span.end
+        counts[span.marker_type] = counts.get(span.marker_type, 0) + 1
+    pieces.append(text[position:])
+    return "".join(pieces), markers
+
+
+# ---------------------------------------------------------------- pass 2: Presidio and spaCy
+
+
+class _LocalSpacyNlpEngine(SpacyNlpEngine):
+    """Presidio's spaCy engine without its download: a model missing from the environment is an
+    error, never a download (no network and no disk write at runtime)."""
+
+    def load(self) -> None:
+        loaded: dict[str, Language] = {}
+        for model in self.models:
+            name = model["model_name"]
+            if not spacy.util.is_package(name):
+                raise OSError("spaCy model not installed")
+            loaded[model["lang_code"]] = spacy.load(name)
+        self.nlp = cast(Any, loaded)  # Presidio annotates `nlp` as None until loaded
+
+
+class _NoContextEnhancer(ContextAwareEnhancer):
+    """No score boost by context words: only spaCy's PERSON is used, and Presidio's lemma
+    enhancer logs the words around each entity at DEBUG (RN-804)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            context_similarity_factor=0.0,
+            min_score_with_context_similarity=0.0,
+            context_prefix_count=0,
+            context_suffix_count=0,
+        )
+
+    def enhance_using_context(
+        self,
+        text: str,
+        raw_results: list[RecognizerResult],
+        nlp_artifacts: NlpArtifacts,
+        recognizers: list[EntityRecognizer],
+        context: list[str] | None = None,
+    ) -> list[RecognizerResult]:
+        return raw_results
+
+
+def _registry(language: str) -> RecognizerRegistry:
+    """The recognizers of pass 2. Tasks 04.8 and 04.9 add theirs here."""
+    return RecognizerRegistry(
+        recognizers=[SpacyRecognizer(supported_language=language, supported_entities=[_PERSON])],
+        supported_languages=[language],
+    )
+
+
+def _build_engine(language: str, model: str) -> AnalyzerEngine:
+    nlp_engine = _LocalSpacyNlpEngine(
+        models=[{"lang_code": language, "model_name": model}],
+        ner_model_configuration=NerModelConfiguration(
+            model_to_presidio_entity_mapping=dict.fromkeys(_PERSON_LABELS, _PERSON),
+            labels_to_ignore=list(_IGNORED_LABELS),
+        ),
+    )
+    return AnalyzerEngine(
+        registry=_registry(language),
+        nlp_engine=nlp_engine,
+        supported_languages=[language],
+        context_aware_enhancer=_NoContextEnhancer(),
+    )
+
+
+_lock: Final = threading.Lock()
+_engines: dict[tuple[str, str], AnalyzerEngine] = {}
+"""The process's engines by Presidio language and spaCy model, built on first use."""
+
+
+def _engine(language: str, model: str) -> AnalyzerEngine:
+    """The engine of `model`, built once per process (double-checked under a lock)."""
+    key = (language, model)
+    engine = _engines.get(key)
+    if engine is None:
+        with _lock:
+            engine = _engines.get(key)
+            if engine is None:
+                engine = _build_engine(language, model)
+                _engines[key] = engine
+    return engine
+
+
+def _name_pieces(
+    text: str, start: int, end: int, markers: list[tuple[int, int]]
+) -> Iterable[tuple[int, int]]:
+    """The parts of a PERSON span outside the markers of pass 1 and without line breaks, trimmed
+    of spaces and punctuation, that still have a letter."""
+    cuts = sorted(
+        [(m_start, m_end) for m_start, m_end in markers if m_start < end and m_end > start]
+        + [(i, i + 1) for i in range(start, end) if text[i] in "\r\n"]
+    )
+    position = start
+    for cut_start, cut_end in [*cuts, (end, end)]:
+        piece_start, piece_end = position, min(cut_start, end)
+        while piece_start < piece_end and not text[piece_start].isalnum():
+            piece_start += 1
+        while piece_end > piece_start and not text[piece_end - 1].isalnum():
+            piece_end -= 1
+        if any(c.isalpha() for c in text[piece_start:piece_end]):
+            yield piece_start, piece_end
+        position = max(position, cut_end)
+
+
+def _replace_names(
+    engine: AnalyzerEngine,
+    text: str,
+    language: str,
+    markers: list[tuple[int, int]],
+    counts: dict[MarkerType, int],
+) -> str:
+    """Pass 2: PERSON spans recognized by spaCy become `[NOME]`; the longer span wins.
+
+    Each line is analyzed on its own: a resume is a list of lines (name, contact, role, company),
+    and on the whole text spaCy joins a line with the next one ("name, newline, city") into one
+    person, which would turn the city into `[NOME]`.
+    """
+    spans: list[_Span] = []
+    for line in _LINE.finditer(text):
+        if not any(c.isalpha() for c in line.group()):
+            continue
+        offset = line.start()
+        for result in engine.analyze(text=line.group(), language=language, entities=[_PERSON]):
+            spans.extend(
+                _Span(piece_start, piece_end, MarkerType.NAME)
+                for piece_start, piece_end in _name_pieces(
+                    text, offset + result.start, offset + result.end, markers
+                )
+            )
+    pieces: list[str] = []
+    position = 0
+    for span in _without_overlaps(spans):
+        pieces.extend((text[position : span.start], MarkerType.NAME.marker()))
+        position = span.end
+        counts[MarkerType.NAME] = counts.get(MarkerType.NAME, 0) + 1
+    pieces.append(text[position:])
+    return "".join(pieces)
+
+
+class PresidioAnonymizer:
+    """RN-204 and RN-205: the `Anonymizer` port over Presidio and spaCy (pt and en).
+
+    Creating an instance is cheap; each language's engine is loaded once per process, on the
+    first text of that language. `models` exists for the tests (a missing model must fail).
+    """
+
+    def __init__(self, *, models: Mapping[ContentLanguage, str] = SPACY_MODELS) -> None:
+        self._models = MappingProxyType(dict(models))
+
+    def anonymize(
+        self, text: str, context: AnonymizationContext, *, language: ContentLanguage
+    ) -> AnonymizationResult:
+        """RN-204, RN-205 and RN-206: URLs, emails and recognized names replaced by their
+        markers, the context with the new links and the count per marker type.
+
+        Raises `AnonymizationFailure`, with no text and no chained error, when the engine
+        cannot be loaded, when Presidio or spaCy raise, and when the final check finds an
+        email, URL, CPF or phone number left in the output.
+        """
+        links = list(context.links)
+        counts: dict[MarkerType, int] = {}
+        output = fail_without_text(lambda: self._run(text, language, links, counts))
+        if has_personal_data_left(output):
+            raise AnonymizationFailure
+        return AnonymizationResult(
+            text=AnonymizedText(output),
+            context=AnonymizationContext(name_parts=context.name_parts, links=tuple(links)),
+            marker_counts=counts,
+        )
+
+    def _run(
+        self,
+        text: str,
+        language: ContentLanguage,
+        links: list[str],
+        counts: dict[MarkerType, int],
+    ) -> str:
+        presidio_language = _PRESIDIO_LANGUAGE[language]
+        engine = _engine(presidio_language, self._models[language])
+        replaced, markers = _replace_direct_identifiers(text, links, counts)
+        return _replace_names(engine, replaced, presidio_language, markers, counts)

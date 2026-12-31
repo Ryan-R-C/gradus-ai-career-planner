@@ -7,10 +7,14 @@ requires-python = ">=3.12,<3.13"
 # Runtime dependencies are added with `uv add` in the stage that needs them
 # (FastAPI, SQLAlchemy, Presidio etc.), never before. See docs/adr/0001.
 dependencies = [
+    "en-core-web-sm==3.8.0",
     "lingua-language-detector>=2.2.0",
+    "presidio-analyzer>=2.2.366",
+    "pt-core-news-sm==3.8.0",
     "pydantic>=2.14.4",
     "python-docx>=1.2.0",
     "pyyaml>=6.0.4",
+    "spacy>=3.8.21",
 ]
 
 [dependency-groups]
@@ -106,3 +110,10 @@ name = "Adapters only import domain and ports"
 type = "forbidden"
 source_modules = ["gradus.adapters"]
 forbidden_modules = ["gradus.use_cases", "gradus.api"]
+
+# The spaCy models are not on PyPI: each is the wheel of its GitHub release, pinned above and
+# locked by hash in uv.lock, so `uv sync --locked` installs them like any other package
+# (docs/adr/0006).
+[tool.uv.sources]
+pt-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/pt_core_news_sm-3.8.0/pt_core_news_sm-3.8.0-py3-none-any.whl" }
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
