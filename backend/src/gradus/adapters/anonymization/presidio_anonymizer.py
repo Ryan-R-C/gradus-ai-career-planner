@@ -28,10 +28,14 @@ recognizers miss still fails, on the safe side.
 
 Address and birth (task 04.9) are recognizers of pass 2 too (`AddressRecognizer` and
 `BirthRecognizer` in `recognizers.py`): street, number and postal code become `[ENDERECO]`, the
-date of birth and the age `[NASCIMENTO]`, under the same overlap rule. Seams for the later
-tasks: the links, their numbering and their kind live in `links.py` and
-`proof_domains.py` (04.10); the name learned from the
-resume (04.12) uses `context.name_parts`, which this task keeps unchanged.
+date of birth and the age `[NASCIMENTO]`, under the same overlap rule. The links, their numbering
+and their kind live in `links.py` and `proof_domains.py` (04.10).
+
+The person's name learned from the resume (task 04.12, `name.py`): before pass 1 the name parts
+are learned from the header of the original text (or taken from `context.name_parts` when the
+context has them), and between passes 2 and 3 every occurrence of the learned name becomes
+`[NOME]`; the parts go only into the returned context (RN-803). The final check also fails when
+the learned first name, a sequence of parts or a joined-up form is left in the output.
 
 Engine: one Presidio `AnalyzerEngine` per spaCy model, so per language (decision 6), built lazily
 on the first text of that language, once per process, behind a lock; a failed load is not cached.
@@ -75,6 +79,11 @@ from presidio_analyzer.predefined_recognizers import SpacyRecognizer
 from spacy.language import Language
 
 from gradus.adapters.anonymization.links import find_links, link_number
+from gradus.adapters.anonymization.name import (
+    has_learned_name_left,
+    learn_name_parts,
+    replace_learned_name,
+)
 from gradus.adapters.anonymization.recognizers import (
     ADDRESS_ENTITY,
     BIRTH_ENTITY,
@@ -473,6 +482,14 @@ def _name_pieces(
         position = max(position, cut_end)
 
 
+def _person_spans(engine: AnalyzerEngine, line: str, language: str) -> list[tuple[int, int]]:
+    """The PERSON spans spaCy finds in one line (task 04.12 learns the name from them)."""
+    return [
+        (result.start, result.end)
+        for result in engine.analyze(text=line, language=language, entities=[_PERSON])
+    ]
+
+
 def _replace_names(
     engine: AnalyzerEngine,
     text: str,
@@ -530,12 +547,14 @@ class PresidioAnonymizer:
         """
         links = list(context.links)
         counts: dict[MarkerType, int] = {}
-        output = fail_without_text(lambda: self._run(text, language, links, counts))
-        if has_personal_data_left(output):
+        output, name_parts = fail_without_text(
+            lambda: self._run(text, language, context.name_parts, links, counts)
+        )
+        if has_personal_data_left(output) or has_learned_name_left(output, name_parts):
             raise AnonymizationFailure
         return AnonymizationResult(
             text=AnonymizedText(output),
-            context=AnonymizationContext(name_parts=context.name_parts, links=tuple(links)),
+            context=AnonymizationContext(name_parts=name_parts, links=tuple(links)),
             marker_counts=counts,
         )
 
@@ -543,11 +562,19 @@ class PresidioAnonymizer:
         self,
         text: str,
         language: ContentLanguage,
+        known_name_parts: tuple[str, ...],
         links: list[str],
         counts: dict[MarkerType, int],
-    ) -> str:
+    ) -> tuple[str, tuple[str, ...]]:
         presidio_language = _PRESIDIO_LANGUAGE[language]
         engine = _engine(presidio_language, self._models[language])
+        name_parts = known_name_parts or learn_name_parts(
+            text, lambda line: _person_spans(engine, line, presidio_language)
+        )
         replaced, markers = _replace_direct_identifiers(text, links, counts)
         replaced, markers = _replace_documents_and_phones(engine, replaced, markers, counts)
-        return _replace_names(engine, replaced, presidio_language, markers, counts)
+        replaced, markers, named = replace_learned_name(replaced, markers, name_parts)
+        if named:
+            counts[MarkerType.NAME] = counts.get(MarkerType.NAME, 0) + named
+        output = _replace_names(engine, replaced, presidio_language, markers, counts)
+        return output, name_parts
