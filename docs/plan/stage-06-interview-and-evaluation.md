@@ -89,6 +89,10 @@ The use case tasks run with the fake client from stage 5; only 06.13 needs the r
   - Implementation: in `use_cases/conduct_interview.py`, `structure(message, gap,
     memory, ports)`: `anonymize_message` (source `CONVERSATION` with the message's `source_id`) →
     `llm.structure_answer` → result for `classify_answer`.
+  - Also (from the 05.1 review, RN-204): the message reaches the RN-302 helpers that create
+    conversation `Evidence` (`answer_excerpt_in_message`, `literal_excerpt` and the
+    `TextSource` they read) as `AnonymizedText`, not `str`, so that the type chain from the
+    anonymizer to the stored excerpt holds (05.7 changes the helpers' signatures).
   - Done when: `uv run pytest tests/use_cases` passes.
 
 - [ ] **06.3 `conduct_interview` use case** · RN-507, RN-508, RN-510, RN-511, RN-502 · Size M · Depends on: 06.2, 05.13, stage 1 (01.14 to 01.16, 01.22) · Partial block: RN-508 condition (a) until 01.18 (Q-01-7); step 2 until 01.17 (Q-01-5)

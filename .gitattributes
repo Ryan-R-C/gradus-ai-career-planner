@@ -1,0 +1,3 @@
+# Prompt files are hashed byte for byte (RN-908, task 05.3): no end-of-line conversion.
+backend/src/gradus/adapters/llm/prompts/** -text
+backend/tests/adapters/llm/fixtures/prompts/** -text
