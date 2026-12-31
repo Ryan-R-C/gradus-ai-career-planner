@@ -25,7 +25,7 @@ def anonymizer() -> PresidioAnonymizer:
     return PresidioAnonymizer()
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def memory(anonymizer: PresidioAnonymizer) -> SessionMemory:
     resume = (
         f"{PERSON.full_name}\n"
@@ -34,6 +34,7 @@ def memory(anonymizer: PresidioAnonymizer) -> SessionMemory:
         "Empresa Fictícia de Logística Ltda. (03/2021 a 06/2026)\n"
         "Atuei no time de pagamentos, com Python e PostgreSQL.\n"
     )
+    # A fresh memory per test: a memory that produced a newer one is stale (StaleSessionMemory).
     result = anonymizer.anonymize(resume, AnonymizationContext(), language=PT)
     assert result.context.name_parts, "the resume must teach the anonymizer the person's name"
     return SessionMemory(resume_text=result.text, context=result.context, resume_language=PT)

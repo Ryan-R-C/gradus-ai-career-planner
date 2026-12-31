@@ -36,6 +36,7 @@ from gradus.use_cases.session_memory import (
     AnonymizedMessage,
     PreparedMessage,
     SessionMemory,
+    StaleSessionMemory,
     anonymize_message,
 )
 
@@ -372,7 +373,7 @@ def test_rn302_new_memory_keeps_the_resume_and_its_source() -> None:
 
 
 @pytest.mark.parametrize("count", [-1, True, 1.0, "1"])
-def test_invalid_message_count_is_refused(count: object) -> None:
+def test_rn302_invalid_message_count_is_refused(count: object) -> None:
     with pytest.raises((TypeError, ValueError)):
         SessionMemory(
             resume_text=AnonymizedText("x"),
@@ -436,3 +437,117 @@ def test_rn804_message_results_repr_show_no_text() -> None:
 def test_rn204_anonymized_message_requires_an_anonymized_text() -> None:
     with pytest.raises(TypeError):
         AnonymizedMessage(text="plain", source_id="message_1")  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------- RN-206 and RN-302: stale memory
+
+
+def test_rn302_second_call_with_the_old_memory_is_refused() -> None:
+    """A memory that already produced a newer one is stale: reusing it would give two messages
+    the same `source_id` and point `[LINK_n]` at two URLs (RN-206). The call raises before the
+    anonymizer runs, with no text in the error."""
+    memory = _memory()
+    first = _prepared(f"Veja {PERSON.proof_urls[0]}", memory)
+    anonymizer = FakeAnonymizer()
+    text = f"Veja {PERSON.proof_urls[1]}"
+    with pytest.raises(StaleSessionMemory) as raised:
+        anonymize_message(text, memory, anonymizer)
+    assert anonymizer.calls == []
+    assert PERSON.proof_urls[1] not in str(raised.value)
+    assert raised.value.args == ()
+    assert raised.value.__cause__ is None
+    assert raised.value.__context__ is None
+    # the newest memory still works
+    assert isinstance(anonymize_message(text, first.memory, anonymizer), PreparedMessage)
+
+
+def test_rn302_chain_of_memories_works_and_each_old_one_becomes_stale() -> None:
+    m0 = _memory()
+    r1 = _prepared("Primeira.", m0)
+    r2 = _prepared("Segunda.", r1.memory)
+    r3 = _prepared("Terceira.", r2.memory)
+    assert [r.message.source_id for r in (r1, r2, r3)] == ["message_1", "message_2", "message_3"]
+    for stale in (m0, r1.memory, r2.memory):
+        with pytest.raises(StaleSessionMemory):
+            anonymize_message("De novo.", stale, FakeAnonymizer())
+
+
+def test_rn205_failed_message_leaves_the_memory_current() -> None:
+    """A failure produces no new memory, so the same memory may be used for the next message."""
+    memory = _memory()
+    failed = anonymize_message("Olá", memory, FakeAnonymizer(raises=AnonymizationFailure()))
+    assert failed == AnonymizationFailed()
+    assert _prepared("Olá de novo.", memory).message.source_id == "message_1"
+
+
+# ---------------------------------------------------------------- RN-205 and RN-206: result guards
+
+
+def _returning(build: object) -> FakeAnonymizer:
+    anonymizer = FakeAnonymizer()
+    anonymizer.anonymize = build  # type: ignore[method-assign,assignment]
+    return anonymizer
+
+
+@pytest.mark.parametrize("context", [None, object(), {"links": ()}], ids=["none", "obj", "dict"])
+def test_rn205_result_with_a_context_of_another_type_becomes_failure(context: object) -> None:
+    def broken(
+        text: str, ctx: AnonymizationContext, *, language: ContentLanguage
+    ) -> AnonymizationResult:
+        return AnonymizationResult(text=AnonymizedText("x"), context=context)  # type: ignore[arg-type]
+
+    assert _anonymize("Meu texto.", anonymizer=_returning(broken)) == AnonymizationFailed()
+
+
+def test_rn205_whole_message_smuggled_into_the_links_becomes_failure() -> None:
+    """A broken adapter that keeps the original message as a 'link' must not get it into the
+    memory: a new link must be a URL-shaped piece of the message with its `[LINK_n]` marker."""
+    text = f"Sou {PERSON.full_name}, email {PERSON.value('email')}."
+
+    def smuggles(
+        message: str, ctx: AnonymizationContext, *, language: ContentLanguage
+    ) -> AnonymizationResult:
+        number = ctx.next_link_number
+        return AnonymizationResult(
+            text=AnonymizedText(f"[LINK_{number}]"),
+            context=AnonymizationContext(name_parts=ctx.name_parts, links=(*ctx.links, message)),
+        )
+
+    assert _anonymize(text, anonymizer=_returning(smuggles)) == AnonymizationFailed()
+
+
+def test_rn206_new_link_that_is_not_in_the_message_becomes_failure() -> None:
+    def invents(
+        message: str, ctx: AnonymizationContext, *, language: ContentLanguage
+    ) -> AnonymizationResult:
+        number = ctx.next_link_number
+        return AnonymizationResult(
+            text=AnonymizedText(f"veja [LINK_{number}]"),
+            context=AnonymizationContext(
+                name_parts=ctx.name_parts, links=(*ctx.links, PERSON.proof_urls[1])
+            ),
+        )
+
+    text = f"veja {PERSON.proof_urls[0]}"
+    assert _anonymize(text, anonymizer=_returning(invents)) == AnonymizationFailed()
+
+
+def test_rn206_new_link_without_its_marker_becomes_failure() -> None:
+    proof = PERSON.proof_urls[0]
+
+    def no_marker(
+        message: str, ctx: AnonymizationContext, *, language: ContentLanguage
+    ) -> AnonymizationResult:
+        return AnonymizationResult(
+            text=AnonymizedText("veja o projeto"),
+            context=AnonymizationContext(name_parts=ctx.name_parts, links=(*ctx.links, proof)),
+        )
+
+    assert _anonymize(f"veja {proof}", anonymizer=_returning(no_marker)) == AnonymizationFailed()
+
+
+def test_rn206_new_url_repeated_in_the_message_is_one_link_with_two_markers() -> None:
+    proof = PERSON.proof_urls[0]
+    result = _prepared(f"{proof} e de novo {proof}")
+    assert result.message.text.text == "[LINK_2] e de novo [LINK_2]"
+    assert result.memory.context.links == (PERSON.personal_url, proof)
