@@ -119,7 +119,7 @@ provider.
     version is `name@vN`.
   - Done when: the tests pass.
 
-- [ ] **05.4 Structured output: Pydantic schema, one retry and safe path** · RN-306, RN-501, RN-509, RN-204 · Size M · Depends on: 05.2, 05.3
+- [x] **05.4 Structured output: Pydantic schema, one retry and safe path** · RN-306, RN-501, RN-509, RN-204 · Size M · Depends on: 05.2, 05.3
   - Test first: `test_rn306_invalid_schema_gets_one_retry` (exactly 2 calls);
     `test_rn306_second_failure_returns_failure_without_value` (nothing to assign);
     `test_rn306_output_valid_on_first_try_does_not_repeat`;
@@ -138,6 +138,9 @@ provider.
     (`name@vN#<sha256 prefix>`, from `Prompt`/`RenderedPrompt`), not only `name@vN`, goes into
     the RN-501 cache key and into the `LLMResult` and recorder records, so that an in-place edit
     of a registered prompt cannot hide behind an unchanged version.
+    Done in 05.4 for `ClientRequest`, `CallRecord` and `LLMResult` (`prompt_fingerprint`). No
+    RN-501 cache exists yet: 05.13 keys it by the fingerprint, which the use case must know
+    before the call (the lookup comes first), so 05.13 exposes it through the port.
   - Done when: the tests pass.
 
 - [ ] **05.5 Real provider adapter** · RN-501, RN-908 · Size M · Depends on: 05.4 · Blocked by: Q-05-4

@@ -20,12 +20,14 @@ from gradus.adapters.llm.client import (
 )
 
 SECRET = "Synthetic [NAME_1] migrated the billing service"
+FINGERPRINT = "profile_extraction@v1#0123456789ab"
 
 
 def _request(**overrides: object) -> ClientRequest:
     values: dict[str, object] = {
         "prompt_name": "profile_extraction",
         "prompt_version": "profile_extraction@v1",
+        "prompt_fingerprint": FINGERPRINT,
         "model": "model-under-test",
         "messages": (Message(Role.SYSTEM, "Synthetic instructions"), Message(Role.USER, SECRET)),
         "temperature": 0.0,
@@ -42,6 +44,7 @@ def test_rn908_request_carries_prompt_version_model_messages_and_temperature() -
     request = _request(messages=[Message(Role.USER, SECRET)])
 
     assert request.prompt_version == "profile_extraction@v1"
+    assert request.prompt_fingerprint == FINGERPRINT
     assert request.model == "model-under-test"
     assert request.messages == (Message(Role.USER, SECRET),)
     assert request.temperature == 0.0
@@ -53,6 +56,16 @@ def test_rn908_request_carries_prompt_version_model_messages_and_temperature() -
 def test_rn908_request_rejects_blank_identifiers(field: str, value: object) -> None:
     with pytest.raises(ValueError, match=field):
         _request(**{field: value})
+
+
+@pytest.mark.parametrize(
+    "fingerprint",
+    ["", None, "profile_extraction@v1", "profile_extraction@v2#0123456789ab", "x@v1#zz"],
+)
+def test_rn908_request_fingerprint_must_extend_its_prompt_version(fingerprint: object) -> None:
+    """Task 05.4: the fingerprint is `name@vN#<sha256 prefix>` of the request's own version."""
+    with pytest.raises(ValueError, match="prompt_fingerprint"):
+        _request(prompt_fingerprint=fingerprint)
 
 
 @pytest.mark.parametrize("messages", [(), ("not a message",)])
@@ -94,7 +107,7 @@ def test_rn804_request_message_and_response_repr_do_not_show_text() -> None:
         assert "billing" not in shown
         assert "NAME_1" not in shown
         assert "instructions" not in shown
-    assert "profile_extraction@v1" in repr(request)
+    assert FINGERPRINT in repr(request)
     assert "input_tokens=3" in repr(response)
 
 

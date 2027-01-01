@@ -43,6 +43,7 @@ def _request(*texts: str, prompt: str = "matrix_assessment", model: str = "m-1")
     return ClientRequest(
         prompt_name=prompt,
         prompt_version=f"{prompt}@v1",
+        prompt_fingerprint=f"{prompt}@v1#0123456789ab",
         model=model,
         messages=tuple(Message(role, text) for role, text in zip(roles, texts, strict=True)),
         temperature=0.0,
@@ -123,6 +124,17 @@ def test_rn908_recorder_records_prompt_version_and_model() -> None:
     assert [r.temperature for r in recorder.records] == [0.0, 0.0]
 
 
+def test_rn908_recorder_records_the_prompt_fingerprint() -> None:
+    """Task 05.4: the fingerprint, not only `name@vN`, so an in-place prompt edit shows."""
+    recorder = RecordingClient(FakeClient({"matrix_assessment": "{}"}), monotonic=_Ticks(0.0, 1.0))
+
+    recorder.complete(_request(INSTRUCTIONS, PERSON))
+
+    (record,) = recorder.records
+    assert record.prompt_fingerprint == "matrix_assessment@v1#0123456789ab"
+    assert "matrix_assessment@v1#0123456789ab" in repr(record)
+
+
 def test_rn904_recorder_records_a_failed_call_and_reraises() -> None:
     """The text may have left the process even when the provider fails, so it is counted."""
     recorder = RecordingClient(_Failing(), monotonic=_Ticks(5.0, 7.0))
@@ -182,6 +194,7 @@ def test_rn904_recorder_without_texts_keeps_only_metadata() -> None:
     assert record.usage == TokenUsage(input_tokens=7, output_tokens=2)
     assert record.latency_seconds == 0.5
     assert (record.prompt_version, record.model) == ("matrix_assessment@v1", "m-1")
+    assert record.prompt_fingerprint == "matrix_assessment@v1#0123456789ab"
 
 
 def test_rn904_recorder_keeps_texts_by_default_for_the_evaluation() -> None:

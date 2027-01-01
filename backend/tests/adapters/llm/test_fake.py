@@ -27,6 +27,7 @@ def _request(prompt: str, *texts: str) -> ClientRequest:
     return ClientRequest(
         prompt_name=prompt,
         prompt_version=f"{prompt}@v1",
+        prompt_fingerprint=f"{prompt}@v1#0123456789ab",
         model="m-1",
         messages=tuple(Message(Role.USER, text) for text in texts or ("Synthetic text",)),
         temperature=0.0,

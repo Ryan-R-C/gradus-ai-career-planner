@@ -2,15 +2,16 @@
 
 `LLMClient.complete(request) -> ClientResponse` is the single call that sends text out of the
 process. The request carries the messages, the temperature and, for RN-908, the prompt name, its
-version (`name@vN`, task 05.3) and the model; the response carries the answer text and the token
+version (`name@vN`, task 05.3), its fingerprint (`name@vN#<sha256 prefix>`, task 05.4) and the
+model; the response carries the answer text and the token
 usage (RN-904: cost per session).
 
 The messages are plain `str`: they are the rendered prompt (instructions, matrix and the
 `AnonymizedText` placed by `render`, task 05.3), not the person's raw text. The RN-204 boundary
-is `render`: only it turns an `AnonymizedText` into message text. That boundary is NOT yet
-enforced for `Message` and `ClientRequest`, which accept any `str`; task 05.4 adds the AST guard
-that they are built only in `adapters/llm/prompts.py` and `structured.py`, and that `.complete`
-is called only in `structured.py`.
+is `render`: only it turns an `AnonymizedText` into message text. `Message` and `ClientRequest`
+accept any `str`, so an AST guard (`tests/architecture/test_privacy.py`, task 05.4) checks that
+they are built only in `adapters/llm/prompts.py` and `structured.py`, and that `.complete` is
+called only in `structured.py` (or forwarded unchanged by a client wrapper, the recorder).
 
 RN-804: no type here shows a text in `repr` or `str`, and `ClientError` carries no text, not
 even in its message or its traceback. RN-208: `Message`, `ClientRequest` and `ClientResponse`
@@ -19,6 +20,7 @@ code may use it on them.
 """
 
 import math
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -38,6 +40,20 @@ class Role(StrEnum):
     SYSTEM = "SYSTEM"
     USER = "USER"
     ASSISTANT = "ASSISTANT"
+
+
+_HASH_PREFIX: Final = re.compile(r"[0-9a-f]{8,64}")
+
+
+def _require_fingerprint(version: str, fingerprint: object) -> None:
+    """RN-908 (task 05.4): `<prompt_version>#<lowercase sha256 prefix>`."""
+    prefix = f"{version}#"
+    if (
+        not isinstance(fingerprint, str)
+        or not fingerprint.startswith(prefix)
+        or not _HASH_PREFIX.fullmatch(fingerprint[len(prefix) :])
+    ):
+        raise ValueError("prompt_fingerprint must be the prompt version, '#' and a sha256 prefix")
 
 
 def _require_identifier(name: str, value: object) -> None:
@@ -69,11 +85,13 @@ class Message:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClientRequest:
-    """What one call sends: the messages and the temperature, with the prompt and the model for
-    RN-908. `messages` is stored as a tuple; it may not be empty."""
+    """What one call sends: the messages and the temperature, with the prompt (name, version and
+    fingerprint) and the model for RN-908. `messages` is stored as a tuple; it may not be
+    empty."""
 
     prompt_name: str
     prompt_version: str
+    prompt_fingerprint: str
     model: str
     messages: tuple[Message, ...]
     temperature: float
@@ -81,6 +99,7 @@ class ClientRequest:
     def __post_init__(self) -> None:
         for name in ("prompt_name", "prompt_version", "model"):
             _require_identifier(name, getattr(self, name))
+        _require_fingerprint(self.prompt_version, self.prompt_fingerprint)
         messages = _message_tuple(self.messages)
         object.__setattr__(self, "messages", messages)
         temperature = self.temperature
@@ -101,7 +120,7 @@ class ClientRequest:
         """RN-804: identifiers, counts and sizes, never a text."""
         size = sum(len(message.text) for message in self.messages)
         return (
-            f"ClientRequest(prompt_version={self.prompt_version!r}, model={self.model!r}, "
+            f"ClientRequest(prompt_fingerprint={self.prompt_fingerprint!r}, model={self.model!r}, "
             f"messages={len(self.messages)}, characters={size}, temperature={self.temperature})"
         )
 
