@@ -41,6 +41,18 @@ class AnonymizedText:
 
     __str__ = __repr__
 
+    @classmethod
+    def __get_pydantic_core_schema__(cls, _source: object, _handler: object) -> dict[str, object]:
+        """RN-205 (04.2 review, decided in task 04.7): pydantic would build this dataclass from a
+        raw dict or JSON, a path to an anonymized text that never went through the anonymizer.
+        As a pydantic field it only accepts an existing instance (and nothing from JSON).
+
+        The hook returns pydantic's core schema as a plain dict, so `ports/` does not import
+        pydantic. It only guards validation: dumping a model that holds an instance still
+        serializes the text, which the persistence guards of stage 8 must refuse.
+        """
+        return {"type": "is-instance", "cls": cls}
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AnonymizationContext:

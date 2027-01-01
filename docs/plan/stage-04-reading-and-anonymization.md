@@ -60,9 +60,11 @@ personal data that would reach the LLM port (target 0) and exits with a non-zero
 - `backend/tests/architecture/test_privacy.py`, `backend/tests/domain/test_resume.py`,
   `backend/tests/adapters/reading/`, `tests/adapters/anonymization/`,
   `tests/use_cases/`, `tests/evaluation/`.
-- `docs/adr/NNNN-anonymization-presidio-spacy.md` (next free number).
+- `docs/adr/0006-anonymization-presidio-spacy.md` (and its pt-BR version).
 - `pyproject.toml`/`uv.lock`: `pypdf`, `python-docx`, `lingua-language-detector`,
-  `presidio-analyzer`, `presidio-anonymizer`, `spacy` and the spaCy pt and en models.
+  `presidio-analyzer`, `spacy` and the spaCy pt and en models. `presidio-anonymizer` was left
+  out in task 04.7: its conflict resolution keeps the highest score, not the longer span of
+  decision 7, and the replacement is a few lines in the adapter (ADR 0006).
 
 ## Tasks
 
@@ -155,7 +157,7 @@ in parallel.
     detectable), recorded in the docstring; loaded once per process.
   - Done when: the tests pass and the load time and memory are noted in the PR.
 
-- [ ] **04.7 Anonymizer base: Presidio, spaCy pt and en, email and final check** · RN-204, RN-205, RN-901 · Size M · Depends on: 04.1
+- [x] **04.7 Anonymizer base: Presidio, spaCy pt and en, email and final check** · RN-204, RN-205, RN-901 · Size M · Depends on: 04.1
   - Test first: `test_rn204_email_becomes_marker`;
     `test_rn204_company_institution_role_city_and_dates_stay` (pieces of the synthetic cases);
     `test_rn204_same_input_same_output` (determinism, base of the RN-501 cache);
@@ -164,7 +166,8 @@ in parallel.
     `test_rn205_leftover_email_or_url_in_output_becomes_failure` (final check).
   - Implementation: ADR "Anonymization with Presidio and spaCy" (pt and en models, name and size
     checked in the spaCy documentation, installation through uv with the version locked in
-    `uv.lock`); `uv add presidio-analyzer presidio-anonymizer spacy` and the models;
+    `uv.lock`); `uv add presidio-analyzer spacy` and the models (`presidio-anonymizer` left out,
+    see ADR 0006);
     `adapters/anonymization/presidio_anonymizer.py` with the engine by detected language,
     replacement order and overlap resolution (decision 7) and final check by regular
     expression (decision 8).
@@ -224,6 +227,11 @@ in parallel.
   - Also (RN-804, from the 04.2 review): `test_rn804_no_planted_data_in_logs_at_debug`, with
     caplog at DEBUG over the stage 3 cases used in this task: no planted datum appears in any
     log record (Presidio and spaCy log internally, which the AST guard of 04.2 cannot see).
+  - Note (from 04.7): the `[LINK_n]` numbering already exists in
+    `adapters/anonymization/presidio_anonymizer.py` (`_link_number`, in order of appearance,
+    continuing the context's links, same URL same number). This task reuses it, moves it to
+    `links.py` and normalizes what counts as the same URL (host case, trailing slash); the final
+    check already refuses a `host.tld/path` URL left in the output.
   - Done when: the tests pass.
 
 - [ ] **04.11 Initial content of `data/proof_domains.yaml`** · RN-206 · Size S · Depends on: 04.10
@@ -291,6 +299,10 @@ in parallel.
     planted) -> PersonalDataResult` (per case and per marker type), independent of where the
     texts come from: in this stage, every `AnonymizedText` handed to the LLM port; from stage 5
     on, the full text of each call, through the recorder.
+  - Note (from the 04.7 privacy review, ADR 0006): spaCy's `StringStore` keeps every token it
+    has seen, names included, for the life of the engine. Follow-up: rebuild the anonymizer
+    engine every N texts or after some time, with N or the time to be chosen with the 04.16
+    measurements (load time against memory).
   - Done when: the tests pass.
 
 - [ ] **04.16 Minimal `evaluation.run`: privacy metric and exit code** · RN-904, RN-905, RN-908 · Size M · Depends on: 04.15
