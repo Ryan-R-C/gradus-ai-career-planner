@@ -23,7 +23,7 @@ Open PRs, merge in this order (each is based on the previous one's branch)
 7. #142  04.14 messages through the same anonymizer
 8. #143  CLAUDE.md stacking, memory and worktrees
 9. #144  STATUS update
-10. __PR_054__ 05.4 structured output, one retry, safe failure
+10. #145 05.4 structured output, one retry, safe failure
 After each merge: retarget the next PR to main and check CI and conflicts.
 
 Next step
