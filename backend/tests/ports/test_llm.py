@@ -538,6 +538,8 @@ def test_rn908_result_carries_the_prompt_fingerprint() -> None:
         "other@v1#0123456789ab",
         "p@v1#0123456789AB",
         "p@v1#not-a-hash",
+        "p@v1#0123456789a",
+        "p@v1#0123456789abc",
     ],
 )
 def test_rn908_result_rejects_a_fingerprint_of_another_version(fingerprint: object) -> None:

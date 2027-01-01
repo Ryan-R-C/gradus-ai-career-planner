@@ -932,109 +932,167 @@ def find_chained_client_error(tree: ast.Module, package: str | None = None) -> l
 # ---------------------------------------------------------------- RN-204: requests only from render
 
 CLIENT_MODULE = "gradus.adapters.llm.client"
+PROMPTS_MODULE = "gradus.adapters.llm.prompts"
 LLM_PACKAGE = "gradus.adapters.llm"
 REQUEST_TYPES = ("Message", "ClientRequest")
 """RN-204 (task 05.4, from the 05.2 privacy review): the types that carry text out of the
-process. They accept any `str`, so only the modules that fill them from `render`, whose person
-variables take only `AnonymizedText`, may build them."""
+process. They accept any `str`, so only the module that fills them from `render`, whose person
+variables take only `AnonymizedText`, may build them. At runtime they also require the private
+`_REQUEST_KEY` and refuse a second `__init__`."""
 
-REQUEST_BUILDERS = frozenset({"adapters/llm/prompts.py", "adapters/llm/structured.py"})
-"""The only modules that may build a `Message` or a `ClientRequest`."""
+REQUEST_KEY = "_REQUEST_KEY"
+"""The construction key of `Message` and `ClientRequest` (`adapters/llm/client.py`)."""
 
-REQUEST_SENDERS = frozenset({"adapters/llm/structured.py"})
-"""The only module that may call `.complete`, apart from a client wrapper forwarding the request
-it received (the recorder)."""
+PROMPT_TYPES = ("Prompt", "RenderedPrompt")
+"""RN-204 (05.4 privacy review): a prompt is built only by `load_prompt` and `render`; at
+runtime `render` also refuses a `Prompt` that `load_prompt` did not issue, or one changed
+after."""
+
+GUARDED_TYPE_NAMES = (*REQUEST_TYPES, *PROMPT_TYPES, "LLMClient")
+"""A module that names any of these gets the `replace`/`__setattr__` check
+(`find_anonymized_text_mutation`)."""
+
+REQUEST_BUILDERS = frozenset({"adapters/llm/structured.py"})
+"""The only module that may build a `Message` or a `ClientRequest` (or name `_REQUEST_KEY`)."""
+
+KEY_OWNER = "adapters/llm/client.py"
+"""The module that defines and checks `_REQUEST_KEY`; it names it but builds no request."""
+
+PROMPT_BUILDERS = frozenset({"adapters/llm/prompts.py"})
+"""The only module that may build a `Prompt` or a `RenderedPrompt`."""
+
+REQUEST_SENDERS = frozenset({"adapters/llm/structured.py", "adapters/llm/recorder.py"})
+"""The only modules that may call `.complete`: the structured call, and the recorder, which
+forwards the request it received (a path allow-list, not a shape rule)."""
 
 COMPLETE = "complete"
+DEFINITION_MODULES = {CLIENT_MODULE: REQUEST_TYPES, PROMPTS_MODULE: PROMPT_TYPES}
+
+EVALUATION = ROOT.parents[1] / "evaluation"
+"""`backend/evaluation` (stages 03, 04, 06 and 13): it drives the LLM adapter in the runner, so
+the request guards scan it too."""
 
 
-def _is_request_type(node: ast.Name | ast.Attribute, names: _Names, in_llm_package: bool) -> bool:
-    """`Message`/`ClientRequest` imported from the client module (aliases resolved), reached as
-    an attribute of it, or named bare inside the LLM adapter package."""
+def _guarded_type(node: ast.Name | ast.Attribute, names: _Names, package: str | None) -> str | None:
+    """The guarded type `node` names: imported from its definition module (aliases resolved),
+    reached as an attribute of it, or named bare inside the LLM adapter package."""
     qualified = names.qualified(node) or ""
-    if qualified in {f"{CLIENT_MODULE}.{name}" for name in REQUEST_TYPES}:
-        return True
-    if isinstance(node, ast.Attribute):
-        return node.attr in REQUEST_TYPES and qualified.startswith(f"{CLIENT_MODULE}.")
-    return in_llm_package and node.id in REQUEST_TYPES
-
-
-def _forwarded_complete_ids(tree: ast.Module) -> set[int]:
-    """The `x.complete(request)` calls that forward, unchanged, the request parameter of the
-    enclosing `def complete(self, request)`: a client wrapper such as the recorder."""
-    ids: set[int] = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.FunctionDef) or node.name != COMPLETE:
-            continue
-        parameters = [*node.args.posonlyargs, *node.args.args]
-        if len(parameters) != 2 or node.args.kwonlyargs or node.args.vararg or node.args.kwarg:
-            continue
-        request = parameters[1].arg
-        assigned = {
-            target.id
-            for inner in ast.walk(node)
-            for target in getattr(inner, "targets", [getattr(inner, "target", None)])
-            if isinstance(target, ast.Name)
-        }
-        if request in assigned:
-            continue
-        for inner in ast.walk(node):
-            if (
-                isinstance(inner, ast.Call)
-                and isinstance(inner.func, ast.Attribute)
-                and inner.func.attr == COMPLETE
-                and not inner.keywords
-                and len(inner.args) == 1
-                and isinstance(inner.args[0], ast.Name)
-                and inner.args[0].id == request
-            ):
-                ids.add(id(inner.func))
-    return ids
+    for module, types in DEFINITION_MODULES.items():
+        for name in types:
+            if qualified == f"{module}.{name}":
+                return name
+    in_llm_package = package == LLM_PACKAGE or (package or "").startswith(f"{LLM_PACKAGE}.")
+    if isinstance(node, ast.Name) and in_llm_package and node.id in (*REQUEST_TYPES, *PROMPT_TYPES):
+        return node.id
+    return None
 
 
 def find_client_request_use(
     tree: ast.Module,
     package: str | None = None,
     *,
-    may_build: bool = False,
+    may_build_requests: bool = False,
+    may_build_prompts: bool = False,
     may_send: bool = False,
+    may_name_key: bool = False,
 ) -> list[Violation]:
-    """RN-204: building a `Message`/`ClientRequest` or calling `.complete`, as (line, reason).
+    """RN-204: building a `Message`/`ClientRequest`/`Prompt`/`RenderedPrompt`, naming
+    `_REQUEST_KEY` or touching `.complete`, as (line, reason).
 
     Allowed everywhere: naming the types in annotations, type aliases, `isinstance` and `match`
-    patterns, importing them under their own name, and a wrapper's `def complete(self, request)`
-    that passes its own `request`, unchanged, to an inner `.complete`. Building is allowed only
-    with `may_build` and sending only with `may_send`. An import alias, a lookup by name in a
-    string, a reference to `.complete` and any other call of it are violations. A request built
-    by `dataclasses.replace` is the mutation guard's (`ALWAYS_MUTATION_CHECKED`).
+    patterns, and importing them under their own name. Everything else needs the permission of
+    the module (`REQUEST_BUILDERS`, `PROMPT_BUILDERS`, `REQUEST_SENDERS`). An import alias is
+    always a violation.
     """
     names = _Names(tree, package)
     harmless = _harmless_reference_ids(tree, names)
-    forwarded = _forwarded_complete_ids(tree)
-    in_llm_package = package == LLM_PACKAGE or (package or "").startswith(f"{LLM_PACKAGE}.")
+    allowed = {
+        *(REQUEST_TYPES if may_build_requests else ()),
+        *((REQUEST_KEY,) if may_build_requests or may_name_key else ()),
+        *(PROMPT_TYPES if may_build_prompts else ()),
+        *((COMPLETE,) if may_send else ()),
+    }
     violations: list[Violation] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
-            violations.extend(
-                (node.lineno, f"imports {alias.name} as {alias.asname}, which hides its use")
-                for alias in node.names
-                if alias.name in REQUEST_TYPES and alias.asname
-            )
+            for alias in node.names:
+                if alias.name in GUARDED_TYPE_NAMES and alias.asname:
+                    violations.append(
+                        (node.lineno, f"imports {alias.name} as {alias.asname}, hiding its use")
+                    )
+                elif alias.name == REQUEST_KEY and REQUEST_KEY not in allowed:
+                    violations.append((node.lineno, f"imports {REQUEST_KEY}"))
         elif isinstance(node, ast.Attribute) and node.attr == COMPLETE:
-            if not may_send and id(node) not in forwarded:
+            if COMPLETE not in allowed:
                 violations.append((node.lineno, "calls or references .complete"))
         elif isinstance(node, ast.Name | ast.Attribute):
-            if (
-                not may_build
-                and id(node) not in harmless
-                and _is_request_type(node, names, in_llm_package)
-            ):
-                violations.append((node.lineno, "builds, aliases or rebinds a client request"))
+            key = node.id if isinstance(node, ast.Name) else node.attr
+            if key == REQUEST_KEY and REQUEST_KEY not in allowed:
+                violations.append((node.lineno, f"uses {REQUEST_KEY}"))
+                continue
+            found = _guarded_type(node, names, package)
+            if found and found not in allowed and id(node) not in harmless:
+                violations.append((node.lineno, f"builds, aliases or rebinds {found}"))
         elif isinstance(node, ast.Call):
-            found = _string_lookup(node, names, [*REQUEST_TYPES, COMPLETE])
-            if found and not (may_build and found in REQUEST_TYPES):
+            found = _string_lookup(
+                node, names, [*REQUEST_TYPES, *PROMPT_TYPES, REQUEST_KEY, COMPLETE]
+            )
+            if found and found not in allowed:
                 violations.append((node.lineno, f"reaches {found} by its name in a string"))
     return sorted(violations)
+
+
+RECONSTRUCTORS = ("__init__", "__new__")
+
+
+def _is_super_call(node: ast.expr) -> bool:
+    return (
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "super"
+    )
+
+
+def find_reconstruction(tree: ast.Module, package: str | None = None) -> list[Violation]:
+    """RN-204 (05.4 privacy review): ways to build or rewrite an object without naming its
+    type, as (line, reason): `x.__init__`/`x.__new__` other than on `super()`, any
+    `x.__class__` and a direct `type(x)(...)` call. Checked in every module."""
+    violations: list[Violation] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            if node.attr in RECONSTRUCTORS and not _is_super_call(node.value):
+                violations.append((node.lineno, f"uses .{node.attr} outside super()"))
+            elif node.attr == "__class__":
+                violations.append((node.lineno, "uses .__class__, which builds without a name"))
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Call)
+            and isinstance(node.func.func, ast.Name)
+            and node.func.func.id == "type"
+            and len(node.func.args) == 1
+        ):
+            violations.append((node.lineno, "calls type(x)(...), which builds without a name"))
+    return sorted(violations)
+
+
+def _names_guarded_type(tree: ast.Module) -> bool:
+    """The module names a guarded type anywhere (code, import, annotation or string)."""
+    return any(
+        _mentions(node, name)
+        or (isinstance(node, ast.ImportFrom) and any(a.name == name for a in node.names))
+        for node in ast.walk(tree)
+        for name in GUARDED_TYPE_NAMES
+    )
+
+
+def _request_guard_files() -> list[tuple[Path, str, str]]:
+    """Every module of `src/gradus` and `backend/evaluation`, with its package and the path the
+    allow-lists use (relative to `src/gradus`; `evaluation/...` for the evaluation)."""
+    files = [
+        (file, _package_of(file), file.relative_to(ROOT).as_posix()) for file in _all_source_files()
+    ]
+    for file in sorted(EVALUATION.rglob("*.py")) if EVALUATION.is_dir() else []:
+        relative = file.relative_to(EVALUATION.parent)
+        files.append((file, ".".join(relative.with_suffix("").parts[:-1]), relative.as_posix()))
+    return files
 
 
 # ---------------------------------------------------------------- scopes
@@ -1148,21 +1206,64 @@ def test_rn804_llm_adapters_raise_client_error_from_none_inside_except() -> None
 
 
 def test_rn204_client_requests_built_only_by_render_and_structured() -> None:
-    """Only `prompts.py` and `structured.py` build a request, and only `structured.py` sends
-    one, so every text that leaves the process went through `render` (task 05.4)."""
-    for module in REQUEST_BUILDERS | REQUEST_SENDERS:
+    """Only `structured.py` builds a request, only `prompts.py` builds a prompt, and only
+    `structured.py` and the recorder call `.complete`, so every text that leaves the process
+    went through `render` (task 05.4). Scans `src/gradus` and `backend/evaluation`."""
+    for module in REQUEST_BUILDERS | PROMPT_BUILDERS | REQUEST_SENDERS:
         assert (ROOT / module).is_file(), module
     violations = [
-        f"{file.relative_to(ROOT)}:{line}: {message}"
-        for file in _all_source_files()
+        f"{relative}:{line}: {message}"
+        for file, package, relative in _request_guard_files()
         for line, message in find_client_request_use(
             _parse(file),
-            _package_of(file),
-            may_build=file.relative_to(ROOT).as_posix() in REQUEST_BUILDERS,
-            may_send=file.relative_to(ROOT).as_posix() in REQUEST_SENDERS,
+            package,
+            may_build_requests=relative in REQUEST_BUILDERS,
+            may_build_prompts=relative in PROMPT_BUILDERS,
+            may_send=relative in REQUEST_SENDERS,
+            may_name_key=relative == KEY_OWNER,
         )
     ]
     assert not violations, "RN-204: requests come only from render:\n" + "\n".join(violations)
+
+
+def test_rn204_no_module_rebuilds_an_object_without_naming_its_type() -> None:
+    violations = [
+        f"{relative}:{line}: {message}"
+        for file, package, relative in _request_guard_files()
+        for line, message in find_reconstruction(_parse(file), package)
+    ]
+    assert not violations, "RN-204: no __init__, __new__ or __class__ tricks:\n" + "\n".join(
+        violations
+    )
+
+
+def test_rn204_modules_naming_requests_prompts_or_clients_get_the_mutation_check() -> None:
+    """`dataclasses.replace` and `object.__setattr__` on a request or a prompt, in any module
+    that names one of their types (outside the idioms of `_allowed_setattr`)."""
+    scoped = [
+        (file, package, relative)
+        for file, package, relative in _request_guard_files()
+        if _names_guarded_type(_parse(file))
+    ]
+    assert any(relative == "adapters/llm/structured.py" for _, _, relative in scoped)
+    violations = [
+        f"{relative}:{line}: {message}"
+        for file, package, relative in scoped
+        for line, message in find_anonymized_text_mutation(_parse(file), package)
+    ]
+    assert not violations, "RN-204: no replace or setattr on requests:\n" + "\n".join(violations)
+
+
+def test_rn204_request_guards_scan_the_evaluation_package() -> None:
+    assert EVALUATION.is_dir()
+    relatives = {relative for _, _, relative in _request_guard_files()}
+    assert "evaluation/synthetic.py" in relatives
+    packages = {
+        package
+        for _, package, relative in _request_guard_files()
+        if relative.startswith("evaluation/")
+    }
+    assert "evaluation" in packages
 
 
 def test_rn804_reading_and_anonymization_do_not_use_logging_or_print() -> None:
@@ -1850,6 +1951,27 @@ CLIENT_REQUEST_USES = {
         from gradus.adapters.llm import client
         build = getattr(client, "ClientRequest")
         """,
+    "request_key_import": """
+        from gradus.adapters.llm.client import _REQUEST_KEY
+        """,
+    "request_key_attribute": """
+        from gradus.adapters.llm import client
+        key = client._REQUEST_KEY
+        """,
+    "request_key_by_name": """
+        key = getattr(client, "_REQUEST_KEY")
+        """,
+    "build_prompt": """
+        from gradus.adapters.llm.prompts import Prompt
+        p = Prompt(name="n", version="n@v1", sha256=h, text=t, person_variables=s, variables=v)
+        """,
+    "build_rendered_prompt": """
+        from gradus.adapters.llm import prompts
+        r = prompts.RenderedPrompt(version="n@v1", sha256=h, text=t)
+        """,
+    "prompt_alias": """
+        from gradus.adapters.llm.prompts import Prompt as P
+        """,
     "send": """
         def ask(client, request):
             return client.complete(request)
@@ -1859,6 +1981,11 @@ CLIENT_REQUEST_USES = {
         """,
     "complete_by_name": """
         send = getattr(client, "complete")
+        """,
+    "forwarding_wrapper_outside_the_allow_list": """
+        class Wrapper:
+            def complete(self, request):
+                return self._inner.complete(request)
         """,
     "wrapper_changes_the_request": """
         class Wrapper:
@@ -1871,6 +1998,43 @@ CLIENT_REQUEST_USES = {
                 request = extend(request)
                 return self._inner.complete(request)
         """,
+    "wrapper_rebinds_with_walrus": """
+        class Wrapper:
+            def complete(self, request):
+                if (request := extend(request)):
+                    return self._inner.complete(request)
+        """,
+    "wrapper_rebinds_in_a_loop": """
+        class Wrapper:
+            def complete(self, request):
+                for request in (extend(request),):
+                    return self._inner.complete(request)
+        """,
+    "wrapper_rebinds_with_augmented_assignment": """
+        class Wrapper:
+            def complete(self, request):
+                request += extra
+                return self._inner.complete(request)
+        """,
+    "wrapper_rebinds_in_a_with": """
+        class Wrapper:
+            def complete(self, request):
+                with extended(request) as request:
+                    return self._inner.complete(request)
+        """,
+    "wrapper_rebinds_in_except": """
+        class Wrapper:
+            def complete(self, request):
+                try:
+                    fail()
+                except Exception as request:
+                    return self._inner.complete(request)
+        """,
+    "wrapper_default_argument": """
+        class Wrapper:
+            def complete(self, request=build()):
+                return self._inner.complete(request)
+        """,
     "send_outside_complete": """
         class Wrapper:
             def send(self, request):
@@ -1881,7 +2045,8 @@ CLIENT_REQUEST_USES = {
 CLIENT_REQUEST_ALLOWED = {
     "annotations": """
         from gradus.adapters.llm.client import ClientRequest, Message
-        def send(request: ClientRequest) -> tuple[Message, ...]:
+        from gradus.adapters.llm.prompts import Prompt
+        def send(request: ClientRequest, prompt: Prompt) -> tuple[Message, ...]:
             return request.messages
         """,
     "type_check": """
@@ -1892,20 +2057,14 @@ CLIENT_REQUEST_ALLOWED = {
         from gradus.adapters.llm.client import Message
         Messages = tuple[Message, ...]
         """,
-    "forwarding_wrapper": """
-        from gradus.adapters.llm.client import ClientRequest, ClientResponse
-        class Recorder:
-            def complete(self, request: ClientRequest) -> ClientResponse:
-                try:
-                    response = self._inner.complete(request)
-                except BaseException:
-                    raise
-                return response
-        """,
     "defining_complete": """
         class Fake:
             def complete(self, request):
                 return answer(request.prompt_name)
+        """,
+    "loading_a_prompt": """
+        from gradus.adapters.llm.prompts import load_prompt, render
+        rendered = render(load_prompt("n"), variables)
         """,
 }
 
@@ -1918,23 +2077,40 @@ def test_rn204_checker_flags_each_request_built_or_sent_outside_structured(sourc
 @pytest.mark.parametrize(
     "source", CLIENT_REQUEST_ALLOWED.values(), ids=CLIENT_REQUEST_ALLOWED.keys()
 )
-def test_rn204_checker_allows_annotations_checks_and_forwarding(source: str) -> None:
+def test_rn204_checker_allows_annotations_checks_and_loading(source: str) -> None:
     assert not _check(find_client_request_use, source)
 
 
-def test_rn204_checker_allows_building_and_sending_where_permitted() -> None:
-    source = textwrap.dedent(
-        """
-        from gradus.adapters.llm.client import ClientRequest, Message, Role
-        def call(client, text):
-            request = ClientRequest(messages=(Message(Role.USER, text),))
-            return client.complete(request)
-        """
+def test_rn204_checker_allows_building_and_sending_only_where_permitted() -> None:
+    tree = ast.parse(
+        textwrap.dedent(
+            """
+            from gradus.adapters.llm.client import _REQUEST_KEY, ClientRequest, Message, Role
+            def call(client, text):
+                message = Message(Role.USER, text, key=_REQUEST_KEY)
+                request = ClientRequest(messages=(message,), key=_REQUEST_KEY)
+                return client.complete(request)
+            """
+        )
     )
-    tree = ast.parse(source)
-    assert find_client_request_use(tree, SNIPPET_PACKAGE, may_build=True, may_send=True) == []
-    assert find_client_request_use(tree, SNIPPET_PACKAGE, may_build=True)
+    both = {"may_build_requests": True, "may_send": True}
+    assert find_client_request_use(tree, SNIPPET_PACKAGE, **both) == []
+    assert find_client_request_use(tree, SNIPPET_PACKAGE, may_build_requests=True)
     assert find_client_request_use(tree, SNIPPET_PACKAGE, may_send=True)
+    assert find_client_request_use(tree, SNIPPET_PACKAGE, may_build_prompts=True, may_send=True)
+    assert find_client_request_use(tree, SNIPPET_PACKAGE, may_name_key=True, may_send=True)
+
+
+def test_rn204_checker_lets_the_key_owner_name_the_key_only() -> None:
+    tree = ast.parse("_REQUEST_KEY = object()\nok = key is _REQUEST_KEY\n")
+    assert find_client_request_use(tree, SNIPPET_PACKAGE, may_name_key=True) == []
+    assert find_client_request_use(tree, SNIPPET_PACKAGE)
+
+
+def test_rn204_checker_allows_building_prompts_only_in_the_prompts_module() -> None:
+    tree = ast.parse("p = Prompt(name='n')\nr = RenderedPrompt(version='n@v1')\n")
+    assert find_client_request_use(tree, SNIPPET_PACKAGE, may_build_prompts=True) == []
+    assert find_client_request_use(tree, SNIPPET_PACKAGE, may_build_requests=True)
 
 
 def test_rn204_checker_ignores_an_unrelated_message_outside_the_llm_adapter() -> None:
@@ -1942,3 +2118,65 @@ def test_rn204_checker_ignores_an_unrelated_message_outside_the_llm_adapter() ->
     tree = ast.parse("class Message:\n    pass\n\nm = Message()\n")
     assert find_client_request_use(tree, "gradus.domain") == []
     assert find_client_request_use(tree, SNIPPET_PACKAGE)
+
+
+RECONSTRUCTION = {
+    "init_again": "message.__init__(role, other_text, key=key)\n",
+    "init_through_the_class": "Message.__init__(message, role, other_text)\n",
+    "init_reference": "again = request.__init__\n",
+    "new": "blank = object.__new__(ClientRequest)\n",
+    "class_call": "copy = request.__class__(**fields)\n",
+    "class_reference": "kind = request.__class__\n",
+    "type_call": "copy = type(request)(**fields)\n",
+}
+
+RECONSTRUCTION_ALLOWED = {
+    "super_init": "class E(Exception):\n    def __init__(self):\n        super().__init__()\n",
+    "super_new": "class E(int):\n    def __new__(cls, v):\n        return super().__new__(cls)\n",
+    "type_name": "name = type(value).__name__\n",
+    "type_check": "same = type(value) is str\n",
+}
+
+
+@pytest.mark.parametrize("source", RECONSTRUCTION.values(), ids=RECONSTRUCTION.keys())
+def test_rn204_checker_flags_each_rebuild_without_naming_the_type(source: str) -> None:
+    assert _check(find_reconstruction, source)
+
+
+@pytest.mark.parametrize(
+    "source", RECONSTRUCTION_ALLOWED.values(), ids=RECONSTRUCTION_ALLOWED.keys()
+)
+def test_rn204_checker_allows_super_and_type_inspection(source: str) -> None:
+    assert not _check(find_reconstruction, source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from gradus.adapters.llm.client import ClientRequest\n",
+        "def f(client: LLMClient) -> None: ...\n",
+        "from gradus.adapters.llm.prompts import Prompt\n",
+        "x = 'a Message goes out'\n",
+    ],
+)
+def test_rn204_mutation_scope_includes_modules_naming_a_guarded_type(source: str) -> None:
+    assert _names_guarded_type(ast.parse(source))
+
+
+def test_rn204_mutation_check_flags_replace_and_setattr_on_a_request() -> None:
+    source = textwrap.dedent(
+        """
+        import dataclasses
+        from gradus.adapters.llm.client import ClientRequest
+        def widen(request: ClientRequest):
+            object.__setattr__(request, "messages", more)
+            return dataclasses.replace(request, messages=more)
+        """
+    )
+    tree = ast.parse(source)
+    assert _names_guarded_type(tree)
+    assert len(find_anonymized_text_mutation(tree, "gradus.evaluation")) == 2
+
+
+def test_rn204_mutation_scope_skips_modules_without_a_guarded_type() -> None:
+    assert not _names_guarded_type(ast.parse("def f(x):\n    return x + 1\n"))

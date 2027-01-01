@@ -6,15 +6,16 @@ what left the process. The prompts are the neutral fixtures of `fixtures/prompts
 synthetic (RN-901).
 """
 
+import dataclasses
 import itertools
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from gradus.adapters.llm.client import ClientError, ClientRequest, ClientResponse, Role
 from gradus.adapters.llm.fake import FakeClient, UnscriptedPrompt
-from gradus.adapters.llm.prompts import Prompt, load_prompt
+from gradus.adapters.llm.prompts import Prompt, PromptError, load_prompt
 from gradus.adapters.llm.recorder import RecordingClient
 from gradus.adapters.llm.schemas import SchemaModel
 from gradus.adapters.llm.structured import (
@@ -266,17 +267,11 @@ def test_rn501_temperature_comes_from_the_prompt_or_defaults_to_zero() -> None:
     assert DEFAULT_TEMPERATURE == 0.0
     assert client.records[0].temperature == 0.0
 
-    warm = Prompt(
-        name="sample_note",
-        version="sample_note@v1",
-        sha256=_prompt().sha256,
-        text=_prompt().text,
-        person_variables=_prompt().person_variables,
-        variables=_prompt().variables,
-        temperature=0.5,
-    )
-    _call(client, warm)
-    assert client.records[1].temperature == 0.5
+    warm_client = RecordingClient(FakeClient({"warm_note": VALID}), monotonic=_Clock())
+    warm = load_prompt("warm_note", directory=FIXTURES)
+    assert warm.temperature == 0.5
+    _call(warm_client, warm)
+    assert warm_client.records[0].temperature == 0.5
 
 
 # ---------------------------------------------------------------- RN-804
@@ -311,3 +306,174 @@ def test_schema_model_forbids_extra_fields_and_is_frozen_and_strict() -> None:
     note = _Note(summary="Synthetic summary", count=2)
     with pytest.raises(ValidationError):
         note.count = 3
+
+
+# ------------------------------------------------------------ RN-204: forged prompts (05.4 review)
+
+
+def _forged(**changes: object) -> Prompt:
+    """A prompt built by hand that declares no person variable, so raw text would pass."""
+    real = _prompt()
+    values: dict[str, object] = {
+        "name": real.name,
+        "version": real.version,
+        "sha256": real.sha256,
+        "text": "Forged instructions. {{note}} Answer in {{language}}.",
+        "person_variables": frozenset(),
+        "variables": frozenset({"note", "language"}),
+        "temperature": None,
+        **changes,
+    }
+    return Prompt(**values)  # type: ignore[arg-type]
+
+
+RAW_VARIABLES = {"note": PERSON, "language": LANGUAGE}
+
+
+def test_rn204_a_prompt_built_by_hand_is_refused_before_anything_is_sent() -> None:
+    client = _recorder(VALID)
+
+    with pytest.raises(PromptError, match="load_prompt"):
+        call_with_schema(client, _forged(), RAW_VARIABLES, _Note, model=MODEL)
+
+    assert client.records == ()
+
+
+def test_rn204_a_hand_built_copy_of_a_loaded_prompt_is_refused() -> None:
+    real = _prompt()
+    copy = _forged(text=real.text, person_variables=real.person_variables, variables=real.variables)
+    client = _recorder(VALID)
+
+    with pytest.raises(PromptError, match="load_prompt"):
+        call_with_schema(client, copy, _variables(), _Note, model=MODEL)
+
+    assert client.records == ()
+
+
+def test_rn204_a_replaced_prompt_is_refused_before_anything_is_sent() -> None:
+    forged = dataclasses.replace(_prompt(), person_variables=frozenset())
+    client = _recorder(VALID)
+
+    with pytest.raises(PromptError, match="load_prompt"):
+        call_with_schema(client, forged, RAW_VARIABLES, _Note, model=MODEL)
+
+    assert client.records == ()
+
+
+def test_rn204_a_loaded_prompt_changed_in_place_is_refused() -> None:
+    prompt = _prompt()
+    object.__setattr__(prompt, "person_variables", frozenset())
+    client = _recorder(VALID)
+
+    with pytest.raises(PromptError, match="load_prompt"):
+        call_with_schema(client, prompt, RAW_VARIABLES, _Note, model=MODEL)
+
+    assert client.records == ()
+
+
+def test_rn204_the_same_prompt_can_be_loaded_and_used_many_times() -> None:
+    client = _recorder(VALID, VALID)
+    first, second = _prompt(), _prompt()
+
+    assert _call(client, first).ok
+    assert _call(client, second).ok
+
+
+# ------------------------------------------------------------ RN-306: closed schemas (05.4 review)
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        ConfigDict(extra="allow"),
+        ConfigDict(extra="ignore"),
+        ConfigDict(strict=False),
+        ConfigDict(frozen=False),
+        ConfigDict(hide_input_in_errors=False),
+    ],
+)
+def test_rn306_a_schema_cannot_loosen_the_base_config(config: ConfigDict) -> None:
+    with pytest.raises(TypeError, match="model_config"):
+
+        class _Loosened(SchemaModel):
+            model_config = config
+            summary: str
+
+
+def test_rn804_a_schema_cannot_override_repr_or_str() -> None:
+    with pytest.raises(TypeError, match="__repr__"):
+
+        class _Chatty(SchemaModel):
+            summary: str
+
+            def __repr__(self) -> str:
+                return self.summary
+
+    with pytest.raises(TypeError, match="__str__"):
+
+        class _Talkative(SchemaModel):
+            summary: str
+
+            def __str__(self) -> str:
+                return self.summary
+
+
+class _LooseItem(BaseModel):
+    summary: str
+
+
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        _LooseItem,
+        list[_LooseItem],
+        tuple[_LooseItem, ...],
+        _LooseItem | None,
+        int | _LooseItem,
+        dict[str, _LooseItem],
+        tuple[int, list[_LooseItem | None]],
+    ],
+)
+def test_rn306_every_nested_model_must_be_a_schema_model(annotation: object) -> None:
+    with pytest.raises(TypeError, match="SchemaModel"):
+        type(
+            "_Nested",
+            (SchemaModel,),
+            {"__annotations__": {"item": annotation}, "__module__": __name__},
+        )
+
+
+class _Item(SchemaModel):
+    summary: str
+
+
+class _Outer(SchemaModel):
+    items: tuple[_Item, ...]
+    best: _Item | None
+    by_key: dict[str, list[_Item]]
+
+
+def test_rn306_nested_schema_models_are_accepted_and_validated() -> None:
+    client = RecordingClient(
+        FakeClient({"sample_note": '{"items": [{"summary": "a"}], "best": null, "by_key": {}}'}),
+        monotonic=_Clock(),
+    )
+
+    result = call_with_schema(client, _prompt(), _variables(), _Outer, model=MODEL)
+
+    assert result.ok
+    assert result.value is not None
+    assert result.value.items == (_Item(summary="a"),)
+
+
+def test_rn306_a_config_loosened_after_the_class_is_refused_at_call_time() -> None:
+    class _Later(SchemaModel):
+        summary: str
+
+    _Later.model_config["extra"] = "allow"
+    client = _recorder(VALID)
+
+    with pytest.raises(TypeError, match="model_config"):
+        call_with_schema(client, _prompt(), _variables(), _Later, model=MODEL)  # type: ignore[type-var]
+
+    assert client.records == ()

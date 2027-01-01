@@ -11,6 +11,7 @@ from collections.abc import Iterator
 import pytest
 
 from gradus.adapters.llm.client import (
+    _REQUEST_KEY,
     ClientError,
     ClientRequest,
     ClientResponse,
@@ -41,11 +42,14 @@ class _Ticks:
 def _request(*texts: str, prompt: str = "matrix_assessment", model: str = "m-1") -> ClientRequest:
     roles = [Role.SYSTEM, *[Role.USER] * (len(texts) - 1)]
     return ClientRequest(
+        key=_REQUEST_KEY,
         prompt_name=prompt,
         prompt_version=f"{prompt}@v1",
         prompt_fingerprint=f"{prompt}@v1#0123456789ab",
         model=model,
-        messages=tuple(Message(role, text) for role, text in zip(roles, texts, strict=True)),
+        messages=tuple(
+            Message(role, text, key=_REQUEST_KEY) for role, text in zip(roles, texts, strict=True)
+        ),
         temperature=0.0,
     )
 

@@ -58,11 +58,15 @@ def _require_id(name: str, value: object) -> None:
         raise ValueError(f"{name} must be a non-blank ID")
 
 
-_HASH_PREFIX = re.compile(r"[0-9a-f]{8,64}")
+FINGERPRINT_HASH_LENGTH = 12
+"""Twin of `adapters/llm/prompts._SHORT_HASH` and `adapters/llm/client.FINGERPRINT_HASH_LENGTH`
+(the port cannot import the adapter; `tests/adapters/llm/test_client.py` ties them)."""
+
+_HASH_PREFIX = re.compile(rf"[0-9a-f]{{{FINGERPRINT_HASH_LENGTH}}}")
 
 
 def _require_fingerprint(version: object, fingerprint: object) -> None:
-    """RN-908 (task 05.4): `<prompt_version>#<lowercase sha256 prefix>`."""
+    """RN-908 (task 05.4): `<prompt_version>#<first 12 hex digits of the sha256>`."""
     prefix = f"{version}#"
     if (
         not isinstance(fingerprint, str)

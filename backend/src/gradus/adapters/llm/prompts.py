@@ -40,6 +40,7 @@ This module only reads files; it writes nothing to disk (RN-208).
 import hashlib
 import json
 import re
+import weakref
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,6 +61,8 @@ _HEADER_LINE: Final = re.compile(r"([a-z_]+):(.*)")
 _TEMPERATURE: Final = re.compile(r"(?:0|1|2)(?:\.[0-9]+)?", re.ASCII)
 _MAX_TEMPERATURE: Final = 2.0
 _SHORT_HASH: Final = 12
+"""Hex digits of the sha256 in a fingerprint. Twins: `client.FINGERPRINT_HASH_LENGTH` and
+`ports.llm.FINGERPRINT_HASH_LENGTH` (tied by `tests/adapters/llm/test_client.py`)."""
 _REPR_HASH: Final = 8
 _IDENTIFIER: Final = re.compile(r"[a-z][a-z0-9_]*")
 _VERSION_FILE: Final = re.compile(r"v([1-9][0-9]*)\.md")
@@ -73,7 +76,7 @@ class PromptError(ValueError):
     """A prompt or the registry is invalid: the message names files, names and versions only."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, weakref_slot=True)
 class Prompt:
     """RN-908: one registered prompt version.
 
@@ -81,6 +84,10 @@ class Prompt:
     `fingerprint` is `name@vN#<sha256[:12]>`, which changes even on an in-place edit.
     `person_variables` are the variables declared in the header as the person's text (RN-204);
     `variables` are all the placeholders of `text`; `temperature` is the header's value, or None.
+
+    RN-204 (05.4 privacy review): only a `Prompt` issued by `load_prompt`, unchanged since, can
+    be rendered. One built by hand, by `dataclasses.replace` or changed with `object.__setattr__`
+    is refused by `render`, because its person variables would be whatever its builder chose.
     """
 
     name: str
@@ -134,6 +141,50 @@ def _fingerprint(version: str, sha256: str) -> str:
     return f"{version}#{sha256[:_SHORT_HASH]}"
 
 
+# ---------------------------------------------------------------- issued prompts (RN-204)
+
+_Snapshot = tuple[str, str, str, str, frozenset[str], frozenset[str], float | None]
+
+_ISSUED: Final[dict[int, tuple[weakref.ref[Prompt], _Snapshot]]] = {}
+"""RN-204: every `Prompt` that `load_prompt` returned and that is still alive, by `id`, with a
+snapshot of its fields. In memory only; an entry leaves with its prompt."""
+
+
+def _snapshot(prompt: Prompt) -> _Snapshot:
+    return (
+        prompt.name,
+        prompt.version,
+        prompt.sha256,
+        prompt.text,
+        prompt.person_variables,
+        prompt.variables,
+        prompt.temperature,
+    )
+
+
+def _issue(prompt: Prompt) -> Prompt:
+    """Registers a prompt that `load_prompt` built from a checked file."""
+    key = id(prompt)
+
+    def forget(reference: weakref.ref[Prompt]) -> None:
+        entry = _ISSUED.get(key)
+        if entry is not None and entry[0] is reference:
+            del _ISSUED[key]
+
+    _ISSUED[key] = (weakref.ref(prompt, forget), _snapshot(prompt))
+    return prompt
+
+
+def require_issued(prompt: object) -> None:
+    """RN-204: raises `PromptError` unless `prompt` is a `Prompt` that `load_prompt` returned,
+    unchanged since (same object and same fields)."""
+    entry = _ISSUED.get(id(prompt)) if isinstance(prompt, Prompt) else None
+    if (
+        entry is None or entry[0]() is not prompt or entry[1] != _snapshot(prompt)  # type: ignore[arg-type]
+    ):
+        raise PromptError("a prompt must come from load_prompt, unchanged")
+
+
 # ---------------------------------------------------------------- loading
 
 
@@ -169,7 +220,7 @@ def load_prompt(
             f"{relative}: sha256 differs from {REGISTRY_FILE} "
             "(a changed prompt needs a new version)"
         )
-    return _parse(name, number, content, relative)
+    return _issue(_parse(name, number, content, relative))
 
 
 def _reject_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -347,8 +398,10 @@ def render(prompt: Prompt, variables: Mapping[str, object]) -> RenderedPrompt:
     subclass (an `AnonymizedText` there means the header failed to declare it). Raw person text
     in an undeclared slot passes: see the module docstring. Values are inserted as they are, in
     one pass, so a `{{...}}` inside a value is not expanded. Errors name variables and types,
-    never values (RN-804).
+    never values (RN-804). Raises `PromptError` for a prompt that `load_prompt` did not issue or
+    that was changed after (RN-204), before looking at the variables.
     """
+    require_issued(prompt)
     given = set(variables)
     missing = prompt.variables - given
     if missing:

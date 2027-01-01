@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from gradus.adapters.llm.client import (
+    _REQUEST_KEY,
     ClientError,
     ClientRequest,
     LLMClient,
@@ -25,11 +26,14 @@ FAKE_MODULE = SOURCE / "adapters" / "llm" / "fake.py"
 
 def _request(prompt: str, *texts: str) -> ClientRequest:
     return ClientRequest(
+        key=_REQUEST_KEY,
         prompt_name=prompt,
         prompt_version=f"{prompt}@v1",
         prompt_fingerprint=f"{prompt}@v1#0123456789ab",
         model="m-1",
-        messages=tuple(Message(Role.USER, text) for text in texts or ("Synthetic text",)),
+        messages=tuple(
+            Message(Role.USER, text, key=_REQUEST_KEY) for text in texts or ("Synthetic text",)
+        ),
         temperature=0.0,
     )
 
