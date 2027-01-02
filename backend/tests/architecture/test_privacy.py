@@ -11,8 +11,9 @@ Static (AST) checks over the source folders that handle the resume and the anony
   it; application logs with IDs only come in stage 8.
 - RN-205: `AnonymizedText` is only built in `adapters/anonymization` (no call, alias, subclass,
   cast, pydantic model field, `dataclasses.replace`/`copy.replace` or `__setattr__` outside it).
-- RN-803: the anonymizer's context and result stay out of `adapters/llm` and
-  `adapters/persistence`.
+- RN-803: the anonymizer's context and result, and the `SessionMemory` that holds them (task
+  04.13), stay out of `adapters/llm` and `adapters/persistence`; `adapters/persistence` never
+  calls `dataclasses.asdict`/`astuple`, which would turn any of them into storable data.
 
 A folder that does not exist yet has no files and passes; the guards protect the tasks that
 create it, and a folder test keeps a typo from making a guard vacuous. Every checker is proven on
@@ -68,6 +69,11 @@ ALWAYS_MUTATION_CHECKED = ("adapters/llm", "use_cases")
 
 CONTEXT_FREE_FOLDERS = ("adapters/llm", "adapters/persistence")
 """RN-803: folders that never see the anonymizer's context (marker map, name parts, links)."""
+
+PERSISTENCE_FOLDERS = ("adapters/persistence",)
+"""RN-803 (task 04.13, from the 04.2 review): folders that never call `dataclasses.asdict` or
+`astuple`. The context and the session memory refuse pickling and `copy`, but `asdict` would
+still read the fields of any dataclass that holds them (a stage 8 deliverable, task 08.1)."""
 
 ADAPTERS_WITHOUT_RESUME_TEXT = frozenset({"lists", "matrices", "references", "texts", "web_search"})
 """Adapter folders that never receive the resume's text, so no privacy guard scans them. A new
@@ -596,6 +602,13 @@ def _is_star_import_of_anonymizer(node: ast.AST, package: str | None) -> bool:
     return module.split(".")[-1] == "anonymizer" and any(a.name == "*" for a in node.names)
 
 
+def _is_star_import_of_session_memory(node: ast.ImportFrom, package: str | None) -> bool:
+    """`from gradus.use_cases.session_memory import *` (relative forms resolved), which brings
+    `SessionMemory` in without naming it (task 04.13)."""
+    module = _absolute_module(node, package) or node.module or ""
+    return module.split(".")[-1] == "session_memory" and any(a.name == "*" for a in node.names)
+
+
 def _imports_anonymizer_module(node: ast.AST, package: str | None) -> bool:
     """`import gradus.ports.anonymizer` or `from gradus.ports import anonymizer`, relative
     forms resolved: the whole module, through which every type is reachable."""
@@ -663,6 +676,8 @@ def find_anonymized_text_construction(
             )
             if _is_star_import_of_anonymizer(node, package):
                 violations.append((node.lineno, "star import from the anonymizer port"))
+            if _is_star_import_of_session_memory(node, package):
+                violations.append((node.lineno, "star import from the session memory"))
         elif isinstance(node, ast.ClassDef):
             if node.name == ANONYMIZED_TEXT and not defines_it:
                 violations.append((node.lineno, "defines another class named AnonymizedText"))
@@ -748,7 +763,9 @@ def find_anonymized_text_mutation(tree: ast.Module, package: str | None = None) 
 
 # ---------------------------------------------------------------- RN-803: context and result
 
-CONTEXT_TYPES = ("AnonymizationContext", "AnonymizationResult")
+CONTEXT_TYPES = ("AnonymizationContext", "AnonymizationResult", "SessionMemory")
+"""RN-803: the anonymizer's context and result, and the session memory that holds the context
+and the anonymized resume (task 04.13)."""
 
 
 def find_context_or_result(tree: ast.Module, package: str | None = None) -> list[Violation]:
@@ -772,6 +789,8 @@ def find_context_or_result(tree: ast.Module, package: str | None = None) -> list
             )
             if _is_star_import_of_anonymizer(node, package):
                 violations.append((node.lineno, "star import from the anonymizer port"))
+            if _is_star_import_of_session_memory(node, package):
+                violations.append((node.lineno, "star import from the session memory"))
         elif isinstance(node, ast.Name | ast.Attribute):
             found = next((name for name in CONTEXT_TYPES if _mentions(node, name)), None)
             if found:
@@ -780,6 +799,32 @@ def find_context_or_result(tree: ast.Module, package: str | None = None) -> list
             violations.append((node.lineno, f"reaches {found} by its name in a string"))
         elif id(node) in annotations and any(_mentions(node, name) for name in CONTEXT_TYPES):
             violations.append((line, "names the context or result in an annotation"))
+    return sorted(violations)
+
+
+# ---------------------------------------------------------------- RN-803: dataclass dumps
+
+DATACLASS_DUMPS = {"dataclasses.asdict", "dataclasses.astuple"}
+
+
+def find_dataclass_dump(tree: ast.Module, package: str | None = None) -> list[Violation]:
+    """RN-803: any reference to `dataclasses.asdict` or `astuple` (imported, aliased or reached
+    by its name in a string), as (line, reason)."""
+    names = _Names(tree, package)
+    violations: list[Violation] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and _absolute_module(node, package) == "dataclasses":
+            violations.extend(
+                (node.lineno, f"imports dataclasses.{alias.name}")
+                for alias in node.names
+                if alias.name in {"asdict", "astuple", "*"}
+            )
+        elif isinstance(node, ast.Attribute) and names.qualified(node) in DATACLASS_DUMPS:
+            violations.append((node.lineno, f"uses {names.qualified(node)}"))
+        elif isinstance(node, ast.Call) and (
+            found := _string_lookup(node, names, ("asdict", "astuple"))
+        ):
+            violations.append((node.lineno, f"reaches {found} by its name in a string"))
     return sorted(violations)
 
 
@@ -978,6 +1023,16 @@ def test_rn205_anonymized_text_is_only_built_in_the_anonymizer() -> None:
 def test_rn803_context_and_result_stay_out_of_llm_and_persistence() -> None:
     violations = _report(_python_files(CONTEXT_FREE_FOLDERS), find_context_or_result)
     assert not violations, "RN-803: the marker map stays in memory:\n" + "\n".join(violations)
+
+
+def test_rn803_persistence_does_not_dump_dataclasses() -> None:
+    violations = _report(_python_files(PERSISTENCE_FOLDERS), find_dataclass_dump)
+    assert not violations, "RN-803: no asdict/astuple in persistence:\n" + "\n".join(violations)
+
+
+def test_rn803_persistence_folders_are_context_free() -> None:
+    """The dump guard covers a folder the context guard also covers."""
+    assert set(PERSISTENCE_FOLDERS) <= set(CONTEXT_FREE_FOLDERS)
 
 
 # ---------------------------------------------------------------- the checkers, on snippets
@@ -1383,6 +1438,12 @@ CONTEXT_USES = {
     "getattr_by_name": "getattr(module, 'AnonymizationContext')",
     "star_import": "from gradus.ports.anonymizer import *",
     "relative_star_import": "from ...ports.anonymizer import *",
+    "import_session_memory": "from gradus.use_cases.session_memory import SessionMemory",
+    "session_memory_attribute": "x = session_memory.SessionMemory",
+    "session_memory_annotation": "def save(memory: 'SessionMemory') -> None: ...",
+    "session_memory_by_name": "getattr(module, 'SessionMemory')",
+    "session_memory_star_import": "from gradus.use_cases.session_memory import *",
+    "relative_session_memory_star_import": "from ...use_cases.session_memory import *",
 }
 
 CONTEXT_ALLOWED = {
@@ -1403,6 +1464,37 @@ def test_rn803_checker_flags_each_use_of_context_or_result(source: str) -> None:
 @pytest.mark.parametrize("source", CONTEXT_ALLOWED.values(), ids=CONTEXT_ALLOWED.keys())
 def test_rn803_checker_allows_the_anonymized_text_alone(source: str) -> None:
     assert _check(find_context_or_result, source) == []
+
+
+DATACLASS_DUMP_USES = {
+    "attribute": "import dataclasses\ndataclasses.asdict(row)",
+    "astuple_attribute": "import dataclasses\ndataclasses.astuple(row)",
+    "module_alias": "import dataclasses as dc\ndc.asdict(row)",
+    "from_import": "from dataclasses import asdict",
+    "from_import_alias": "from dataclasses import astuple as t",
+    "star_import": "from dataclasses import *",
+    "getattr_by_name": "import dataclasses\ngetattr(dataclasses, 'asdict')(row)",
+    "reference_without_call": "import dataclasses\ndump = dataclasses.asdict",
+}
+
+DATACLASS_DUMP_ALLOWED = {
+    "dataclass_decorator": "from dataclasses import dataclass, field, fields",
+    "fields": "import dataclasses\nnames = [f.name for f in dataclasses.fields(row)]",
+    "own_method": "row.asdict()",
+    "docstring": '"""Never dataclasses.asdict (RN-803)."""',
+}
+
+
+@pytest.mark.parametrize("source", DATACLASS_DUMP_USES.values(), ids=DATACLASS_DUMP_USES.keys())
+def test_rn803_checker_flags_each_dataclass_dump(source: str) -> None:
+    assert _check(find_dataclass_dump, source)
+
+
+@pytest.mark.parametrize(
+    "source", DATACLASS_DUMP_ALLOWED.values(), ids=DATACLASS_DUMP_ALLOWED.keys()
+)
+def test_rn803_checker_allows_other_dataclass_helpers(source: str) -> None:
+    assert _check(find_dataclass_dump, source) == []
 
 
 def test_rn208_guard_scans_nested_modules_and_skips_missing_folders(
