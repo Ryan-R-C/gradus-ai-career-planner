@@ -22,7 +22,7 @@ After each merge, the next PR's base moves to `main`.
 ## Blockers and questions for the author
 
 - 02.7: the author downloads the CBO CSVs and the ESCO package; 02.8 to 02.11 and 03.2 follow.
-- Open rule questions: #102, #108, #112, #113, #116, #117, #121, #129, #131, #133, #134, #140 (message language), #141 (resume without a name).
+- Open rule questions: #108, #112, #113, #116, #117, #121, #129, #131, #133, #134, #140 (message language), #141 (resume without a name).
 
 ## Trama
 

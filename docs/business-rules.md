@@ -4,7 +4,7 @@
 
 Version 1.0 · 2026-11-30 · Origin: [product questions document](https://claude.ai/artifact/P3VykNyLfNvZ9VhiCX4apQ) (10 blocking decisions and the "Questões detalhadas" tab, closed on 2026-11-30).
 
-> This file is the source of the rules. [`docs/regras-de-negocio.md`](regras-de-negocio.md) is its Portuguese translation: whoever changes one version changes the other in the same PR, and if the two ever disagree, this file prevails. Until 2026-12-19 the Portuguese version was the source; when the roles were swapped, this file was checked against it rule by rule. Identifiers (entities, fields, enum values and parameters) use the names in the code; [`docs/glossary.md`](glossary.md) maps each one to the name used in the Portuguese version. Rule IDs (`RN-xxx`), `[Q x.y]` references, data IDs (`TEC_DEV`, `GEN_1`), the anonymizer's markers (`[NOME]`, `[LINK_n]`) and the `[preencher]` and `{provedor}` placeholders are the same in both versions. Interface texts quoted in the rules (labels, notes and messages) are given here in English and in the Portuguese version in Portuguese: each version is the reference for the interface text in its language (RN-812), and RN-807 gives both texts word for word in both files.
+> This file is the source of the rules. [`docs/regras-de-negocio.md`](regras-de-negocio.md) is its Portuguese translation: whoever changes one version changes the other in the same PR, and if the two ever disagree, this file prevails. Until 2026-12-19 the Portuguese version was the source; when the roles were swapped, this file was checked against it rule by rule. Identifiers (entities, fields, enum values and parameters) use the names in the code; [`docs/glossary.md`](glossary.md) maps each one to the name used in the Portuguese version. Rule IDs (`RN-xxx`), `[Q x.y]` references (a `#n` after the Q numbers cites the author's later answer in that GitHub issue), data IDs (`TEC_DEV`, `GEN_1`), the anonymizer's markers (`[NOME]`, `[LINK_n]`) and the `[preencher]` and `{provedor}` placeholders are the same in both versions. Interface texts quoted in the rules (labels, notes and messages) are given here in English and in the Portuguese version in Portuguese: each version is the reference for the interface text in its language (RN-812), and RN-807 gives both texts word for word in both files.
 
 This file is the specification of the system's behavior. Each rule has a stable ID (`RN-xxx`), and the code and the tests that implement it cite that ID. Changing a rule is a product decision: this file is updated first, then the code.
 
@@ -421,7 +421,7 @@ accepted_level = min(proposed_level, indicator_level, RN-303_cap)
 
 **RN-511 — Follow-up.** [Q 5.5] Each gap gets at most `MAX_FOLLOW_UPS` extra question. Every question, follow-ups included, counts in `questions_asked`.
 
-**RN-512 — Resume adjustment from the conversation.** [Q 5.7, 5.8] Every conversation evidence accepted in steps 2 and 3 of RN-510 generates a RESUME_ADJUSTMENT item in the plan, even when the gap remains.
+**RN-512 — Resume adjustment from the conversation.** [Q 5.7, 5.8, #102] Every conversation evidence accepted in steps 2 and 3 of RN-510 generates a RESUME_ADJUSTMENT item in the plan, even when the gap remains; after a goal change (RN-514), only if the competency is a gap in the new gap map (RN-604).
 
 **RN-513 — Unresolved gaps.** PENDING or UNCLASSIFIED gaps at the end of the interview go to "to confirm" in the plan (RN-609).
 
@@ -437,7 +437,7 @@ accepted_level = min(proposed_level, indicator_level, RN-303_cap)
 
 **RN-603 — Horizon.** [Q 6.2, 4.12] `horizon_weeks` = min(`HORIZON_WEEKS`, `deadline_months` × 4).
 
-**RN-604 — Resume adjustments.** [Q 6.4] One item per conversation evidence (RN-512), up to `MAX_RESUME_ADJUSTMENTS` items, the highest-priority ones. The suggested text uses only facts from the excerpt and the example. The code checks: every number in the suggested text MUST appear in the excerpt; a number that does not appear is replaced with `[preencher]`. The system MUST NOT generate the whole resume. Adjustments get no hours and stay in week 1.
+**RN-604 — Resume adjustments.** [Q 6.4, #102] One item per conversation evidence (RN-512), up to `MAX_RESUME_ADJUSTMENTS` items, the highest-priority ones: in RN-505's order and, last, in the order in which the interview accepted the evidence. After a goal change (RN-514), evidence for a competency that is not a gap in the new gap map generates no item. The suggested text uses only facts from the excerpt and the example. The code checks: every number in the suggested text MUST appear in the excerpt; a number that does not appear is replaced with `[preencher]`. The system MUST NOT generate the whole resume. Adjustments get no hours and stay in week 1.
 
 **RN-605 — Proofs to build.** [Q 6.5, 6.6] One item per EVIDENCE gap. The LLM chooses a proof type among the matrix's `proof_types` (in a draft, those in `data/default_proof_types.yaml`) and describes a concrete proof, with an observable `done_criterion`. A certification with a proper name MAY only appear if it comes from a resource accepted by RN-607; otherwise, the text says "a certification recognized in the area".
 
