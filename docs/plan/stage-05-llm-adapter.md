@@ -204,6 +204,9 @@ provider.
     network port used).
   - Implementation: `confirm_proofs(profile, memory, confirmations)` in
     `use_cases/analyze_resume.py`; the URL comes from the `SessionMemory` map, never from the LLM.
+  - Note (from 04.10): the composition root loads the table
+    (`adapters/anonymization/proof_domains.py`, `load_proof_domains`) and hands the
+    `ProofDomainTable` to the use case; the kind is computed with `domain.proofs.classify_url`.
   - Done when: the tests pass.
 
 - [ ] **05.9 Free editing and profile confirmation** · RN-309 · Size S · Depends on: 05.7

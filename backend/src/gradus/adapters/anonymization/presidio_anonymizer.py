@@ -4,10 +4,10 @@ technical decisions 6 to 9; docs/adr/0006).
 What is replaced, in three passes over the text, in decision 7 order:
 
 1. URL and email, whole, by regular expression, before anything else (decision 7), so that a
-   name inside them disappears with them. A URL with a scheme (`https://...`) or starting with
-   `www.` becomes `[LINK_n]`, numbered by the session context: a URL the context already has
-   keeps its number, a new one gets the next (RN-206). Where the two overlap, the longer span
-   wins.
+   name inside them disappears with them. A URL (with a scheme, starting with `www.` or written
+   as `host.tld` followed by a path, query, fragment or port; `links.py`, task 04.10) becomes
+   `[LINK_n]`, numbered by the session context: a URL the context already has keeps its number,
+   a new one gets the next (RN-206). Where the two overlap, the longer span wins.
 2. Documents and phone numbers (task 04.8), with Gradus's recognizers in `recognizers.py`
    (CPF, RG and phone by layout; CNH, passport and professional registration after a context
    word), on the text of pass 1: a document becomes `[DOCUMENTO]` and a phone `[TELEFONE]`. A
@@ -24,8 +24,8 @@ on (RN-205). It stays broader than pass 2 (any run of nine digits or more), so a
 recognizers miss still fails, on the safe side.
 
 Seams for the later tasks: address and birth (04.9) are recognizers added to `_registry` and to
-pass 2's order; URLs without a scheme, the link kind and
-`data/proof_domains.yaml` (04.10) replace `_LINK` and `_link_number`; the name learned from the
+pass 2's order; the links, their numbering and their kind live in `links.py` and
+`proof_domains.py` (04.10); the name learned from the
 resume (04.12) uses `context.name_parts`, which this task keeps unchanged.
 
 Engine: one Presidio `AnalyzerEngine` per spaCy model, so per language (decision 6), built lazily
@@ -69,6 +69,7 @@ from presidio_analyzer.nlp_engine import NerModelConfiguration, NlpArtifacts, Sp
 from presidio_analyzer.predefined_recognizers import SpacyRecognizer
 from spacy.language import Language
 
+from gradus.adapters.anonymization.links import find_links, link_number
 from gradus.adapters.anonymization.recognizers import (
     DOCUMENT_ENTITY,
     PHONE_ENTITY,
@@ -130,14 +131,7 @@ ignored (the labels listed in each model's meta.json, version 3.8.0)."""
 _EMAIL: Final = re.compile(r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}")
 """RN-204: an email address (Unicode letters allowed in the local part and the domain)."""
 
-_LINK: Final = re.compile(r"(?:\b[a-z][a-z0-9+.-]*://|\bwww\.)[^\s<>\"']+", re.IGNORECASE)
-"""RN-206: a URL with a scheme or starting with `www.`. URLs without either (`domain.tld/path`)
-come in task 04.10."""
-
 _LINE: Final = re.compile(r"[^\r\n]+")
-
-_TRAILING: Final = ".,;:!?)]}>'\""
-"""Punctuation that ends a sentence after a URL rather than belonging to it."""
 
 # ---------------------------------------------------------------- final check (decision 8)
 
@@ -150,8 +144,10 @@ _LEFTOVER: Final = re.compile(
             # URL with a scheme or starting with www.
             r"\b[a-z][a-z0-9+.-]*://\S",
             r"\bwww\.\S",
-            # URL without a scheme: host.tld/ ("github.com/name"); task 04.10 replaces these
-            r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/",
+            # URL without a scheme: host.tld/, ?x, #x or :port ("github.com/name",
+            # "joão.example.org/x", "example.org?tab=1"); labels may have accents and "_";
+            # pass 1 replaces these
+            r"(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}(?:/|[?#]\S|:\d{1,5}(?!\d))",
         )
     ),
     re.IGNORECASE,
@@ -241,21 +237,10 @@ class _Span:
         return self.end - self.start
 
 
-def _strip_trailing(text: str, start: int, end: int) -> int:
-    while end > start + 1 and text[end - 1] in _TRAILING:
-        closing = text[end - 1]
-        if closing == ")" and text.count("(", start, end) >= text.count(")", start, end):
-            break
-        end -= 1
-    return end
-
-
 def _find_direct_identifiers(text: str) -> list[_Span]:
     """Decision 7: the URL and email spans of `text`, before anything else is looked for."""
     spans = [_Span(m.start(), m.end(), MarkerType.EMAIL) for m in _EMAIL.finditer(text)]
-    for match in _LINK.finditer(text):
-        end = _strip_trailing(text, match.start(), match.end())
-        spans.append(_Span(match.start(), end, MarkerType.LINK))
+    spans.extend(_Span(start, end, MarkerType.LINK) for start, end in find_links(text))
     return spans
 
 
@@ -273,13 +258,6 @@ def _without_overlaps(spans: Iterable[_Span]) -> list[_Span]:
     return sorted(kept, key=lambda s: s.start)
 
 
-def _link_number(url: str, links: list[str]) -> int:
-    """RN-206: the session number of `url`; a new URL gets the next number."""
-    if url not in links:
-        links.append(url)
-    return links.index(url) + 1
-
-
 def _replace_spans(
     text: str, spans: Iterable[_Span], links: list[str], counts: dict[MarkerType, int]
 ) -> tuple[str, list[tuple[int, int]]]:
@@ -292,7 +270,7 @@ def _replace_spans(
     for span in _without_overlaps(spans):
         before = text[position : span.start]
         if span.marker_type is MarkerType.LINK:
-            marker = span.marker_type.marker(_link_number(text[span.start : span.end], links))
+            marker = span.marker_type.marker(link_number(text[span.start : span.end], links))
         else:
             marker = span.marker_type.marker()
         pieces.extend((before, marker))

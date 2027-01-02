@@ -73,7 +73,8 @@ deles tem de ser travada como qualquer outra dependência.
   37 MiB (cerca de 213 MiB de memória residente com os dois, sem o lingua); depois, cerca de 30 ms
   por currículo de 450 caracteres.
 - **Duas passadas.** Primeiro URL e email, por expressão regular, inteiros (decisão 7): uma URL
-  com esquema ou começando com `www.` vira `[LINK_n]` com a numeração da sessão (a URL que o
+  (com esquema, começando com `www.`, ou na forma `host.tld` seguida de `/`, porta, `?` ou `#`;
+  ver `links.py`) vira `[LINK_n]` com a numeração da sessão (a URL que o
   contexto já tem mantém o número), um email vira `[EMAIL]`; na sobreposição, o trecho mais longo
   vence. Depois, as entidades de pessoa do spaCy, pelo Presidio, no texto da primeira passada,
   linha a linha: no texto inteiro o modelo junta uma linha com a seguinte ("nome, quebra de linha,
@@ -83,7 +84,8 @@ deles tem de ser travada como qualquer outra dependência.
 - **Verificação final** (decisão 8): na saída, independente das passadas e mais ampla que elas:
   qualquer `@` ou `＠` de largura total entre dois caracteres que não são espaço (então
   `nome@localhost` e `nome@[192.168.0.1]` também falham); uma URL com esquema, começando com
-  `www.` ou escrita como `host.tld/caminho` (`github.com/nome`, até a tarefa 04.10 substituí-las);
+  `www.` ou escrita como `host.tld/caminho` (`github.com/nome`, que a primeira passada substitui a
+  partir da tarefa 04.10);
   e qualquer sequência de dígitos com espaços, pontos, parênteses, sinais de mais ou hífens entre
   eles, numa linha, com nove dígitos ou mais (um CPF tem 11, um telefone com código do país e DDD
   de 9 a 13; uma sequência mais longa pode esconder um). Períodos, datas e versões ("2019-2022",
@@ -137,11 +139,14 @@ deles tem de ser travada como qualquer outra dependência.
 
 ### Para as próximas tarefas
 
-A numeração `[LINK_n]` já existe (`_link_number`, em ordem de aparição, continuando os links do
-contexto); a tarefa 04.10 a reaproveita e normaliza o que conta como a mesma URL (maiúsculas no
-host, barra final).
-URLs sem esquema, o tipo do link e `data/proof_domains.yaml` (04.10); endereço e data de
-nascimento (04.9); o nome aprendido do currículo e suas partes no
+Os links estão feitos (tarefa 04.10, `links.py`): uma URL com esquema, começando com `www.` ou
+escrita como `host.tld` seguido de caminho, consulta, fragmento ou porta (rótulos com acentos e
+`_` incluídos; a verificação final usa a mesma forma; um domínio sozinho espera a #133) vira
+`[LINK_n]`, numerada em ordem de aparição e continuando os links do contexto; a mesma URL mantém
+o número ignorando só maiúsculas no esquema e no host e uma barra final. O tipo vem do host e de
+`data/proof_domains.yaml` (`proof_domains.py`) pela função pura `domain/proofs.classify_url`; a
+tabela é preenchida na tarefa 04.11.
+Ainda por vir: endereço e data de nascimento (04.9); o nome aprendido do currículo e suas partes no
 contexto (04.12). Elas se encaixam no registro de reconhecedores e na primeira passada.
 
 ## Consequências
