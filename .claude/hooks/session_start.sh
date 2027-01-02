@@ -27,6 +27,11 @@ echo "- Current branch: $branch"
 echo "- Status (docs/STATUS.md):"
 head -n 40 docs/STATUS.md 2>/dev/null | sed '/^$/d; s/^/  /'
 
+if [ -f .claude/MEMORY.md ]; then
+  echo "- Working memory (.claude/MEMORY.md; read it, and update it at the end of each plan step):"
+  head -n 60 .claude/MEMORY.md | sed '/^$/d; s/^/  /'
+fi
+
 if [ ! -f docs/plan/README.md ]; then
   echo "- There is no development plan in docs/plan/ yet. Before writing code, run /plan."
 else
