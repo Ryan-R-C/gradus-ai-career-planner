@@ -109,6 +109,56 @@ to be locked like any other dependency.
   "cell" count only with a colon or a number sign after them, because they are also technology
   words. Periods (two years with any separator), an area code followed by a year range and
   8-digit numbers without a phone word are left alone, so experience numbers stay.
+- **Address, birth date and age** (task 04.9; `AddressRecognizer` and `BirthRecognizer` in
+  `recognizers.py`, in the same pass and under the same overlap rule as documents and phones).
+  Street, number and postal code become `[ENDERECO]`: a street needs its type before the name
+  ("Rua", "Av.", "Travessa", "Alameda", "Rodovia", "Estrada", "Praça"... capitalized or
+  uppercase, since "rua" is an ordinary word; "R", "Al", "Tv", "Trav" without the dot only
+  before a capitalized name) or an English suffix after it ("Street", "Ave", "Road", "Lane",
+  "Drive", "Way"...), and a number ("123", "12A", "1.234") or "s/n" followed by a separator or
+  the end of the line (so "Av. Brasil, 500 leitos" stays). The name may go on to the next line
+  after a connector ("Rua das\nFlores") and the number may be on the next line; "123, Rua das
+  Flores" counts at the start of a line or item. After an address label ("Endereço",
+  "Residência", "Endereço residencial", "Address", "Home address"), up to the next non-blank
+  line, the type may be in any case and without its dot and a dash may separate the number. A
+  number shaped like a lone year needs another address signal (label, complement, "nº", state or
+  CEP on the line), so "Projeto Rua Segura, 2019" and "Saks Fifth Avenue, 2019" stay. The
+  complement after the number ("apto 12", "bloco B", "casa 2", "12º andar", "Apt 4B", "Suite
+  210") goes with it. **The neighbourhood stays**, like the city and the state: RN-204 lists only
+  street, number and postal code, and replacing more would be a rule of our own. A postal code is
+  recognized by its 5-3 layout ("01310-100", "01.310-100"), in any layout after "CEP", "código
+  postal", "postal code" or "ZIP", as eight bare digits on a line with a street or a state
+  ("Campinas/SP - 01310100", "São Paulo, SP, 01310100"), as a US ZIP after ", XX" (it wins over a
+  phone of the same shape by its score) and as "PO Box" or "Caixa Postal" with its number.
+  Date of birth and age become `[NASCIMENTO]` only by context: a full date (numeric, with or
+  without spaces around the separators, ISO, "12-mar-1990", "12 de março de 1990", "March 12,
+  1990") after a birth word ("nascimento", "nascido/a em", "DN", "born", "date of birth", "birth
+  year", "DOB"...) on the same line within 40 non-blank characters and with no digit in between,
+  or on the previous non-blank line; the first full date of a personal-information block ("Dados
+  pessoais", "Informações pessoais", "Personal information", "Personal details") until the next
+  section title; a month and year, eight digits ("DN 12031990") or a lone year right after the
+  word or after a place ("Born: Campinas, Brazil, 1990"). The age: with its own words ("32 anos
+  de idade", "32 years old"); after an age label, but not in a range ("Faixa de idade: 25 a 35
+  anos" stays); said of oneself at the end of a sentence or item ("tenho 32 anos."); in
+  parentheses after the birth date; as a whole item of a line ("Campinas, 32 anos") from 14 on
+  (technical choice: below it the item is a duration, "Rua do Hospital, 2 anos"); and as a bare
+  number in a list with a nationality or marital status word ("32, Brazilian, married"). Those
+  words are only context and stay (their removal is #116). The labels stay. "5 anos de
+  experiência", "há 3 anos", "5 years of experience" and the dates of experience and education
+  stay (RN-210: the age is removed, never used). The final check is unchanged (decision 8
+  covers email, URL, CPF and phone only), so for address, CEP, birth date and age the
+  recognizers are the only layer.
+- **Limits of address and birth** (what the recognizers still let through). (1) A street in
+  lowercase without an address label ("rua das flores, 12", "123 maple street"), a street with
+  a complement but no number ("Rua A, casa 3"), a number written in words ("One Maple Street")
+  and a street without type or suffix ("123 Main"). (2) A street whose number is a lone year
+  with no other address signal on its line ("Rua das Acácias, 2015"). (3) Eight bare digits with
+  no street, state or CEP word on their line. (4) A full date with no birth word outside a
+  personal-information block ("12/03/1990" alone in the header). (5) An age written in words
+  ("Idade: trinta e dois anos") and an item "N anos" below 14 without a nationality or marital
+  status word. On the safe side, a street type or suffix with a name and a number followed by a
+  separator is still taken as an address when it is not, and a whole item "N anos" from 14 on
+  (a duration of 15 years) is taken as an age.
 - **Unicode.** The recognizers and the final check run on a folded copy of the text, one
   character for one character so the offsets hold: Unicode dashes (U+2010 to U+2015, U+2212)
   become "-", Unicode spaces (U+00A0, U+2009, U+202F and the other typographic spaces) become
@@ -191,8 +241,8 @@ in order of appearance and continuing the context's links; the same URL keeps it
 ignoring only the case of the scheme and host and one trailing slash. The kind comes from the
 host and `data/proof_domains.yaml` (`proof_domains.py`) through the pure
 `domain/proofs.classify_url`; the table is filled in task 04.11.
-Still to come: address and birth date (04.9), which plug into the registry of recognizers. The
-name learned from the resume is done (task 04.12, above).
+Address, birth date and age are done (task 04.9, above), and so is the name learned from the
+resume (task 04.12, above).
 
 ## Consequences
 
