@@ -41,7 +41,7 @@ implementing, keep the `test_rnXXX_` prefix and the step number.
 | 01 Pure domain and tests | [stage-01](stage-01-pure-domain.md) | 28 | 11 · #2 | — | PENDING |
 | 02 Matrices and references | [stage-02](stage-02-matrices-and-references.md) | 12 | 5 · #3 | 01 (01.1, 01.2, 01.4) | PENDING |
 | 03 Test set, personas and runner | [stage-03](stage-03-test-set.md) | 9 | 3 · #4 | 01, 02 | PENDING |
-| 04 Resume reading and anonymization | [stage-04](stage-04-reading-and-anonymization.md) | 16 | 6 · #5 | 01, 03 | PENDING |
+| 04 Resume reading and anonymization | [stage-04](stage-04-reading-and-anonymization.md) | 18 | 6 · #5 | 01, 03 | PENDING |
 | 05 LLM adapter | [stage-05](stage-05-llm-adapter.md) | 15 | 6 · #6 | 01 to 04 | PENDING |
 | 06 Interview, evaluation and CI | [stage-06](stage-06-interview-and-evaluation.md) | 13 | 4 · #7 | 01, 03 to 05 | PENDING |
 | 07 Plan and web search | [stage-07](stage-07-plan.md) | 34 | 12 · #8 | 01 to 06 | PENDING |
