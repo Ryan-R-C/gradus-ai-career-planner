@@ -4,25 +4,26 @@ Plain text, committed. Read it at the start of every session; update it in the P
 step (CLAUDE.md, "Memory and compaction"). The full status lives in docs/STATUS.md and in the
 stage files of docs/plan/.
 
-Updated: 2026-12-31
+Updated: 2027-01-01
 
 Where we are
 ------------
-- Stage 04 (resume reading and anonymization). On main: 04.1 to 04.4, 04.6 (partial).
-- In open PRs (stacked): 04.5, 04.7, 04.8, 04.10, 04.12, 04.9, 04.13 (partial, #117), 04.14.
+- Stage 04 (resume reading and anonymization). On main: 04.1 to 04.5, 04.6 (partial).
+- In open PRs (stacked): 04.7, 04.8, 04.10, 04.12, 04.9, 04.13 (partial, #117), 04.14.
+- Stage 05 (LLM adapter). On main: 05.1 to 05.3. In the stack: 05.4.
 
 Open PRs, merge in this order (each is based on the previous one's branch)
 --------------------------------------------------------------------------
-1. #130  04.5  PDF reading (pypdf)                      base: main
-2. #132  04.7  anonymizer base (Presidio, spaCy)
-3. #135  04.8  phone numbers and documents
-4. #136  04.10 links, [LINK_n], kind by domain
-5. #137  04.12 the person's name anywhere in the text
-6. #138  04.9  address, CEP, birth date and age
-7. #139  04.13 prepare_resume and SessionMemory (partial: #117)
-8. #142  04.14 messages through the same anonymizer
-9. #143  CLAUDE.md stacking, memory and worktrees
-10. #144 STATUS update
+1. #132  04.7  anonymizer base (Presidio, spaCy)          base: main
+2. #135  04.8  phone numbers and documents
+3. #136  04.10 links, [LINK_n], kind by domain
+4. #137  04.12 the person's name anywhere in the text
+5. #138  04.9  address, CEP, birth date and age
+6. #139  04.13 prepare_resume and SessionMemory (partial: #117)
+7. #142  04.14 messages through the same anonymizer
+8. #143  CLAUDE.md stacking, memory and worktrees
+9. #144  STATUS update
+10. #145 05.4 structured output, one retry, safe failure
 After each merge: retarget the next PR to main and check CI and conflicts.
 
 Next step
@@ -30,6 +31,8 @@ Next step
 - Stage 04 tasks still free: 04.11 (proof domains: data only, each domain with a source page
   checked by hand, needs the author's review). 04.15 needs 03.2 (waits for 02.7); 04.16 needs
   04.15; 04.17 is blocked by #116; 04.18 needs 04.15 and 04.16.
+- Stage 05 next: 05.6 (stage 1 extraction prompt and schema, after 05.4); 05.5 blocked by
+  Q-05-4; 05.12 needs stage 2.
 - Other stages: check docs/plan/README.md for free tasks whose dependencies are on main or in
   the stack (stage 05 after 04; stage 07 tasks).
 

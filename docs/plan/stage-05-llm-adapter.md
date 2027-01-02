@@ -119,7 +119,7 @@ provider.
     version is `name@vN`.
   - Done when: the tests pass.
 
-- [ ] **05.4 Structured output: Pydantic schema, one retry and safe path** · RN-306, RN-501, RN-509, RN-204 · Size M · Depends on: 05.2, 05.3
+- [x] **05.4 Structured output: Pydantic schema, one retry and safe path** · RN-306, RN-501, RN-509, RN-204 · Size M · Depends on: 05.2, 05.3
   - Test first: `test_rn306_invalid_schema_gets_one_retry` (exactly 2 calls);
     `test_rn306_second_failure_returns_failure_without_value` (nothing to assign);
     `test_rn306_output_valid_on_first_try_does_not_repeat`;
@@ -138,6 +138,13 @@ provider.
     (`name@vN#<sha256 prefix>`, from `Prompt`/`RenderedPrompt`), not only `name@vN`, goes into
     the RN-501 cache key and into the `LLMResult` and recorder records, so that an in-place edit
     of a registered prompt cannot hide behind an unchanged version.
+    Done in 05.4 for `ClientRequest`, `CallRecord` and `LLMResult` (`prompt_fingerprint`). No
+    RN-501 cache exists yet: 05.13 keys it by the fingerprint, which the use case must know
+    before the call (the lookup comes first), so 05.13 exposes it through the port.
+    `call_with_schema` takes a keyword `model`, the model name from configuration (RN-908),
+    never from the person. From the 05.4 privacy review: `render` accepts only a `Prompt` issued
+    by `load_prompt` and unchanged; `Message` and `ClientRequest` need the client's private
+    `_REQUEST_KEY` and refuse a second `__init__`; every nested schema model is a `SchemaModel`.
   - Done when: the tests pass.
 
 - [ ] **05.5 Real provider adapter** · RN-501, RN-908 · Size M · Depends on: 05.4 · Blocked by: Q-05-4
@@ -149,6 +156,9 @@ provider.
     the provider's client becomes `ClientError` raised `from None`, with no inner error in
     `__cause__` or in the formatted traceback); an integration test marked
     `llm_integration`, skipped without `LLM_API_KEY`.
+  - Note from 05.4: the retry is the first request plus a second USER message with the fixed
+    instruction, so the provider client must accept (or merge) two consecutive USER messages;
+    test it with the simulated HTTP client.
   - Implementation: ADR "LLM provider and client" with the choice from Q-05-4; `uv add` of the
     client; `adapters/llm/providers/<provider>.py`; selection by `LLM_PROVIDER` and `LLM_MODEL` at
     the composition point, through a literal dict of providers (no `import_module` or
@@ -242,6 +252,10 @@ provider.
     `test_rn209_assessment_schema_has_closed_list_of_fields`;
     `test_rn501_assessment_request_uses_temperature_0`;
     `test_rn501_evidence_cites_resume_excerpt_or_account_evidence_id`.
+  - Note from 05.4: `call_with_schema` uses the prompt header's temperature, or 0 when it has
+    none (stage 5 decision 4). So the assessment prompt's header must say `temperature: 0` or
+    nothing (RN-501); `test_rn501_assessment_request_uses_temperature_0` also loads
+    `matrix_assessment` and checks its `temperature` is 0 or None.
   - Implementation: `prompts/matrix_assessment/v1.md` (competencies, indicators with IDs and
     level, anonymized resume when it exists and account evidence with IDs); schema per
     competency: `competency_id`, `proposed_level`, evidence (resume excerpt or `evidence_id`) and

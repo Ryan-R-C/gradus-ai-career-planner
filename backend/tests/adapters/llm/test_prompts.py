@@ -6,6 +6,8 @@ tasks 05.6, 05.9 and 05.10. Error cases copy the fixture folder to `tmp_path` an
 Synthetic data only (RN-901).
 """
 
+import dataclasses
+import gc
 import hashlib
 import json
 import re
@@ -17,6 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from gradus.adapters.llm import prompts as prompts_module
 from gradus.adapters.llm.prompts import (
     PROMPTS_DIRECTORY,
     Prompt,
@@ -647,3 +650,34 @@ def test_rn901_prompt_repeating_a_case_fails(tmp_path: Path) -> None:
 
 def test_rn901_prompts_do_not_contain_excerpts_from_the_cases() -> None:
     _check_prompts_against_cases(PROMPTS_DIRECTORY, _case_files())
+
+
+# ---------------------------------------------------------------- RN-204: issued prompts (05.4)
+
+
+def test_rn204_render_refuses_a_prompt_not_issued_by_load_prompt() -> None:
+    real = load_prompt("sample_note", version=1, directory=FIXTURES)
+    forged = prompts_module.Prompt(
+        name=real.name,
+        version=real.version,
+        sha256=real.sha256,
+        text=real.text,
+        person_variables=frozenset(),
+        variables=real.variables,
+    )
+
+    with pytest.raises(PromptError, match="load_prompt"):
+        render(forged, {"note": "Synthetic raw text", "language": "English"})
+    with pytest.raises(PromptError, match="load_prompt"):
+        render(dataclasses.replace(real), {"note": AnonymizedText("x"), "language": "English"})
+
+
+def test_rn208_an_issued_prompt_leaves_the_registry_with_the_prompt() -> None:
+    prompt = load_prompt("sample_note", version=1, directory=FIXTURES)
+    key = id(prompt)
+    assert key in prompts_module._ISSUED
+
+    del prompt
+    gc.collect()
+
+    assert key not in prompts_module._ISSUED
