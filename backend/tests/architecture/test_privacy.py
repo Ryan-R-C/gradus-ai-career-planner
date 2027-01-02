@@ -763,9 +763,16 @@ def find_anonymized_text_mutation(tree: ast.Module, package: str | None = None) 
 
 # ---------------------------------------------------------------- RN-803: context and result
 
-CONTEXT_TYPES = ("AnonymizationContext", "AnonymizationResult", "SessionMemory")
-"""RN-803: the anonymizer's context and result, and the session memory that holds the context
-and the anonymized resume (task 04.13)."""
+CONTEXT_TYPES = (
+    "AnonymizationContext",
+    "AnonymizationResult",
+    "SessionMemory",
+    "PreparedResume",
+    "PreparedMessage",
+)
+"""RN-803: the anonymizer's context and result, the session memory that holds the context and
+the anonymized resume (task 04.13), and the use case results that hold the memory
+(`PreparedResume`, 04.13; `PreparedMessage`, 04.14). `AnonymizedMessage` holds no context."""
 
 
 def find_context_or_result(tree: ast.Module, package: str | None = None) -> list[Violation]:
@@ -799,6 +806,50 @@ def find_context_or_result(tree: ast.Module, package: str | None = None) -> list
             violations.append((node.lineno, f"reaches {found} by its name in a string"))
         elif id(node) in annotations and any(_mentions(node, name) for name in CONTEXT_TYPES):
             violations.append((line, "names the context or result in an annotation"))
+    return sorted(violations)
+
+
+# ---------------------------------------------------------------- RN-803: no messages in storage
+
+PERSISTENCE_BANNED_TYPES = ("AnonymizedText", "AnonymizedMessage", "PreparedMessage")
+"""RN-803 (task 04.14, from its privacy review): the full conversation messages, and the full
+resume text (original or anonymized) after the session, are never stored. Persistence never
+names the anonymized text nor the message types: an evidence excerpt is stored as the plain
+`str` of `Evidence.excerpt` (RN-302: after creation, the stored excerpt is the evidence itself),
+so storage needs none of them."""
+
+
+def find_persistence_banned(tree: ast.Module, package: str | None = None) -> list[Violation]:
+    """RN-803: any reference to a type of `PERSISTENCE_BANNED_TYPES` (imported, star-imported
+    from its module, used, named in an annotation or reached by its name in a string), as
+    (line, reason)."""
+    names = _Names(tree, package)
+    annotations = _annotation_ids(tree)
+    violations: list[Violation] = []
+    for node in ast.walk(tree):
+        line = getattr(node, "lineno", 0)
+        if isinstance(node, ast.ImportFrom):
+            violations.extend(
+                (node.lineno, f"imports {alias.name}")
+                for alias in node.names
+                if alias.name in PERSISTENCE_BANNED_TYPES
+            )
+            if _is_star_import_of_anonymizer(node, package):
+                violations.append((node.lineno, "star import from the anonymizer port"))
+            if _is_star_import_of_session_memory(node, package):
+                violations.append((node.lineno, "star import from the session memory"))
+        elif isinstance(node, ast.Name | ast.Attribute):
+            found = next((n for n in PERSISTENCE_BANNED_TYPES if _mentions(node, n)), None)
+            if found:
+                violations.append((node.lineno, f"uses {found}"))
+        elif isinstance(node, ast.Call) and (
+            found := _string_lookup(node, names, PERSISTENCE_BANNED_TYPES)
+        ):
+            violations.append((node.lineno, f"reaches {found} by its name in a string"))
+        elif id(node) in annotations and any(
+            _mentions(node, name) for name in PERSISTENCE_BANNED_TYPES
+        ):
+            violations.append((line, "names a message or anonymized text in an annotation"))
     return sorted(violations)
 
 
@@ -1028,6 +1079,11 @@ def test_rn803_context_and_result_stay_out_of_llm_and_persistence() -> None:
 def test_rn803_persistence_does_not_dump_dataclasses() -> None:
     violations = _report(_python_files(PERSISTENCE_FOLDERS), find_dataclass_dump)
     assert not violations, "RN-803: no asdict/astuple in persistence:\n" + "\n".join(violations)
+
+
+def test_rn803_persistence_does_not_name_messages_or_anonymized_text() -> None:
+    violations = _report(_python_files(PERSISTENCE_FOLDERS), find_persistence_banned)
+    assert not violations, "RN-803: messages are never stored:\n" + "\n".join(violations)
 
 
 def test_rn803_persistence_folders_are_context_free() -> None:
@@ -1444,6 +1500,8 @@ CONTEXT_USES = {
     "session_memory_by_name": "getattr(module, 'SessionMemory')",
     "session_memory_star_import": "from gradus.use_cases.session_memory import *",
     "relative_session_memory_star_import": "from ...use_cases.session_memory import *",
+    "import_prepared_message": "from gradus.use_cases.session_memory import PreparedMessage",
+    "prepared_resume_annotation": "def save(result: 'PreparedResume') -> None: ...",
 }
 
 CONTEXT_ALLOWED = {
@@ -1451,6 +1509,7 @@ CONTEXT_ALLOWED = {
     "relative_anonymized_text_import": "from ...ports.anonymizer import AnonymizedText",
     "anonymized_text_annotation": "def complete(text: AnonymizedText) -> str: ...",
     "failure_import": "from gradus.ports.anonymizer import AnonymizationFailure",
+    "anonymized_message_annotation": "def complete(message: AnonymizedMessage) -> str: ...",
     "other_port_module": "from ...ports import clock",
     "docstring": '"""Never receives the AnonymizationContext (RN-803)."""',
 }
@@ -1464,6 +1523,41 @@ def test_rn803_checker_flags_each_use_of_context_or_result(source: str) -> None:
 @pytest.mark.parametrize("source", CONTEXT_ALLOWED.values(), ids=CONTEXT_ALLOWED.keys())
 def test_rn803_checker_allows_the_anonymized_text_alone(source: str) -> None:
     assert _check(find_context_or_result, source) == []
+
+
+PERSISTENCE_BANNED_USES = {
+    "import_anonymized_text": "from gradus.ports.anonymizer import AnonymizedText",
+    "relative_import_anonymized_text": "from ...ports.anonymizer import AnonymizedText as T",
+    "import_message": "from gradus.use_cases.session_memory import AnonymizedMessage",
+    "import_prepared_message": "from gradus.use_cases.session_memory import PreparedMessage",
+    "attribute": "x = session_memory.AnonymizedMessage",
+    "annotation": "def save(message: AnonymizedMessage) -> None: ...",
+    "string_annotation": "def save(text: 'AnonymizedText') -> None: ...",
+    "getattr_by_name": "getattr(module, 'PreparedMessage')",
+    "star_import_session_memory": "from gradus.use_cases.session_memory import *",
+    "star_import_anonymizer": "from ...ports.anonymizer import *",
+}
+
+PERSISTENCE_BANNED_ALLOWED = {
+    "evidence": "from gradus.domain.models import Evidence",
+    "plain_excerpt": "def save(excerpt: str, source_id: str) -> None: ...",
+    "failure_import": "from gradus.ports.anonymizer import AnonymizationFailure",
+    "docstring": '"""Never stores an AnonymizedMessage (RN-803)."""',
+}
+
+
+@pytest.mark.parametrize(
+    "source", PERSISTENCE_BANNED_USES.values(), ids=PERSISTENCE_BANNED_USES.keys()
+)
+def test_rn803_checker_flags_each_message_type_in_persistence(source: str) -> None:
+    assert _check(find_persistence_banned, source)
+
+
+@pytest.mark.parametrize(
+    "source", PERSISTENCE_BANNED_ALLOWED.values(), ids=PERSISTENCE_BANNED_ALLOWED.keys()
+)
+def test_rn803_checker_allows_plain_excerpts_in_persistence(source: str) -> None:
+    assert _check(find_persistence_banned, source) == []
 
 
 DATACLASS_DUMP_USES = {
