@@ -232,13 +232,35 @@ The scope is large; build a vertical slice first and then widen it.
 Work follows the plan in `docs/plan/` and moves on without supervision. Details in `docs/adr/0002-agent-driven-development.md`.
 
 - **No plan, no code.** If `docs/plan/README.md` does not exist, run `/plan` before anything else.
-- **One task, one branch, one PR.** Use `/next-task`. Branch `stage-NN/<id>-<slug>` from `origin/main` (for example `stage-01/01.9-accepted-level`). Branches opened before 2026-12-19 use `etapa-NN/<id>-<slug>`: keep working on them under that name. Never push to `main` or merge a PR: the author reviews and merges.
+- **One task, one branch, one PR, stacked.** Use `/next-task`. Branch `stage-NN/<id>-<slug>` (for example `stage-01/01.9-accepted-level`) from the branch of the last open PR of the stack, or from `origin/main` when no PR is open (see "Stacked PRs"). Branches opened before 2026-12-19 use `etapa-NN/<id>-<slug>`: keep working on them under that name. Never push to `main` or merge a PR: the author reviews and merges.
 - **Before the PR:** `/verify` passing and review by the `rule-reviewer` subagent and, when there is text from the person, an LLM, persistence, logs or the API, by `privacy-guardian`.
 - **Rule question:** do not invent and do not sit waiting. Open an issue with the "Rule question" template (label `duvida-rn`), mark the task `(blocked by #N)` in the plan and move on with another independent task. The author's answer in a `duvida-rn` issue counts as a decision until the RN is updated.
 - **Commits:** `type(scope): summary (RN-xxx)`, entirely in English, for example `feat(domain): accepted level by the lowest ceiling (RN-304)`. The `(RN-xxx)` suffix goes in when the commit implements or changes a rule.
-- **Conflict with `main`:** prefer `git merge origin/main` on your branch; `--force-with-lease` only on your own branch.
+- **Conflict with `main`:** prefer `git merge origin/main` (or the previous stack branch) on your branch; `--force-with-lease` only on your own branch.
 - **GitHub only through REST.** In cloud sessions GitHub's GraphQL is unavailable: `gh pr create`, `gh pr list`, `gh issue create` and `gh issue list` fail. Use `gh api` (examples at the top of `.claude/skills/next-task/SKILL.md`).
 - **Hooks** (`.claude/settings.json`): at session start, installs dependencies in the cloud and shows the status and the open rule questions; before each write, blocks secrets, manual edits to `data/references/` (RN-405) and evaluation cases without `synthetic: true` (RN-901); after editing a backend `.py` file, runs ruff; when stopping, runs the backend checks and returns the errors if something fails. Editing `docs/business-rules.md` or `docs/regras-de-negocio.md` always asks for approval.
+
+### Stacked PRs
+
+- Each new PR is based on the branch of the previous PR that is still open; the first one on `main`.
+- The first line of every PR in the stack gives its position and the whole merge order, for example `**Stack: 3 of 5. Merge after #135** (order: #130, #132, #135, ...)`. Update those lines on every PR when the stack changes.
+- Present a PR only with CI green and no conflict with its base (`mergeable_state` is `clean`).
+- Never merge: the author merges, in the stated order. "Automatically delete head branches" is off, so right after each merge retarget the next PR to `main` (`gh api -X PATCH repos/{owner}/{repo}/pulls/N -f base=main`) and check CI and conflicts again. If a PR was merged into an old stack branch instead of `main`, open a rescue PR from that branch to `main`.
+- A task may depend on a task whose PR is open, as long as it is stacked on that PR's branch.
+
+### Orchestrator, swarm and worktrees
+
+- The main session is the orchestrator (tech lead): it picks the task, prepares the worktree, delegates, reviews, commits, opens the PR and keeps the stack. It does not write the feature code itself.
+- One task = one git worktree and one branch, outside the main checkout: `git worktree add -b stage-NN/<id>-<slug> <scratch>/wt/<id> origin/<previous stack branch>`, then `uv sync --locked` in its `backend/`. Remove the worktree after the PR is open.
+- Swarm, at most two subagents at a time: an implementer (test first, does not commit), then a reviewer (`rule-reviewer`, plus `privacy-guardian` when the change touches the person's text, an LLM, persistence, logs or the API). The orchestrator sends the review findings back to the same implementer, commits, merges the previous stack branch, runs `/verify` and opens the PR.
+- Decisions that belong to the author are listed in the PR and in `.claude/MEMORY.md`, never decided by an agent. A rule question becomes a `duvida-rn` issue.
+
+### Memory and compaction
+
+- `.claude/MEMORY.md` (plain text, committed, because a cloud session loses whatever is not in the repository) holds: the current stage and task, the next step, the open PRs and their merge order, the author's decisions and the pending ones. The session start hook prints it.
+- Read it at the start of every session; update it, in the PR of the step, at the end of each plan step (PR open).
+- After each plan step (PR open and `.claude/MEMORY.md` updated), compact the session (`/compact`, typed by the person, or the automatic compaction) with a summary focused on the next step; then continue from `.claude/MEMORY.md`.
+- Reply to the author in the language they write in; everything committed stays in English (see "Conventions").
 
 ### The plan
 
@@ -250,11 +272,11 @@ from the glossary, and a test keeps the `test_rnXXX_` prefix.
 
 ## Where we are
 
-The status lives in `docs/STATUS.md` (up to 30 lines), which the session start hook shows. The status of each task lives in its stage file in `docs/plan/` (the `- [x]` goes in the task's own PR and reaches `main` with the merge). The history that used to be here is in `docs/history/status-history.md`.
+The status lives in `docs/STATUS.md` (up to 30 lines), which the session start hook shows, and the working memory between sessions in `.claude/MEMORY.md` (see "Memory and compaction"). The status of each task lives in its stage file in `docs/plan/` (the `- [x]` goes in the task's own PR and reaches `main` with the merge). The history that used to be here is in `docs/history/status-history.md`.
 
 ## Don'ts
 
-- Do not start a task whose dependencies in the plan are not on `main`. A task with an open, unmerged PR does not count as done.
+- Do not start a task whose dependencies in the plan are neither on `main` nor in an open PR of the stack that the new branch is based on.
 - Do not reimplement a task that already has an open PR: read the open PRs first (`gh api 'repos/{owner}/{repo}/pulls?state=open'`) and continue on its branch.
 - Tick `- [x]` in the task's own PR (the tick reaches `main` with the merge). Do not open a PR just to tick a box, and do not tick another PR's task.
 - Do not use a branch outside the `stage-NN/<id>-<slug>` pattern for a plan task (or `etapa-NN/<id>-<slug>` for a branch that already exists), and do not put two tasks in the same PR, unless the review asks for it.

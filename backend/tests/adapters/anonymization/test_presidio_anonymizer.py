@@ -6,9 +6,9 @@ exist yet, so the resume pieces are written here in the layout a resume uses; on
 exist, the planted-data checks can run over them too.
 
 This task covers the person's name as spaCy recognizes it (PERSON), the email and the URL, and
-the final check of the output (stage 4, decisions 6 to 9). Phone and documents (04.8), address
-and birth (04.9), the link map and kind (04.10) and the name learned from the resume (04.12) are
-later tasks.
+the final check of the output (stage 4, decisions 6 to 9). Phone and documents are in
+`test_phone_and_documents.py` (04.8); address and birth (04.9), the link map and kind (04.10)
+and the name learned from the resume (04.12) are later tasks.
 """
 
 import builtins
@@ -29,6 +29,14 @@ from gradus.adapters.anonymization.presidio_anonymizer import (
     SPACY_MODELS,
     PresidioAnonymizer,
     has_personal_data_left,
+)
+from gradus.adapters.anonymization.recognizers import (
+    AddressRecognizer,
+    BirthRecognizer,
+    ContextDocumentRecognizer,
+    CpfRecognizer,
+    PhoneRecognizer,
+    RgRecognizer,
 )
 from gradus.domain.models import ContentLanguage
 from gradus.domain.resume import MarkerType
@@ -466,16 +474,6 @@ def test_rn205_final_check_accepts_markers_and_experience_numbers(text: str) -> 
     assert not has_personal_data_left(text)
 
 
-def test_rn205_cpf_or_phone_left_in_output_becomes_failure(anonymizer: PresidioAnonymizer) -> None:
-    """Phone and documents are replaced from task 04.8; until then the final check refuses them."""
-    person = generate(32, "pt")
-
-    with pytest.raises(AnonymizationFailure):
-        anonymizer.anonymize(f"CPF {person.value('cpf')}", EMPTY, language=PT)
-    with pytest.raises(AnonymizationFailure):
-        anonymizer.anonymize(f"Telefone {person.value('phone')}", EMPTY, language=PT)
-
-
 # ---------------------------------------------------------------- RN-804 and RN-208
 
 
@@ -536,7 +534,9 @@ def test_rn208_only_gradus_recognizers_and_no_tldextract(
     monkeypatch: pytest.MonkeyPatch, fresh_engines: None
 ) -> None:
     """Presidio's predefined recognizers are not loaded: its email recognizer calls tldextract,
-    which may fetch a suffix list from the network and cache it on disk."""
+    which may fetch a suffix list from the network and cache it on disk. The registry is exactly
+    Gradus's recognizers for documents and phones (task 04.8), address and birth (task 04.9) and
+    spaCy's PERSON."""
     import tldextract
     from presidio_analyzer.predefined_recognizers import SpacyRecognizer
 
@@ -552,8 +552,24 @@ def test_rn208_only_gradus_recognizers_and_no_tldextract(
     assert person.email not in output
     for (language, _model), engine in presidio_anonymizer._engines.items():
         recognizers = engine.registry.recognizers
-        assert [type(r) for r in recognizers] == [SpacyRecognizer]
-        assert [r.supported_entities for r in recognizers] == [["PERSON"]]
+        assert [type(r) for r in recognizers] == [
+            CpfRecognizer,
+            RgRecognizer,
+            ContextDocumentRecognizer,
+            PhoneRecognizer,
+            AddressRecognizer,
+            BirthRecognizer,
+            SpacyRecognizer,
+        ]
+        assert [r.supported_entities for r in recognizers] == [
+            ["DOCUMENT"],
+            ["DOCUMENT"],
+            ["DOCUMENT"],
+            ["PHONE"],
+            ["ADDRESS"],
+            ["BIRTH"],
+            ["PERSON"],
+        ]
         assert language == "pt"
 
 

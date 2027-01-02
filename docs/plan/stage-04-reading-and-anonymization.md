@@ -18,7 +18,7 @@ personal data that would reach the LLM port (target 0) and exits with a non-zero
 | RN-201 | Reading of PDF with text (pypdf), DOCX (python-docx) and pasted text, in memory; format by content; PDF without text rejected with its own reason | partial (message in the interface in stage 9; threshold for a partially scanned PDF in Q-04-5) |
 | RN-202 | Limits on pages and on characters of the extracted text, parameters in `config.py` | partial (pages of DOCX and of pasted text in Q-04-4) |
 | RN-203 | Detection with lingua; pt and en go on; another language or confidence below `MIN_LANGUAGE_CONFIDENCE` rejects | yes (message in the interface in stage 9) |
-| RN-204 | Anonymizer with Presidio, spaCy (pt and en) and custom recognizers; exact markers of the table; companies, institutions, roles, cities and dates stay; images discarded | partial (third-party names in Q-04-1; isolated parts of the name in Q-04-2) |
+| RN-204 | Anonymizer with Presidio, spaCy (pt and en) and custom recognizers; exact markers of the table; companies, institutions, roles, cities and dates stay; images discarded | partial (Q-04-1 and Q-04-2 answered in #5, done in 04.12; a person's name inside an organization's name in 04.18) |
 | RN-205 | Anonymizer failure becomes an error without text; `AnonymizedText` is only created in the anonymizer; final check of the output | partial (proof of "zero calls to the LLM" in stage 5, when the LLM port exists) |
 | RN-206 | URL becomes a numbered `[LINK_n]`; map `n → url` only in the session context, in memory; kind by domain with `data/proof_domains.yaml` | partial (confirmation by the person in stage 5; what stays in the account in stage 8) |
 | RN-207 | Messages through the same anonymizer, with the session context (name learned from the resume, link numbering) | partial (use in the interview in stage 6; messages outside the resume session in Q-04-3) |
@@ -181,7 +181,7 @@ in parallel.
   - Done when: `uv sync --locked` installs the models from scratch (as in CI) and
     `uv run pytest tests/adapters/anonymization` passes.
 
-- [ ] **04.8 Phone number and documents** · RN-204 · Size M · Depends on: 04.7
+- [x] **04.8 Phone number and documents** · RN-204 · Size M · Depends on: 04.7
   - Test first: `test_rn204_phone_in_several_formats_becomes_marker`;
     `test_rn204_cpf_with_and_without_punctuation_becomes_document`;
     `test_rn204_rg_cnh_passport_and_professional_registration_become_document`;
@@ -198,7 +198,7 @@ in parallel.
   - Done when: the tests pass, including the property with Hypothesis's default number of
     examples.
 
-- [ ] **04.9 Address, CEP, birth date and age** · RN-204, RN-210 · Size M · Depends on: 04.7
+- [x] **04.9 Address, CEP, birth date and age** · RN-204, RN-210 · Size M · Depends on: 04.7
   - Test first: `test_rn204_street_number_and_cep_become_address_and_city_stays`;
     `test_rn204_english_address_becomes_marker`; `test_rn204_birth_date_becomes_marker`;
     `test_rn204_age_becomes_marker`; `test_rn204_years_of_experience_are_not_age`
@@ -210,7 +210,7 @@ in parallel.
     log record (Presidio and spaCy log internally, which the AST guard of 04.2 cannot see).
   - Done when: the tests pass.
 
-- [ ] **04.10 Links: `[LINK_n]`, session map and kind by domain** · RN-206, RN-204, RN-803 · Size M · Depends on: 04.7
+- [x] **04.10 Links: `[LINK_n]`, session map and kind by domain** · RN-206, RN-204, RN-803 · Size M · Depends on: 04.7
   - Test first: `test_rn206_each_url_becomes_link_numbered_in_order_of_appearance`;
     `test_rn206_same_url_same_number`; `test_rn206_url_without_scheme_also_becomes_link`
     (`www.` and `domain.tld/path`); `test_rn204_name_inside_link_disappears_with_the_link`;
@@ -232,6 +232,11 @@ in parallel.
     continuing the context's links, same URL same number). This task reuses it, moves it to
     `links.py` and normalizes what counts as the same URL (host case, trailing slash); the final
     check already refuses a `host.tld/path` URL left in the output.
+  - Note (from the 04.10 review): a URL without a scheme is `host.tld` followed by a path, a
+    query, a fragment or a port, with accents and `_` allowed in the labels, in both pass 1 and
+    the final check. A bare domain with nothing after the TLD (`name.example.com.br`) waits for
+    rule question #133. The use-case half of `test_rn206_map_stays_only_in_the_session_context`
+    (no field of the use case result has the URL) moves to 04.13, where `prepare_resume` exists.
   - Done when: the tests pass.
 
 - [ ] **04.11 Initial content of `data/proof_domains.yaml`** · RN-206 · Size S · Depends on: 04.10
@@ -243,7 +248,7 @@ in parallel.
     Updates the stage 3 generator to use a repository host from the table in the proof links.
   - Done when: the tests pass and the author approves the PR (human review required).
 
-- [ ] **04.12 The person's name anywhere in the text** · RN-204, RN-803 · Size M · Depends on: 04.7, 04.10 · Partial block: Q-04-1 (third-party names), Q-04-2 (isolated parts, homonyms, initials and handles)
+- [x] **04.12 The person's name anywhere in the text** · RN-204, RN-803 · Size M · Depends on: 04.7, 04.10 · Partial block: Q-04-1 (third-party names), Q-04-2 (isolated parts, homonyms, initials and handles)
   - Test first: `test_rn204_name_in_header_becomes_marker`;
     `test_rn204_name_in_uppercase_or_without_accents_becomes_marker`;
     `test_rn204_full_name_repeated_in_body_becomes_marker`;
@@ -262,6 +267,9 @@ in parallel.
     log record (Presidio and spaCy log internally, which the AST guard of 04.2 cannot see).
   - Done when: the unblocked tests pass and the blocked ones are marked `skip` with the
     question ID.
+  - Note: Q-04-1 and Q-04-2 were answered in #5 before the task, so the two blocked tests were
+    written per the answers instead of skipped; a third party's name inside an institution's name
+    is a known limit (`xfail` strict, ADR 0006).
 
 - [ ] **04.13 Use case `prepare_resume`, with no path to the original text** · RN-201, RN-202, RN-203, RN-205, RN-208 · Size M · Depends on: 04.3 to 04.10 (waits for #117 for empty DOCX or pasted text)
   - Test first (fake ports): `test_rn201_rejection_stops_before_anonymizing`;
@@ -269,7 +277,9 @@ in parallel.
     `test_rn205_anonymizer_failure_becomes_error_without_text` (the result only has the error
     code); `test_rn205_any_anonymizer_exception_becomes_failure` (Hypothesis over exception
     types); `test_rn208_result_does_not_keep_the_original_text`;
-    `test_rn204_prepared_resume_only_has_anonymized_text`.
+    `test_rn204_prepared_resume_only_has_anonymized_text`;
+    `test_rn206_prepared_resume_has_no_url_outside_the_session_memory` (from 04.10: no field of
+    the result but the `SessionMemory` context has a URL of the resume).
   - Implementation: `use_cases/analyze_resume.py` with `prepare_resume(input,
     ports) -> PreparedResume | Rejection | AnonymizationError` (read → extractable text → size →
     language → anonymize); `use_cases/session_memory.py` with `SessionMemory` (anonymized text
@@ -278,8 +288,19 @@ in parallel.
     `tests/architecture/test_privacy.py`, and ban `dataclasses.asdict`/`astuple` in
     `adapters/persistence` there.
   - Done when: `uv run pytest tests/use_cases` and `uv run lint-imports` pass.
+  - Note (partial, waits for #117): everything above is implemented and passes; the limits are
+    keyword arguments named like the section 13 parameters, and `SessionMemory` also keeps the
+    accepted language (`resume_language`), which the messages reuse (04.14). Order: read → size
+    → extractable text → language → anonymize. RN-201 and RN-202 fix no order; the PDF reader
+    already decides a completely read PDF, so the use case's visible-text re-check only matters
+    for a PDF the reader cut short at its ceilings, which the size check refuses first. The
+    visible-text check runs only on PDF text (the only format with pages, Q-04-4 (a)), as 04.3
+    defines; an empty DOCX or blank pasted text gets no new reason and goes on to the language
+    check (with lingua it ends as `LANGUAGE_UNCERTAIN`, which is not a decision).
+    `test_rn201_empty_docx_or_pasted_text_rejects` is marked `skip` with #117, so the task stays
+    open until the answer.
 
-- [ ] **04.14 Messages through the same anonymizer** · RN-207, RN-205, RN-206 · Size S · Depends on: 04.12, 04.13
+- [x] **04.14 Messages through the same anonymizer** · RN-207, RN-205, RN-206, RN-302 · Size S · Depends on: 04.12, 04.13
   - Test first: `test_rn207_message_with_name_learned_from_resume_becomes_marker`;
     `test_rn207_message_with_email_and_phone_becomes_marker`;
     `test_rn207_link_in_message_continues_the_session_numbering`;
@@ -287,7 +308,37 @@ in parallel.
   - Implementation: `anonymize_message(text, memory) -> AnonymizedMessage | AnonymizationError`
     in `use_cases/session_memory.py`; each message gets a `source_id` (evidence source with
     origin CONVERSATION, RN-302).
+  - Note (from the 04.12 privacy review): messages always pass the resume's context; a message
+    result's `name_parts` are never adopted into `SessionMemory` (the anonymizer learns a name
+    only when the context has none, so a name at the start of a message must not replace the
+    person's).
   - Done when: the tests pass.
+  - As built: `anonymize_message(text, memory, anonymizer) -> PreparedMessage |
+    AnonymizationFailed` (the 04.13 name; `AnonymizationFailed` moved to `session_memory.py`
+    and `analyze_resume.py` re-exports it). The memory is immutable, so `PreparedMessage` holds
+    the `AnonymizedMessage` (anonymized text and `source_id` only), the new `SessionMemory`
+    (resume's name parts, links continued, `message_count` + 1) and the marker counts. The
+    engine uses the memory's `resume_language` (decision 6).
+  - `source_id`: `message_<n>`, from the memory's `message_count` (no clock, no randomness); the
+    resume's `source_id` cannot take that form. The origin CONVERSATION is implied by the
+    `message_` prefix and is not stored in `AnonymizedMessage`; stages 5 and 6 build the
+    `TextSource(origin=CONVERSATION)` (note in 06.2). The ids are unique per session only (note
+    in 08.11).
+  - Stale memory: every memory derived from the same resume shares a private lineage; a memory
+    that already produced a newer one raises `StaleSessionMemory` (no text) before the
+    anonymizer runs, since reusing it would repeat a `source_id` and give one `[LINK_n]` two
+    URLs. Callers must keep only the returned memory; concurrent calls in one session must be
+    serialized (stage 8, note in 08.14). A failed message leaves the memory current.
+  - Result guards (RN-205, RN-206): `AnonymizationFailed` when the result is not an
+    `AnonymizationResult` with an `AnonymizedText` and an `AnonymizationContext`, when its links
+    do not start with the session's, when a new link is not a URL-shaped literal piece of the
+    message, or when the new links are not exactly the new `[LINK_n]` numbers in the output.
+  - `test_privacy.py` bans `AnonymizedText`, `AnonymizedMessage` and `PreparedMessage` in
+    `adapters/persistence` (RN-803: messages are never stored; an evidence excerpt is stored
+    as the plain `str` of `Evidence.excerpt`).
+  - Open questions, behaviour unchanged until answered: #140 (message language: the resume's or
+    the message's; today the resume's, decision 6) and #141 (resume without a name: adopt a
+    name given in a message? today never, per the 04.12 note).
 
 - [ ] **04.15 Metric of personal data that reaches the LLM** · RN-904, RN-901, RN-804 · Size M · Depends on: 03.2, 04.13, 04.14 · Partial block: Q-04-1, Q-04-2 (counting third-party names and isolated parts of the name)
   - Test first: `test_rn904_cpf_without_punctuation_counts_as_leak`;
@@ -329,6 +380,15 @@ in parallel.
     `MarkerType` member, its recognizer and its counting in the metric. Tests and names come
     from the updated rule; nothing is written before it.
 
+- [ ] **04.18 A person's name inside an organization's name** · RN-204, RN-904 · Size M · Depends on: 04.12, 04.15, 04.16
+  - Scope (from the 04.12 privacy review): Q-04-1, option (b) (#5) replaces every recognized
+    person's name, including inside an institution's name ("Escola Estadual" followed by a
+    name), but `pt_core_news_sm` tags the whole institution as a place, so 04.12 leaves it
+    (`test_rn204_third_party_name_inside_institution`, `xfail` strict). Find person names inside
+    organization and place entities, measured with the metric of 04.15 and 04.16 (names left
+    against companies, cities and institutions lost).
+  - Done when: the 04.12 `xfail` passes and the "stay" tests still pass.
+
 ## Technical decisions
 
 1. **Format by content.** PDF and DOCX are identified by the signature of the bytes, not by the
@@ -357,7 +417,8 @@ in parallel.
 10. **`[LINK_n]`:** numbering per session, in order of appearance, continuing in the messages;
     same URL, same number. Kind: host equal to or a subdomain of a domain in the table; outside
     it, OTHER. The classification is a pure function in the domain; reading the YAML stays in the
-    anonymization adapter, with no new port.
+    anonymization adapter, with no new port. When listed domains overlap, the longest (most
+    specific) one decides; OTHER is not listable, because it means "outside the table".
 11. **Session memory** (`SessionMemory`, `AnonymizationContext`) only in memory, with a `repr` that
     hides the content. How it crosses requests without being "stored" (RN-803) is a decision of
     stage 8.
@@ -388,9 +449,22 @@ in parallel.
 - **Name not recognized** by spaCy leaks to the LLM. Mitigation: the name is learned from the
   header and searched for in the whole text; property with generated names; metric with a gate in
   CI.
+- **Name inside an organization's name** (Q-04-1 (b)) is not recognized by the small spaCy
+  models, which tag the whole institution as a place, so a third party's name in "Escola Estadual
+  ..." reaches the LLM. Mitigation: task 04.18, measured by the metric of 04.15 and 04.16.
+- **Header name learned too broadly**: without an email that confirms it and without a person
+  entity, every name-shaped header line is learned (04.12 privacy review), so a title-case city
+  line without a comma ("Belo Horizonte") can become part of the name. Mitigation: the "stay"
+  tests and the metric; the email confirmation and the job-title list keep it rare.
 - **False positive** (company, city or role becomes a marker) removes context from the
   competencies. Mitigation: "stay" tests with texts from the cases; questions Q-04-1 and Q-04-2
   decide the limit.
+- **Dotted name with a slash becomes a link** ("Node.js/React", "ASP.NET/C#"): it has the shape
+  `host.tld/path`, so pass 1 replaces it with `[LINK_n]` rather than let the final check fail the
+  whole text (test `test_rn206_known_false_positive_dotted_name_with_slash_becomes_link`). The
+  technology disappears from what the LLM sees, and in 05.8 the person would be asked to confirm
+  it as a proof. Filtering link candidates (for example by a known TLD) would be a new rule, so it
+  waits for the author.
 - **spaCy models in CI** do not come from PyPI. Mitigation: installation locked in `uv.lock` and
   described in the ADR; 04.7 only closes if `uv sync --locked` works from scratch.
 - **Load time and memory** of Presidio, spaCy and lingua. Mitigation: load once per process;

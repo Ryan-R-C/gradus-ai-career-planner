@@ -442,10 +442,18 @@ def test_assessment_proposal_carries_resume_excerpts_or_account_evidence() -> No
 
 # ---------------------------------------------------------------- LLMResult (RN-908)
 
+FINGERPRINT = "p@v1#0123456789ab"
+EXTRACTION_FINGERPRINT = "profile_extraction@v1#0123456789ab"
+
 
 def test_rn908_success_carries_value_prompt_version_and_model() -> None:
     proposal = _extraction()
-    result = LLMResult.success(proposal, prompt_version="profile_extraction@v1", model="model-x")
+    result = LLMResult.success(
+        proposal,
+        prompt_version="profile_extraction@v1",
+        prompt_fingerprint=EXTRACTION_FINGERPRINT,
+        model="model-x",
+    )
     assert result.ok
     assert result.value is proposal
     assert result.failure is None
@@ -455,7 +463,10 @@ def test_rn908_success_carries_value_prompt_version_and_model() -> None:
 @pytest.mark.parametrize("failure", list(LLMFailure))
 def test_rn908_failure_carries_no_value_but_prompt_version_and_model(failure: LLMFailure) -> None:
     result: LLMResult[ExtractionProposal] = LLMResult.failed(
-        failure, prompt_version="profile_extraction@v1", model="model-x"
+        failure,
+        prompt_version="profile_extraction@v1",
+        prompt_fingerprint=EXTRACTION_FINGERPRINT,
+        model="model-x",
     )
     assert not result.ok
     assert result.value is None
@@ -471,16 +482,74 @@ def test_rn908_result_is_either_value_or_failure_always_with_version_and_model()
     proposal = _extraction()
     with pytest.raises(ValueError, match="value or a failure"):
         LLMResult(
-            value=proposal, failure=LLMFailure.PROVIDER_ERROR, prompt_version="p@v1", model="m"
+            value=proposal,
+            failure=LLMFailure.PROVIDER_ERROR,
+            prompt_version="p@v1",
+            prompt_fingerprint=FINGERPRINT,
+            model="m",
         )
     with pytest.raises(ValueError, match="value or a failure"):
-        LLMResult(value=None, failure=None, prompt_version="p@v1", model="m")
+        LLMResult(
+            value=None,
+            failure=None,
+            prompt_version="p@v1",
+            prompt_fingerprint=FINGERPRINT,
+            model="m",
+        )
     with pytest.raises(ValueError, match="failure"):
-        LLMResult(value=None, failure="TIMEOUT", prompt_version="p@v1", model="m")  # type: ignore[arg-type]
+        LLMResult(
+            value=None,
+            failure="TIMEOUT",  # type: ignore[arg-type]
+            prompt_version="p@v1",
+            prompt_fingerprint=FINGERPRINT,
+            model="m",
+        )
     for changes in ({"prompt_version": ""}, {"model": " "}, {"model": None}):
-        values: dict[str, object] = {"prompt_version": "p@v1", "model": "m", **changes}
+        values: dict[str, object] = {
+            "prompt_version": "p@v1",
+            "prompt_fingerprint": FINGERPRINT,
+            "model": "m",
+            **changes,
+        }
         with pytest.raises(ValueError, match=r"prompt_version|model"):
             LLMResult.success(proposal, **values)  # type: ignore[arg-type]
+
+
+def test_rn908_result_carries_the_prompt_fingerprint() -> None:
+    """Task 05.4: `name@vN#<sha256 prefix>`, so an in-place edit of a registered prompt shows."""
+    result = LLMResult.success(
+        _extraction(),
+        prompt_version="profile_extraction@v1",
+        prompt_fingerprint=EXTRACTION_FINGERPRINT,
+        model="model-x",
+    )
+    assert result.prompt_fingerprint == EXTRACTION_FINGERPRINT
+    assert EXTRACTION_FINGERPRINT in repr(result)
+
+
+@pytest.mark.parametrize(
+    "fingerprint",
+    [
+        "",
+        None,
+        "p@v1",
+        "p@v1#",
+        "p@v2#0123456789ab",
+        "other@v1#0123456789ab",
+        "p@v1#0123456789AB",
+        "p@v1#not-a-hash",
+        "p@v1#0123456789a",
+        "p@v1#0123456789abc",
+    ],
+)
+def test_rn908_result_rejects_a_fingerprint_of_another_version(fingerprint: object) -> None:
+    with pytest.raises(ValueError, match="prompt_fingerprint"):
+        LLMResult.failed(
+            LLMFailure.PROVIDER_ERROR,
+            prompt_version="p@v1",
+            prompt_fingerprint=fingerprint,  # type: ignore[arg-type]
+            model="m",
+        )
 
 
 # ---------------------------------------------------------------- RN-804
@@ -492,7 +561,11 @@ def test_rn804_proposals_and_result_repr_do_not_show_text() -> None:
         str(_extraction()),
         repr(AssessmentProposal(assessments=(_assessment(),))),
         repr(_example()),
-        repr(LLMResult.success(_extraction(), prompt_version="p@v1", model="m")),
+        repr(
+            LLMResult.success(
+                _extraction(), prompt_version="p@v1", prompt_fingerprint=FINGERPRINT, model="m"
+            )
+        ),
     ]
     texts = (SYNTHETIC_EXCERPT, SYNTHETIC_ROLE, SYNTHETIC_ORGANIZATION, SYNTHETIC_LABEL, "Fictício")
     for text in shown:
@@ -536,7 +609,7 @@ def test_rn804_proposal_errors_do_not_echo_the_value(build: typing.Callable[[], 
 
 def test_rn804_result_repr_shows_the_failure_type() -> None:
     result: LLMResult[ExampleProposal] = LLMResult.failed(
-        LLMFailure.SCHEMA_INVALID, prompt_version="p@v1", model="m"
+        LLMFailure.SCHEMA_INVALID, prompt_version="p@v1", prompt_fingerprint=FINGERPRINT, model="m"
     )
     assert "SCHEMA_INVALID" in repr(result)
 

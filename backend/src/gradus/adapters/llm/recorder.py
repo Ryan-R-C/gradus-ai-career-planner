@@ -1,10 +1,11 @@
 """Recorder of every call that leaves the process (task 05.2; RN-904, RN-908).
 
 `RecordingClient` wraps any `LLMClient` and keeps, in memory only, one `CallRecord` per call:
-the texts sent (instructions, matrix, anonymized text and retries alike), the prompt name and
-version, the model, the temperature, the token usage and the latency. RN-904 measures personal
-data over all of these texts and cost and latency per session; RN-908 records the versions and
-the model. A failed call is recorded too: its text may have left the process.
+the texts sent (instructions, matrix, anonymized text and retries alike), the prompt name,
+version and fingerprint (task 05.4), the model, the temperature, the token usage and the
+latency. RN-904 measures personal data over all of these texts and cost and latency per session;
+RN-908 records the versions and the model. A failed call is recorded too: its text may have
+left the process.
 
 Lifetime: a recorder is created per session or per evaluation case and dropped with it (or
 emptied with `clear()`); it is never wired once, for the whole process, in the production
@@ -37,11 +38,12 @@ Monotonic = Callable[[], float]
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CallRecord:
-    """RN-904 and RN-908: one call as it left the process. `usage` is None when it failed;
-    `texts` is empty when the recorder does not keep texts."""
+    """RN-904 and RN-908: one call as it left the process, with the prompt's fingerprint.
+    `usage` is None when it failed; `texts` is empty when the recorder does not keep texts."""
 
     prompt_name: str
     prompt_version: str
+    prompt_fingerprint: str
     model: str
     temperature: float
     texts: tuple[str, ...] = field(repr=False)
@@ -52,7 +54,7 @@ class CallRecord:
     def __repr__(self) -> str:
         """RN-804: identifiers, counts, tokens and time, never a text."""
         return (
-            f"CallRecord(prompt_version={self.prompt_version!r}, model={self.model!r}, "
+            f"CallRecord(prompt_fingerprint={self.prompt_fingerprint!r}, model={self.model!r}, "
             f"texts={len(self.texts)}, usage={self.usage!r}, "
             f"latency_seconds={self.latency_seconds}, failed={self.failed})"
         )
@@ -97,6 +99,7 @@ class RecordingClient:
             CallRecord(
                 prompt_name=request.prompt_name,
                 prompt_version=request.prompt_version,
+                prompt_fingerprint=request.prompt_fingerprint,
                 model=request.model,
                 temperature=request.temperature,
                 texts=request.texts if self._keep_texts else (),

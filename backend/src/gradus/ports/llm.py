@@ -21,11 +21,14 @@ One method per use, speaking in domain types (stage 5 decision 1): `extract_prof
 - The proposals accept what the domain will discard (an excerpt that is not in the source, an
   unknown indicator, no excerpt at all): those are counted discards (RN-304), not shape errors.
 - RN-908: every call returns an `LLMResult`, a value or a failure, always with the prompt version
-  and the model.
+  (`name@vN`), its fingerprint (`name@vN#<sha256 prefix>`, task 05.4) and the model. The RN-501
+  cache key (task 05.13) uses the fingerprint, so an in-place edit of a registered prompt cannot
+  hide behind an unchanged version.
 - RN-804: no type here shows the person's text, an excerpt, a label, a role, a date or a
   free-form ID (the LLM may write any text there) in `repr`, nor a value in an error message.
 """
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -53,6 +56,24 @@ def _require_type(name: str, value: object, kind: type | tuple[type, ...]) -> No
 def _require_id(name: str, value: object) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be a non-blank ID")
+
+
+FINGERPRINT_HASH_LENGTH = 12
+"""Twin of `adapters/llm/prompts._SHORT_HASH` and `adapters/llm/client.FINGERPRINT_HASH_LENGTH`
+(the port cannot import the adapter; `tests/adapters/llm/test_client.py` ties them)."""
+
+_HASH_PREFIX = re.compile(rf"[0-9a-f]{{{FINGERPRINT_HASH_LENGTH}}}")
+
+
+def _require_fingerprint(version: object, fingerprint: object) -> None:
+    """RN-908 (task 05.4): `<prompt_version>#<first 12 hex digits of the sha256>`."""
+    prefix = f"{version}#"
+    if (
+        not isinstance(fingerprint, str)
+        or not fingerprint.startswith(prefix)
+        or not _HASH_PREFIX.fullmatch(fingerprint[len(prefix) :])
+    ):
+        raise ValueError("prompt_fingerprint must be the prompt version, '#' and a sha256 prefix")
 
 
 def _require_optional_id(name: str, value: object) -> None:
@@ -252,15 +273,19 @@ class LLMFailure(StrEnum):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LLMResult[T]:
-    """RN-908: the value or the failure of one LLM call, always with prompt version and model.
+    """RN-908: the value or the failure of one LLM call, always with prompt version, prompt
+    fingerprint and model.
 
-    Exactly one of `value` and `failure` is set. `repr` shows only the value's type, the failure,
-    the prompt version and the model (RN-804).
+    Exactly one of `value` and `failure` is set. `prompt_fingerprint` is
+    `<prompt_version>#<sha256 prefix>` of the prompt file (task 05.4): the key of the RN-501
+    cache and of the RN-908 report. `repr` shows only the value's type, the failure, the
+    fingerprint and the model (RN-804).
     """
 
     value: T | None
     failure: LLMFailure | None
     prompt_version: str
+    prompt_fingerprint: str
     model: str
 
     def __post_init__(self) -> None:
@@ -269,17 +294,32 @@ class LLMResult[T]:
         if self.failure is not None and not isinstance(self.failure, LLMFailure):
             raise ValueError(f"failure must be an LLMFailure: {type(self.failure).__name__}")
         _require_id("prompt_version", self.prompt_version)
+        _require_fingerprint(self.prompt_version, self.prompt_fingerprint)
         _require_id("model", self.model)
 
     @classmethod
-    def success(cls, value: T, *, prompt_version: str, model: str) -> Self:
+    def success(cls, value: T, *, prompt_version: str, prompt_fingerprint: str, model: str) -> Self:
         """A call whose output passed the schema."""
-        return cls(value=value, failure=None, prompt_version=prompt_version, model=model)
+        return cls(
+            value=value,
+            failure=None,
+            prompt_version=prompt_version,
+            prompt_fingerprint=prompt_fingerprint,
+            model=model,
+        )
 
     @classmethod
-    def failed(cls, failure: LLMFailure, *, prompt_version: str, model: str) -> Self:
+    def failed(
+        cls, failure: LLMFailure, *, prompt_version: str, prompt_fingerprint: str, model: str
+    ) -> Self:
         """A call that gave no value: nothing is assigned from it."""
-        return cls(value=None, failure=failure, prompt_version=prompt_version, model=model)
+        return cls(
+            value=None,
+            failure=failure,
+            prompt_version=prompt_version,
+            prompt_fingerprint=prompt_fingerprint,
+            model=model,
+        )
 
     @property
     def ok(self) -> bool:
@@ -292,7 +332,10 @@ class LLMResult[T]:
             if self.failure is None
             else f"failure={self.failure.value}"
         )
-        return f"LLMResult({outcome}, prompt_version={self.prompt_version!r}, model={self.model!r})"
+        return (
+            f"LLMResult({outcome}, prompt_fingerprint={self.prompt_fingerprint!r}, "
+            f"model={self.model!r})"
+        )
 
     __str__ = __repr__
 

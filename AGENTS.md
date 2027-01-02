@@ -51,18 +51,23 @@ variables; secrets live only in `.env`; never edit `data/references/` by hand (R
 
 ## Workflow
 
-- **No plan, no code.** Work only on a task from `docs/plan/` whose dependencies are already on
-  `main` (a task with an open, unmerged PR does not count) and that is not blocked by an open
-  `duvida-rn` issue. Check open PRs first and continue on an existing branch instead of
+- **No plan, no code.** Work only on a task from `docs/plan/` whose dependencies are on `main` or
+  in an open PR of the stack you branch from, and that is not blocked by an open `duvida-rn`
+  issue. Check open PRs first and continue on an existing branch instead of
   reimplementing a task.
-- **One task, one branch, one PR.** Branch `stage-NN/<task-id>-<slug>` (for example
-  `stage-01/01.9-accepted-level`) created from `origin/main`; branches opened before 2026-12-19
+- **One task, one branch, one PR, stacked.** Branch `stage-NN/<task-id>-<slug>` (for example
+  `stage-01/01.9-accepted-level`) created from the branch of the last open PR of the stack (from
+  `origin/main` when none is open); the first line of each PR gives the merge order, and the PR is
+  presented only with CI green and no conflict (details in `CLAUDE.md`, "Stacked PRs"); branches opened before 2026-12-19
   keep their `etapa-NN/` name. Mark the task `- [x]` in its stage file **in the task's own PR**
   (it reaches `main` with the merge); never open a PR just to tick a box and never tick another
   PR's task. When a whole stage ends, also update `docs/STATUS.md`.
 - **Never** push to `main`, force-push someone else's branch, or merge a PR: the author reviews and
   merges. On conflicts, prefer `git merge origin/main`; `--force-with-lease` only on your own
   branch.
+- **Memory and worktrees.** Read `.claude/MEMORY.md` at the start of a session and update it at
+  the end of each plan step; delegate each task to an agent in its own git worktree (details in
+  `CLAUDE.md`, "Orchestrator, swarm and worktrees" and "Memory and compaction").
 - **TDD.** Write the test first and watch it fail. Test names carry the rule id:
   `test_rn510_3_example_below_expected_becomes_competency`; tests that only check a parameter value
   or an enum name use the section (`test_section13_...`). The implementing function cites the rule
