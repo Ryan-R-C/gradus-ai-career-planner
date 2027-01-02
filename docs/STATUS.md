@@ -1,28 +1,29 @@
 # Gradus status
 
-Updated on 2026-12-25 from GitHub. Up to 30 lines; the status of each task lives in `docs/plan/`.
+Updated on 2026-12-31 from GitHub. Up to 30 lines; the status of each task lives in `docs/plan/`, the working memory in `.claude/MEMORY.md`.
 
-## On main
+## On main (tasks done / total)
 
-- Stage 01 (pure domain): 27 of 28 tasks done. Only 01.27 is left, blocked by the `MAX_PALAVRAS_ITEM_LISTA` entry in section 13 of the rules.
-- Stage 02 (matrices and references): 02.1 to 02.6 and 02.13 done (02.6 in #79, 02.13 in #76). 02.7 waits for the CBO CSVs and the ESCO package that the author downloads by hand; 02.8 to 02.11 follow it.
-- Stage 03 (test set): started. 03.1 (synthetic personal data, #81) is done.
-- Stage 07 (plan and web search): 07.1, 07.7, 07.8, 07.18 to 07.21 done on `main` (07.1's four fields wait in #99); 07.9 in #101, 07.3 in #103, 07.16's test in #104.
-- Stages 04, 05, 06 and 08 to 14: not started. There is no API, persistence or frontend yet beyond `frontend/src/i18n/`.
-- The stage files are in English under `docs/plan/stage-NN-*.md` since #89.
-- Merged on 2026-12-23: #65 (Trama adoption), #76, #78 (01.21), #79, #80 (01.26), #81, #82, #83, #84 (README cover), #85 (MIT license), #86 and #87.
-- CI on `main` is green (Backend, Frontend, Traceability).
+- Stage 01 (pure domain) 28/29: 01.27 waits for `MAX_PALAVRAS_ITEM_LISTA` in section 13. Stage 02 (matrices) 7/12: 02.7 waits for the CBO and ESCO downloads. Stage 03 (test set) 1/9.
+- Stage 04 (reading and anonymization) 4/17: 04.1 to 04.4; 04.6 partial (#127, lingua). Stage 05 (LLM adapter) 3/15: 05.1 to 05.3 (#128). Stage 07 (plan) 13/34.
+- Stages 06 and 08 to 14: not started. CI on `main` is green.
+
+## Open stack, all green and without conflict; merge in this order
+
+1. #130 (04.5 PDF) · 2. #132 (04.7 anonymizer base) · 3. #135 (04.8 phone and documents) · 4. #136 (04.10 links)
+5. #137 (04.12 the person's name) · 6. #138 (04.9 address, CEP, birth date, age) · 7. #139 (04.13 `prepare_resume`, partial: #117)
+8. #142 (04.14 messages) · 9. #143 (CLAUDE.md: stacked PRs, worktrees, `.claude/MEMORY.md`) · 10. this STATUS PR.
+After each merge, the next PR's base moves to `main`.
 
 ## Next step
 
-Open stack, green, merge in this order: #99 (brings #98, the #93 fields, to `main`), #101 (07.9), #103 (07.3), #104 (07.16 test), then this STATUS PR. Then 07.10 (forbidden terms content), 07.23 (link checker) or 07.5 (assembly, after 07.2).
+04.11 (proof domains, data only, the author reviews). 04.15 and 04.16 need 03.2 (after 02.7); 04.17 waits for #116; 04.18 needs 04.15 and 04.16.
 
-## Blockers
+## Blockers and questions for the author
 
-- 02.7 waits for the author to download the CBO from `cbo.mte.gov.br` and the ESCO package; 02.8 to 02.11 and 03.2 depend on it.
-- 01.27 waits for `MAX_PALAVRAS_ITEM_LISTA` in section 13 of the rules.
-- Open rule question: #102 (RN-604 adjustments after a goal change, and the tie-break). 07.8's questions are in #96.
+- 02.7: the author downloads the CBO CSVs and the ESCO package; 02.8 to 02.11 and 03.2 follow.
+- Open rule questions: #102, #108, #112, #113, #116, #117, #121, #129, #131, #133, #134, #140 (message language), #141 (resume without a name).
 
 ## Trama
 
-- Adopted on 2026-12-23 (#65). Still open: the owner creates the first release tag on trama, installs the plugin and the CLI from it, and approves the spec (the new `docs/business-rules.md` hash from #93) in their own terminal with `trama approve spec docs/spec/02-rules.md`.
+- Adopted on 2026-12-23 (#65). The owner approves the spec in their own terminal: `trama approve spec docs/spec/02-rules.md`.
