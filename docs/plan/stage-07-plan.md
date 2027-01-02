@@ -143,10 +143,11 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
     `mark_requirement(plan, requirement_id, status)` and `shows_draft_requirements_notice(matrix)`.
   - Done when: `uv run pytest tests/domain/test_plan.py -q` passes.
 
-- [x] **07.3 Plan items: adjustments, proofs and study** · RN-604, RN-512, RN-605, RN-606, RN-602, RN-502 · Size M · Depends on: 07.1, stage 1 (01.15)
+- [x] **07.3 Plan items: adjustments, proofs and study** · RN-604, RN-512, RN-605, RN-606, RN-602, RN-502 · Size M · Depends on: 07.1, stage 1 (01.15) · (#102 answered by the author on 2026-12-25: 1 (A), 2 (A), 3 (A), as implemented here)
   - Test first: `test_rn604_one_adjustment_per_accepted_conversation_evidence`;
     `test_rn604_at_most_max_resume_adjustments_of_the_highest_priority` (tie-break by the RN-505
-    order and then by the order of the evidence); `test_rn604_adjustment_in_week_1_without_hours`;
+    order and then by the order in which the interview accepted the evidence, #102);
+    `test_rn604_adjustment_in_week_1_without_hours`;
     `test_rn512_adjustment_generated_even_when_the_gap_remains` (step 3 of RN-510);
     `test_rn605_one_proof_item_per_evidence_gap`;
     `test_rn606_at_most_max_topics_per_gap_per_competency_gap`;
@@ -447,20 +448,24 @@ Each task becomes a `stage-07/<id>-<slug>` branch and a PR. Execution order from
 
 ### Generation, review and export
 
-- [ ] **07.27 generate_plan use case** · RN-601, RN-105, RN-208, RN-410, RN-502, RN-512, RN-604, RN-607 (step 5) · Size M · Depends on: 07.4, 07.5, 07.12, 07.13, 07.14, 07.25 (waits for #113 for adjustments of a gap in the overview)
+- [ ] **07.27 generate_plan use case** · RN-601, RN-105, RN-208, RN-410, RN-502, RN-512, RN-604, RN-607 (step 5) · Size M · Depends on: 07.4, 07.5, 07.12, 07.13, 07.14, 07.25 (waits for #113 for adjustments of a gap in the overview) · (#102 answered by the author on 2026-12-25: option 1 (A))
   - Test first (fake ports): `test_rn601_complete_plan_has_all_the_sections`;
     `test_rn601_llm_only_fills_in_text_fields` (a fake LLM that returns extra items, hours or
     links: none of that goes in); `test_rn607_5_llm_never_receives_or_writes_a_url`;
     `test_rn105_texts_in_the_interface_language_and_excerpts_in_the_original`;
     `test_rn208_resume_text_discarded_from_the_session_memory_when_generating_the_plan`;
     `test_rn512_evidence_from_steps_2_and_3_becomes_adjustments`;
+    `test_rn604_after_rn514_evidence_of_a_competency_no_longer_a_gap_gives_no_adjustment`;
     `test_rn502_two_generations_with_the_same_inputs_have_the_same_structure_hours_and_links`;
     `test_rn908_prompt_versions_recorded_in_the_plan`.
   - Implementation: `use_cases/generate_plan.py`: `assemble_plan` (with `schedule_items` from
     07.4) → writing (07.12 to 07.14) → resources of the topics (07.25) → prompt versions → discard
     of the resume text in the `SessionMemory` → `Plan` (without saving; persistence in 08.13). The
     topics come from an injected function; until 07.17, only the tests' fake exists and the real
-    plan comes out without STUDY items, which is why 09.29 requires 07.17.
+    plan comes out without STUDY items, which is why 09.29 requires 07.17. Before
+    `adjustment_items`, after a goal change (RN-514), the accepted evidence, under the new map's
+    ids, is filtered to the competencies that are gaps in the new map (RN-604, #102); the id
+    translation across matrices is 11.10 (Q-11-9).
   - Done when: `uv run pytest tests/use_cases/test_generate_plan.py -q` passes; review by
     `privacy-guardian` with no findings.
 

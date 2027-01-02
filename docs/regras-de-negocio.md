@@ -421,7 +421,7 @@ nivel_aceito = min(nivel_proposto, nivel_do_indicador, teto_da_RN-303)
 
 **RN-511 — Aprofundamento.** [Q 5.5] Cada lacuna recebe no máximo `MAX_APROFUNDAMENTOS` pergunta extra. Toda pergunta, inclusive aprofundamento, conta em `perguntas_feitas`.
 
-**RN-512 — Ajuste no currículo a partir da conversa.** [Q 5.7, 5.8] Toda evidência de conversa aceita nos passos 2 e 3 da RN-510 gera um item AJUSTE_CURRICULO no plano, mesmo quando a lacuna continua.
+**RN-512 — Ajuste no currículo a partir da conversa.** [Q 5.7, 5.8, #102] Toda evidência de conversa aceita nos passos 2 e 3 da RN-510 gera um item AJUSTE_CURRICULO no plano, mesmo quando a lacuna continua; depois de uma mudança de objetivo (RN-514), só se a competência for lacuna no novo mapa de lacunas (RN-604).
 
 **RN-513 — Lacunas não resolvidas.** Lacunas PENDENTE ou NAO_CLASSIFICADA ao fim da entrevista vão para "a confirmar" no plano (RN-609).
 
@@ -437,7 +437,7 @@ nivel_aceito = min(nivel_proposto, nivel_do_indicador, teto_da_RN-303)
 
 **RN-603 — Horizonte.** [Q 6.2, 4.12] `horizonte_semanas` = min(`HORIZONTE_SEMANAS`, `prazo_meses` × 4).
 
-**RN-604 — Ajustes no currículo.** [Q 6.4] Um item por evidência de conversa (RN-512), até `MAX_AJUSTES_CURRICULO` itens, dos de maior prioridade. O texto sugerido usa só fatos do trecho e do exemplo. O código confere: todo número no texto sugerido DEVE aparecer no trecho; número que não aparece é trocado por `[preencher]`. O sistema NÃO DEVE gerar o currículo inteiro. Ajustes não recebem horas e ficam na semana 1.
+**RN-604 — Ajustes no currículo.** [Q 6.4, #102] Um item por evidência de conversa (RN-512), até `MAX_AJUSTES_CURRICULO` itens, dos de maior prioridade: na ordem da RN-505 e, por último, na ordem em que a entrevista aceitou as evidências. Depois de uma mudança de objetivo (RN-514), evidência de uma competência que não é lacuna no novo mapa de lacunas não gera item. O texto sugerido usa só fatos do trecho e do exemplo. O código confere: todo número no texto sugerido DEVE aparecer no trecho; número que não aparece é trocado por `[preencher]`. O sistema NÃO DEVE gerar o currículo inteiro. Ajustes não recebem horas e ficam na semana 1.
 
 **RN-605 — Provas a construir.** [Q 6.5, 6.6] Um item por lacuna EVIDENCIA. O LLM escolhe um tipo de prova entre os `tipos_prova` da matriz (no rascunho, os de `data/default_proof_types.yaml`) e descreve uma prova concreta, com `criterio_pronto` observável. Certificação com nome próprio só PODE aparecer se vier de um recurso aceito pela RN-607; senão, o texto diz "certificação reconhecida na área".
 
