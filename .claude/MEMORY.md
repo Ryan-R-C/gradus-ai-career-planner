@@ -48,7 +48,7 @@ The author's decisions (in force)
 
 Pending, for the author (not decided by any agent)
 ---------------------------------------------------
-- Rule questions: #102, #108, #112, #113, #116, #117, #121, #129, #131, #133, #134, #140, #141.
+- Rule questions: #108, #112, #113, #116, #117, #121, #129, #131, #133, #134, #140, #141.
 - In PR bodies: ZIP ceilings (04.4); language set, all 75 or 20 (04.6); token limit (05.2);
   PDF ceilings and the pypdf log silencer (04.5); presidio-anonymizer left out (ADR 0006);
   neighbourhood stays and the age-14 cut-off for list items (04.9); names inside institutions,
